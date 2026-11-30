@@ -1,7 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api, back, mediaUrl, records, Row, useData } from "../lib/client";
+import { API_BASE } from "../lib/transport";
 import { Notice } from "./UI";
+function storyMediaUrl(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    return mediaUrl(new URL(value, API_BASE).href);
+  } catch {
+    return "";
+  }
+}
+
 type Host = Window & {
   ContentBridge: { postMessage: (s: string) => void };
   startContent: (m: Row, h: string, s: Row | null) => void;
@@ -111,17 +121,18 @@ export default function Story({
             throw Error();
           const m =
             records(r.media.sources).find(
-              (s) => s.format === "progressive" && mediaUrl(s.url),
+              (s) => s.format === "progressive" && storyMediaUrl(s.url),
             ) || r.media;
+          const url = storyMediaUrl(m.url);
           if (
-            !mediaUrl(m.url) ||
+            !url ||
             !Number.isFinite(Date.parse(m.expiresAt)) ||
             Date.parse(m.expiresAt) <= Date.now()
           )
             throw Error();
           if (!ctl.signal.aborted)
             w!.contentMediaReply(msg.id, {
-              url: m.url,
+              url,
               format: m.format,
               expiresAtMs: Date.parse(m.expiresAt),
             });
@@ -193,9 +204,11 @@ export default function Story({
       </div>
       <div className="storyBottom">
         <Notice state={request} />
-        {error ? (
+        {state.paused && state.canPause && state.sourceWidth > 0 && !error && !state.choiceReady ? (
+          <button onClick={() => command("toggle")}>Tap to play</button>
+        ) : error || state.error ? (
           <>
-            <p>{error}</p>
+            <p role="alert">{error || state.error}</p>
             <button onClick={restart}>Restart</button>
           </>
         ) : (
