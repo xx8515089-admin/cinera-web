@@ -386,6 +386,37 @@ main {
 .trendingCounts:not(:empty) { margin-top: 10px; }
 .trendingCounts span { gap: 6px; }
 .trendingCounts img { width: 14px; height: 14px; }
+.homeRank { grid-template-columns: minmax(0, 1fr); }
+.homeRank .card {
+  display: flex;
+  align-items: center;
+  min-height: 111px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid #2a2a2a;
+  border-radius: 24px;
+  background: #151515;
+}
+.homeRank .rankNumber {
+  flex: 0 0 32px;
+  text-align: center;
+  color: #656565;
+  font-size: 41px;
+  font-weight: 700;
+  line-height: 1;
+}
+.homeRank .card:nth-child(-n+3) .rankNumber { color: white; }
+.homeRank .card:nth-child(n+10) .rankNumber { font-size: 25px; }
+.homeRank .cover {
+  flex: 0 0 58px;
+  width: 58px;
+  height: 84px;
+  margin-left: 6px;
+  border-radius: 8.5px;
+  object-fit: cover;
+}
+.homeRank .card > div { flex: 1; min-width: 0; margin: 0 10px 0 14px; }
+.homeRank .card b { margin: 0; font-size: 17px; line-height: 1.1; overflow-wrap: anywhere; }
+.homeRank .card small { font-size: 11px; }
 .rank .card {
   display: flex;
   align-items: center;

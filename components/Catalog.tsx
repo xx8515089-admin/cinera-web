@@ -294,7 +294,7 @@ export function Catalog({
               mode={
                 play
                   ? "grid"
-                  : { 1: "shelf", 2: "wide", 3: "rank" }[+m.style] || "grid"
+                  : { 1: "shelf", 2: "wide", 3: "homeRank" }[+m.style] || "grid"
               }
               mixed={+m.contentType === 5}
             />

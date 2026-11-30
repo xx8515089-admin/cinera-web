@@ -95,6 +95,7 @@ export function Cards({
     <div className={"cards " + mode}>
       {items.map((i, n) => (
         <button className="card" key={link(i) + n} onClick={() => go(link(i))}>
+          {mode === "homeRank" && <span className="rankNumber">{n + 1}</span>}
           <Cover src={i.cover || i.banner} />
           <div>
             {mode === "rank" && <small>#{n + 1} </small>}
@@ -109,6 +110,7 @@ export function Cards({
               </small>
             )}
           </div>
+          {mode === "homeRank" && <img src="/images/PlayCircle2.png" width="36" height="36" alt="" />}
         </button>
       ))}
     </div>
