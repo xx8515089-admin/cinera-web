@@ -156,9 +156,9 @@ export function EpisodeSheet({ episodes, current, locked, play, close }: {
 // sheet for the exit animation; the native dialog releases focus as usual.
 function closeSheet(dialog: HTMLDialogElement) {
   if (!dialog.open) return;
-  const transform = getComputedStyle(dialog).transform;
+  const bounds = dialog.getBoundingClientRect();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || !dialog.isConnected || dialog.getBoundingClientRect().top >= innerHeight) {
+  if (reduced || !dialog.isConnected || bounds.top >= innerHeight) {
     dialog.close();
     return;
   }
@@ -173,8 +173,15 @@ function closeSheet(dialog: HTMLDialogElement) {
   const copy = dialog.cloneNode(true) as HTMLDialogElement;
   copy.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
   copy.removeAttribute("aria-labelledby");
+  copy.removeAttribute("data-entering");
   copy.classList.add("sheetExiting");
-  copy.style.setProperty("--sheet-start", transform);
+  // The copy is outside the modal top layer. Anchor its first frame to
+  // the painted rectangle, including an interrupted entrance or a resized sheet.
+  Object.assign(copy.style, {
+    inset:"auto", top:bounds.top + "px", left:bounds.left + "px",
+    width:bounds.width + "px", height:bounds.height + "px", margin:"0",
+  });
+  copy.style.setProperty("--sheet-travel", Math.max(0, innerHeight - bounds.top) + "px");
   layer.append(copy);
   document.body.append(layer);
   const body = copy.querySelector(".sheetBody");
@@ -182,7 +189,7 @@ function closeSheet(dialog: HTMLDialogElement) {
   dialog.close();
   const remove = () => layer.remove();
   copy.addEventListener("animationend", event => { if (event.target === copy) remove(); });
-  window.setTimeout(remove, 260);
+  window.setTimeout(remove, 350);
 }
 
 export function Sheet({ title, close, children, variant = "actions" }: {
@@ -196,7 +203,11 @@ export function Sheet({ title, close, children, variant = "actions" }: {
     const d = dialog.current;
     if (!d) return;
     document.querySelectorAll(".sheetExitLayer").forEach(layer => layer.remove());
+    // Let the native dialog place focus at its final layout before moving it.
+    d.removeAttribute("data-entering");
     d.showModal();
+    d.style.setProperty("--sheet-travel", (innerHeight - d.getBoundingClientRect().top) + "px");
+    d.setAttribute("data-entering", "");
     return () => closeSheet(d);
   }, []);
   return (

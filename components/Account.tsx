@@ -119,7 +119,6 @@ export function Login({ close }: { close: () => void }) {
         <input
           type="email"
           required
-          autoFocus
           placeholder="Email"
           autoComplete="email"
           readOnly={step !== "email"}

@@ -877,8 +877,8 @@ dialog {
   max-height: 90dvh;
   margin: 0 auto;
 }
-dialog[open] {
-  animation: slide .28s cubic-bezier(.2,.8,.2,1) both;
+dialog[data-entering][open] {
+  animation: slide .34s cubic-bezier(.42,0,.32,1) backwards;
 }
 dialog::backdrop {
   background: #0009;
@@ -897,9 +897,9 @@ dialog[open]::backdrop {
   position: fixed; inset: 0; z-index: 1000; pointer-events: none;
   animation: sheetBackdrop .22s ease-in reverse both;
 }
-dialog.sheetExiting[open] { animation: sheetExit .22s cubic-bezier(.4,0,.8,.4) both; }
+dialog.sheetExiting[open] { animation: sheetExit .26s cubic-bezier(.42,0,.58,1) both; }
 @keyframes sheetExit {
-  from { transform: var(--sheet-start,none); }
+  from { transform: translateY(0); }
   to { transform: translateY(var(--sheet-travel,100%)); }
 }
 .sheet {
@@ -907,8 +907,7 @@ dialog.sheetExiting[open] { animation: sheetExit .22s cubic-bezier(.4,0,.8,.4) b
   flex-direction: column;
   max-height: 90dvh;
   border-radius: 30px 30px 0 0;
-  background: #0009;
-  backdrop-filter: blur(50px);
+  background: rgb(17 17 19 / 96%);
   overflow: hidden;
 }
 .sheetHead {
@@ -935,8 +934,7 @@ dialog[data-sheet=episodes] .sheetHead { padding: 12px 16px 20px; }
 dialog[data-sheet=episodes] .sheetBody { padding-inline: 16px; }
 dialog[data-sheet=radio] .sheet {
   height: clamp(40dvh,var(--radio-height,61.25dvh),90dvh); border-radius: 28px 28px 0 0;
-  background: radial-gradient(ellipse at 75% 88%,#3b080970,transparent 65%),linear-gradient(#30241fbd,#101312e6);
-  backdrop-filter: blur(24px);
+  background: radial-gradient(ellipse at 75% 88%,#3b080970,transparent 65%),linear-gradient(#30241ff5,#101312fa);
 }
 dialog[data-sheet=radio] .sheetHead { padding: 6px 12px 22px; touch-action: none; }
 dialog[data-sheet=radio] .sheetBody { padding-inline: 14px 12px; }
@@ -986,6 +984,7 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
 }
 @keyframes slide {
   from { transform: translateY(var(--sheet-travel,100%)); }
+  to { transform: translateY(0); }
 }
 @keyframes cinema {
   0% {
@@ -2252,13 +2251,13 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 @keyframes branchEnter { from { opacity: 0; transform: translateY(36px); } }
 @keyframes branchRow { from { transform: translateX(-18px); } }
 
-.videoPager { position: absolute; inset: 0; overflow: hidden; touch-action: pan-x pinch-zoom; user-select: none; }
-.videoPage { position: absolute; inset: 0; overflow: hidden; background: black; transition: transform 280ms cubic-bezier(.2,.8,.2,1); }
-.videoPager[data-dragging] .videoPage { transition: none; }
-.videoPage > .cover { width: 100%; height: 100%; object-fit: contain; }
-.videoPage[inert] { pointer-events: none; }
-.swipeHint { position:absolute; z-index:8; left:50%; top:43%; transform:translateX(-50%); padding:8px 16px; border-radius:99px; background:#141414dc; color:white; font-size:14px; font-weight:650; pointer-events:none; opacity:0; }
-.videoPager[data-dragging] .swipeHint { opacity:1; }
+.videoPager { position:absolute; inset:0; overflow:hidden auto; overscroll-behavior:contain; scroll-snap-type:y mandatory; overflow-anchor:none; scrollbar-width:none; user-select:none; }
+.videoPager::-webkit-scrollbar { display:none; }
+.videoPager[data-mouse-drag] { scroll-snap-type:none; }
+.videoPage { position:relative; height:100%; overflow:clip; background:black; scroll-snap-align:start; scroll-snap-stop:always; }
+.videoPage > .cover { width:100%; height:100%; object-fit:contain; }
+.videoPager video { touch-action:pan-y pinch-zoom; }
+.videoPager .episodeProgress input { touch-action:none; }
 .recharge { min-height:100%; background:#09090b; color:#fafafa; display:flex; flex-direction:column; }
 .recharge .bar { background:#09090b; grid-template-columns: minmax(68px,26%) 1fr minmax(68px,26%); }
 .recharge .bar > button { justify-self:start; }

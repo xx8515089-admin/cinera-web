@@ -721,7 +721,7 @@ export function Detail({
                 <button aria-label="Back" onClick={back}><img src="/images/CaretLeft.png" alt="" /></button>
                 <button aria-label="Episodes" onClick={() => show(true)}><img src="/images/filter.png" alt="" /></button>
               </div>
-              <VideoPager noun="episode" index={n} count={eps.length} select={play} page={i => {
+              <VideoPager index={n} count={eps.length} select={play} page={i => {
                 const ep = eps[i], active = i === n;
                 if (!active && ((playingIndex !== n && playingIndex !== i) ||
                   access(ep, !!session(), isMember(info)) !== "play")) return <Cover src={ep.cover || d.cover} />;
