@@ -22,6 +22,7 @@ function ChoiceCountdown({ seconds }: { seconds: number }) {
 }
 
 type Host = Window & {
+  prepareContentResume: (spec: Row) => boolean;
   ContentBridge: { postMessage: (s: string) => void };
   setContentPlaybackRate: (speed: number) => void;
   startContent: (m: Row, h: string, s: Row | null) => void;
@@ -31,15 +32,49 @@ type Host = Window & {
   setContentPlaybackActive: (active: boolean, lifecycle: boolean) => void;
   destroyContentPlayback: () => void;
 };
-export default function Story({
-  detail,
-  scope,
-  chapter,
-}: {
-  detail: Row;
-  scope: string;
-  chapter?: string;
-}) {
+async function storySource(pub: Row, mediaId: string, signal: AbortSignal) {
+  const r = await api(
+    "interactive/v1/play/media",
+    {
+      itemKey: pub.itemKey,
+      publishedReleaseId: pub.publishedReleaseId,
+      manifestHash: pub.manifestHash,
+      mediaId,
+    },
+    undefined,
+    signal,
+  );
+  if (
+    r.itemType !== 4 ||
+    r.itemKey !== pub.itemKey ||
+    r.publishedReleaseId !== pub.publishedReleaseId ||
+    r.manifestHash !== pub.manifestHash ||
+    r.mediaId !== mediaId
+  )
+    throw Error();
+  const m =
+    records(r.media.sources).find(
+      (s) => s.format === "progressive" && storyMediaUrl(s.url),
+    ) || r.media;
+  const url = storyMediaUrl(m.url);
+  if (
+    !url ||
+    !Number.isFinite(Date.parse(m.expiresAt)) ||
+    Date.parse(m.expiresAt) <= Date.now()
+  )
+    throw Error();
+  return { url, format: m.format, expiresAtMs: Date.parse(m.expiresAt) };
+}
+
+type StoryProps = { detail: Row; scope: string; chapter?: string; playing: boolean };
+export default function Story(props: StoryProps) {
+  // Going back to the menu needs a fresh engine; going forward adopts its prepared iframe.
+  const [session, setSession] = useState({ playing: props.playing, generation: 0 });
+  if (session.playing !== props.playing)
+    setSession({ playing: props.playing, generation: session.generation + (props.playing ? 0 : 1) });
+  return <StoryPlayer key={session.generation + ":" + (props.chapter ?? "")} {...props} />;
+}
+function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
   const ids = {
     itemKey: detail.itemKey,
     publishedReleaseId: detail.publishedReleaseId,
@@ -56,10 +91,43 @@ export default function Story({
   const checkpointRejected = useRef(false);
   const modalOpen = useRef(false);
   const host = () => ref.current?.contentWindow as Host | undefined;
+  const enteredFromMenu = useRef(!playing);
+  const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null> } | null>(null);
+  useEffect(() => {
+    const pub = request.data, w = host();
+    if (!enteredFromMenu.current || !loaded || !pub || !w || document.hidden) return;
+    const manifest = pub.manifest, hash = pub.manifestHash, release = pub.publishedReleaseId;
+    if (pub.itemType !== 4 || pub.itemKey !== detail.itemKey || release !== detail.publishedReleaseId ||
+        manifest?.releaseId !== release || !/^[a-f0-9]{64}$/i.test(hash) ||
+        (detail.manifestHash && hash !== detail.manifestHash)) return;
+    let saved;
+    try {
+      saved = JSON.parse(localStorage.getItem(["story", scope, detail.itemKey, release, hash].join(":")) || "null");
+    } catch { return; }
+    if (saved && (saved.manifestHash !== hash || saved.runtime !== manifest.runtimeVersion ||
+        !saved.engine || saved.engine.finished || saved.replayPath)) return;
+    const engine = saved?.engine, doc = manifest.document;
+    const nodeId = engine?.state?.currentNodeId ?? doc?.entryNodeId;
+    const clipIndex = engine?.clipIndex ?? 0;
+    const node = records(doc?.nodes).find(n => n.id === nodeId);
+    const clip = records(doc?.clips).find(c => c.id === node?.clipIds?.[clipIndex]);
+    if (!clip?.mediaId || !records(manifest.media).some(m => m.id === clip.mediaId)) return;
+    const ctl = new AbortController();
+    const source = storySource(pub, clip.mediaId, ctl.signal).catch(() => null);
+    prepared.current = { id: clip.mediaId, source };
+    void source.then(media => {
+      if (!ctl.signal.aborted && media) w.prepareContentResume({
+        ...media, hash, releaseId: release, kind: saved ? "resume" : "entry", nodeId, clipIndex,
+        clipId: clip.id, mediaId: clip.mediaId, position: engine?.position ?? (clip.trimStartMs ?? 0) / 1000,
+        trimStart: (clip.trimStartMs ?? 0) / 1000, trimEnd: clip.trimEndMs == null ? null : clip.trimEndMs / 1000,
+      });
+    });
+    return () => { ctl.abort(); prepared.current = null; };
+  }, [loaded, request.data, detail, scope]);
   useEffect(() => {
     const w = host(),
       pub = request.data;
-    if (!loaded || !pub || !w) return;
+    if (!playing || !loaded || !pub || !w) return;
     const manifest = pub.manifest,
       hash = pub.manifestHash,
       release = pub.publishedReleaseId;
@@ -119,42 +187,11 @@ export default function Story({
         try {
           if (!records(manifest.media).some((m) => m.id === msg.mediaId))
             throw Error();
-          const r = await api(
-            "interactive/v1/play/media",
-            {
-              itemKey: pub.itemKey,
-              publishedReleaseId: release,
-              manifestHash: hash,
-              mediaId: msg.mediaId,
-            },
-            undefined,
-            ctl.signal,
-          );
-          if (
-            r.itemType !== 4 ||
-            r.itemKey !== pub.itemKey ||
-            r.publishedReleaseId !== release ||
-            r.manifestHash !== hash ||
-            r.mediaId !== msg.mediaId
-          )
-            throw Error();
-          const m =
-            records(r.media.sources).find(
-              (s) => s.format === "progressive" && storyMediaUrl(s.url),
-            ) || r.media;
-          const url = storyMediaUrl(m.url);
-          if (
-            !url ||
-            !Number.isFinite(Date.parse(m.expiresAt)) ||
-            Date.parse(m.expiresAt) <= Date.now()
-          )
-            throw Error();
-          if (!ctl.signal.aborted)
-            w!.contentMediaReply(msg.id, {
-              url,
-              format: m.format,
-              expiresAtMs: Date.parse(m.expiresAt),
-            });
+          const warm = prepared.current;
+          let source = !msg.force && warm && warm.id === msg.mediaId ? await warm.source : null;
+          if (!source || source.expiresAtMs <= Date.now() + 5000)
+            source = await storySource(pub, msg.mediaId, ctl.signal);
+          if (!ctl.signal.aborted) w!.contentMediaReply(msg.id, source);
         } catch {
           if (!ctl.signal.aborted)
             w!.contentMediaReply(msg.id, {
@@ -189,7 +226,7 @@ export default function Story({
       // The bridge publishes the final checkpoint synchronously during teardown.
       try { w.destroyContentPlayback(); } finally { ctl.abort(); }
     };
-  }, [loaded, request.data, detail, scope, chapter]);
+  }, [playing, loaded, request.data, detail, scope, chapter]);
   const command = (type: string, id?: string) => {
     if (document.hidden || modalOpen.current) return false;
     return host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
@@ -237,7 +274,7 @@ export default function Story({
   const chapterLabel = current?.number ? "Chapter " + current.number : current?.title;
   const toolsVisible = controlsVisible || state.paused;
   const menuPath = "/detail/4/" + encodeURIComponent(detail.itemKey);
-  const menu = () => location.replace("#" + menuPath);
+  const menu = () => go(menuPath, true);
   function openChapters() {
     if (document.hidden || modalOpen.current || problem || !state.visitId) return;
     modalOpen.current = true;
@@ -275,7 +312,7 @@ export default function Story({
     else location.reload();
   }
   return (
-    <div className="story" data-style={request.data?.style ?? detail.style}>
+    <div className="story" hidden={!playing} data-style={request.data?.style ?? detail.style}>
       <iframe
         ref={ref}
         src="/story/index.html"
@@ -343,7 +380,7 @@ export default function Story({
           return <button className="row" key={c.id} disabled={i > 0 && !saved} onClick={() => {
             showChapters(false);
             const path = menuPath + "/watch/chapter-" + encodeURIComponent(c.id);
-            if (location.hash === "#" + path) location.reload();
+            if (location.pathname === path) location.reload();
             else go(path);
           }}>Chapter {c.number ?? i + 1}　{c.title}</button>;
         })}

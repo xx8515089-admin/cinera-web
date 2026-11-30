@@ -772,7 +772,7 @@ export function Store({
           [coin ? "coinId" : "memberId"]: item.id,
           payName: way,
           skitId: "",
-          targetUrl: location.origin + "/#/me/orders",
+          targetUrl: location.origin + "/me/orders",
           cancelUrl: location.href,
         },
       );

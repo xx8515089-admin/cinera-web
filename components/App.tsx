@@ -1,4 +1,5 @@
 "use client";
+import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
 import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -144,7 +145,7 @@ function Shell({
     try {
       const first = !localStorage.getItem("launched");
       if (first) localStorage.setItem("launched", "1");
-      const deepLink = location.hash.slice(1).split("/").filter(Boolean).join("/");
+      const deepLink = location.pathname.split("/").filter(Boolean).join("/");
       setStage(first && (!deepLink || deepLink === "discover") && !localStorage.getItem("channelId")
         ? "interests" : "ready");
     } catch {
@@ -169,7 +170,7 @@ function Shell({
     <>
       <main
         data-page={page}
-        key={page === "detail" && a === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
+        key={page === "detail" && a === "4" ? [scope, page, a, b].join("/") : page === "detail" && a === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
         className={nav ? "withNav" : ""}
       >
         {["discover", "play", "more"].includes(page) ? (
@@ -248,10 +249,10 @@ function Splash({ retrying = false }: { retrying?: boolean }) {
   );
 }
 export default function App() {
+  const route = usePathname();
   const [mounted, init] = useState(false),
     [stage, setStage] = useState("splash"),
     [startupError, setStartupError] = useState(""),
-    [route, setRoute] = useState(""),
     [auth, setAuth] = useState(false),
     [revision, bump] = useState(0),
     [scope, setScope] = useState("guest");
@@ -275,11 +276,14 @@ export default function App() {
       bump((v) => v + 1);
       init(true);
     };
-    const routeChange = () => {
-      setRoute(location.hash.slice(1));
-      if (location.hash)
-        history.replaceState({ ...history.state, cinera: true }, "");
-      setAuth(false);
+    const migrateLegacyLink = () => {
+      if (location.pathname !== "/" || !location.hash.startsWith("#/")) return;
+      const url = new URL(location.hash.slice(1), location.origin);
+      if (url.origin !== location.origin) return;
+      const query = new URLSearchParams(location.search);
+      url.searchParams.forEach((value, key) => query.set(key, value));
+      url.search = query.toString();
+      location.replace(url.href);
     };
     const stored = (e: StorageEvent) => {
       if (e.key === "auth_token" || e.key === null) void account();
@@ -287,25 +291,26 @@ export default function App() {
     const channel = new URLSearchParams(location.search).get("channelId");
     try {
       if (channel) localStorage.setItem("channelId", channel);
-      routeChange();
+      migrateLegacyLink();
     } catch {
       setStartupError("Browser privacy settings prevented startup. Open this page in your browser and retry.");
       return;
     }
     void account();
     const lang = () => bump((v) => v + 1);
-    addEventListener("hashchange", routeChange);
+    addEventListener("hashchange", migrateLegacyLink);
     addEventListener("account", account);
     addEventListener("storage", stored);
     addEventListener("languagechange", lang);
     return () => {
       generation++;
-      removeEventListener("hashchange", routeChange);
+      removeEventListener("hashchange", migrateLegacyLink);
       removeEventListener("account", account);
       removeEventListener("storage", stored);
       removeEventListener("languagechange", lang);
     };
   }, []);
+  useEffect(() => { setAuth(false); }, [route]);
   return (
     <div className="device">
       {startupError ? (

@@ -560,8 +560,7 @@ export function Detail({
     show(false);
     setCompleted(false);
     const path = "/detail/" + type + "/" + encodeURIComponent(id) + "/watch/" + i;
-    if (type === "2" && episode !== undefined) location.replace("#" + path);
-    else go(path);
+    go(path, type === "2" && episode !== undefined);
   };
   async function collect() {
     if (!session()) {
@@ -602,11 +601,11 @@ export function Detail({
   const chapter = episode?.startsWith("chapter-")
     ? episode.slice(8)
     : undefined;
-  if (episode !== undefined && type === "4")
-    return <Story detail={d} scope={scope} chapter={chapter} />;
   if (type === "4")
     return (
-      <div className="storyMenu" data-style={d.style}>
+      <>
+      <Story detail={d} scope={scope} chapter={chapter} playing={episode !== undefined} />
+      {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
           <button aria-label="Back" onClick={back}><img width="20" height="20" src="/images/CaretLeft.png" alt="" /></button>
@@ -638,9 +637,10 @@ export function Detail({
                 {i === 0 ||
                 localStorage.getItem(storyKey + ":chapter:" + c.id) ? (
                   <button
-                    onClick={() =>
-                      go("/detail/4/" + id + "/watch/chapter-" + c.id)
-                    }
+                    onClick={() => {
+                      show(false);
+                      go("/detail/4/" + id + "/watch/chapter-" + c.id);
+                    }}
                   >
                     Play chapter
                   </button>
@@ -657,7 +657,8 @@ export function Detail({
             ))}
           </Sheet>
         )}
-      </div>
+      </div>}
+      </>
     );
   if (type === "2" && episode === undefined) {
     const last =

@@ -125,12 +125,14 @@ export function useData(
     retry,
   };
 }
-export function go(path: string) {
-  location.hash = path;
+export function go(path: string, replace = false) {
+  if (path === location.pathname + location.search && !location.hash) return;
+  if (replace) history.replaceState({ cinera: !!history.state?.cinera }, "", path);
+  else history.pushState({ cinera: true }, "", path);
 }
 export function back() {
   if (history.state?.cinera) history.back();
-  else go("/discover");
+  else go("/discover", true);
 }
 export function link(item: Row) {
   return "/detail/" + item.itemType + "/" + encodeURIComponent(item.itemKey);
