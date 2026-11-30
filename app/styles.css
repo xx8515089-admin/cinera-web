@@ -732,7 +732,18 @@ article h2 {
   height: calc(100dvh - 78px - var(--safe) - var(--top));
   position: relative;
 }
-.feed .tabs,
+.feedHeader {
+  position:absolute; inset:0 0 auto; z-index:3; padding:6px 16px 12px;
+  background:linear-gradient(to bottom, rgb(0 0 0 / 60%), transparent);
+  pointer-events:none; transition:opacity 200ms;
+}
+.feedHeading { display:flex; align-items:center; justify-content:space-between; }
+.feedHeading h1 { font-size:25px; font-weight:700; line-height:1.1; margin:0; }
+.feedHeading button { width:32px; height:32px; border-radius:50%; padding:0; display:grid; place-items:center; background:#ffffff1a; backdrop-filter:blur(13px); pointer-events:auto; }
+.feedTabs { margin-top:12px; display:flex; gap:22px; width:fit-content; max-width:100%; overflow-x:auto; scrollbar-width:none; pointer-events:auto; }
+.feedTabs button { padding:0; font-size:17px; line-height:1.25; font-weight:700; color:#ffffff4d; white-space:nowrap; }
+.feedTabs [aria-pressed=true] { color:white; }
+.feed:has(.videoPager[data-dragging], .videoPage:not([inert]) .fastForwardHint) .feedHeader { opacity:0; visibility:hidden; }
 .feedTitle {
   background: linear-gradient(#000b, transparent);
   position: absolute;
@@ -866,8 +877,30 @@ dialog {
   max-height: 90dvh;
   margin: 0 auto;
 }
+dialog[open] {
+  animation: slide .28s cubic-bezier(.2,.8,.2,1) both;
+}
 dialog::backdrop {
   background: #0009;
+}
+dialog[open]::backdrop {
+  animation: sheetBackdrop .28s ease-out both;
+}
+@keyframes sheetBackdrop {
+  from { opacity: 0; }
+  to { opacity: var(--sheet-backdrop-opacity,1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog[open]::backdrop { animation: none; }
+}
+.sheetExitLayer {
+  position: fixed; inset: 0; z-index: 1000; pointer-events: none;
+  animation: sheetBackdrop .22s ease-in reverse both;
+}
+dialog.sheetExiting[open] { animation: sheetExit .22s cubic-bezier(.4,0,.8,.4) both; }
+@keyframes sheetExit {
+  from { transform: var(--sheet-start,none); }
+  to { transform: translateY(var(--sheet-travel,100%)); }
 }
 .sheet {
   display: flex;
@@ -877,7 +910,6 @@ dialog::backdrop {
   background: #0009;
   backdrop-filter: blur(50px);
   overflow: hidden;
-  animation: slide .28s ease-out;
 }
 .sheetHead {
   flex: none;
@@ -923,9 +955,9 @@ dialog[data-sheet=login]::backdrop { background: #0009; backdrop-filter: blur(20
 dialog[data-sheet=login] .sheetHead h2 { font-size: 26px; }
 dialog[data-sheet=login] .sheetBody > p:first-child { color: #fff8; margin: 0 0 20px; }
 .sheetBody .primary { min-height: 50px; }
-dialog[data-sheet=confirmation] { inset: 0; margin: auto; width: min(440px,calc(100% - 80px)); }
+dialog[data-sheet=confirmation] { --sheet-travel: calc(50dvh + 50%); inset: 0; margin: auto; width: min(440px,calc(100% - 80px)); }
 dialog[data-sheet=confirmation]::backdrop { background: #000c; }
-dialog[data-sheet=confirmation] .sheet { border-radius: 20px; border: 1px solid #ffffff14; background: #1c1d24; padding: 24px; text-align: center; animation: enter .18s ease-out; }
+dialog[data-sheet=confirmation] .sheet { border-radius: 20px; border: 1px solid #ffffff14; background: #1c1d24; padding: 24px; text-align: center; }
 dialog[data-sheet=confirmation] .sheetHead { display: block; padding: 0; }
 dialog[data-sheet=confirmation] .sheetHead h2 { font-size: 19px; }
 dialog[data-sheet=confirmation] .sheetHead::before { display: none; }
@@ -953,9 +985,7 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
   }
 }
 @keyframes slide {
-  from {
-    transform: translateY(100%);
-  }
+  from { transform: translateY(var(--sheet-travel,100%)); }
 }
 @keyframes cinema {
   0% {
@@ -2187,7 +2217,7 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 .videoError { position: absolute; inset: 50% 0 auto; text-align: center; }
 :is(.story,.videoStage) .loadingCenter { animation: playbackLoading .3s step-end; }
 @keyframes playbackLoading { from { opacity: 0; } to { opacity: 1; } }
-.playback:has(.videoStage:not([hidden]) video[data-chrome="hidden"]) .episodeNav,
+.playback:has(.videoStage[data-active="true"] video[data-chrome="hidden"]) .episodeNav,
 .playback .videoStage:has(video[data-chrome="hidden"]):not(:has(.episodeProgress[data-dragging="true"],.episodeProgress input:focus-visible)) :is(.rail,.episodeFooter) {
   visibility: hidden;
 }
@@ -2221,3 +2251,80 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 @keyframes choiceFadeOut { to { opacity: 0; } }
 @keyframes branchEnter { from { opacity: 0; transform: translateY(36px); } }
 @keyframes branchRow { from { transform: translateX(-18px); } }
+
+.videoPager { position: absolute; inset: 0; overflow: hidden; touch-action: pan-x pinch-zoom; user-select: none; }
+.videoPage { position: absolute; inset: 0; overflow: hidden; background: black; transition: transform 280ms cubic-bezier(.2,.8,.2,1); }
+.videoPager[data-dragging] .videoPage { transition: none; }
+.videoPage > .cover { width: 100%; height: 100%; object-fit: contain; }
+.videoPage[inert] { pointer-events: none; }
+.swipeHint { position:absolute; z-index:8; left:50%; top:43%; transform:translateX(-50%); padding:8px 16px; border-radius:99px; background:#141414dc; color:white; font-size:14px; font-weight:650; pointer-events:none; opacity:0; }
+.videoPager[data-dragging] .swipeHint { opacity:1; }
+.recharge { min-height:100%; background:#09090b; color:#fafafa; display:flex; flex-direction:column; }
+.recharge .bar { background:#09090b; grid-template-columns: minmax(68px,26%) 1fr minmax(68px,26%); }
+.recharge .bar > button { justify-self:start; }
+.recharge .bar > span { justify-self:end; margin-right:16px; }
+.rechargeContent { width:100%; max-width:650px; margin:0 auto; padding:18px 20px 32px; flex:1; }
+.recharge h2 { margin:24px 0; font-size:25px; scroll-margin-top:64px; }
+.recharge h2:first-child { margin-top:0; }
+.recharge p,.recharge small,.recharge del { color:#b9b5b6; }
+.recharge small,.recharge del { display:block; font-size:13px; }
+.passList { display:grid; gap:8px; }
+.passCard,.coinTiles button,.sparkPack { border:1px solid #444148; border-radius:12px; background:#222124; color:white; }
+.passCard { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:22px clamp(12px,6vw,30px); min-height:132px; text-align:left; }
+.passCard strong { display:block; font-size:20px; }
+.passCard small { margin-top:12px; }
+.passCard b,.coinTiles b { display:block; border-radius:20px; background:#fafafa; color:#121212; padding:6px 12px; white-space:nowrap; }
+.passCard del { text-align:center; margin-bottom:6px; }
+.passCard[data-featured=true] { background: #482029 url('/images/store/store-monthly-pass-background.webp') center/100% 100%; }
+.coinTiles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.coinTiles button { min-width:0; padding:0 4px 10px; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:space-between; min-height:clamp(175px,46vw,260px); }
+.coinTiles button[data-premium=true] { background:#482029 url('/images/store/store-premium-offer-background.webp') center/100% 100%; }
+.coinTiles button:disabled { opacity:.65; }
+.coinTiles strong { font-size:22px; }
+.coinTiles img { width:65%; max-height:86px; object-fit:contain; }
+.coinTiles b { max-width:100%; font-size:14px; }
+.coinBadge { min-height:20px; font-size:12px; width:calc(100% + 8px); }
+.coinBadge:not(:empty) { background:#ea463d; }
+.unlockPass { width:100%; padding:8px 0 18px; color:#c0bab8; }
+.storeHero,.sparkHero { text-align:center; }
+.storeHero img { width:45%; }
+.storeTabs { display:flex; max-width:304px; margin:18px auto; padding:3px; background:#282829; border-radius:99px; }
+.storeTabs button { flex:1; padding:8px; border-radius:inherit; }
+.storeTabs [aria-pressed=true],.recharge footer button { background:linear-gradient(100deg,#ff3030,#ff802d); color:white; }
+.recharge button[aria-pressed=true]:is(.passCard,.sparkPack,.coinTiles button) { outline:2px solid #ff6630; outline-offset:-2px; }
+.recharge footer { position:sticky; bottom:0; padding:12px 20px max(12px,var(--safe)); background:#171414ef; }
+.recharge footer button { width:100%; min-height:50px; border-radius:99px; font-size:17px; font-weight:700; }
+.recharge footer button:disabled { opacity:.45; }
+.sparksStore,.sparksStore .bar { background:#101010; }
+.sparkEntry img,.sparkBalance img,.sparkPack img { width:22px; vertical-align:middle; }
+.sparkBalance { display:flex; align-items:center; gap:4px; padding:4px 8px; background:#2c221e; border-radius:99px; font-size:15px; }
+.sparkHero b { color:#ff7338; font-size:21px; }
+.sparkHero img { width:50px; vertical-align:middle; }
+.sparkHero h1 { font-size:24px; margin:14px 0 32px; }
+.sparksStore h2 { font-size:19px; }
+.sparkPack { width:100%; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:18px 14px; margin-bottom:12px; background:#272727; text-align:left; color:#ff813f; }
+.sparkPack[aria-pressed=true] { background:#37251f; }
+.sparkPack span:last-child { text-align:right; }
+.sparkPack b,.sparkPack strong { color:white; }
+.sparkPack strong { font-size:20px; }
+.sparksStore p { font-size:13px; }
+.style2 .passList { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; padding:4px; }
+.style2 .passCard { flex:0 0 74%; min-height:180px; flex-direction:column; scroll-snap-align:center; }
+@media(max-width:310px){.coinTiles {grid-template-columns:repeat(2,minmax(0,1fr));}.sparkPack {flex-wrap:wrap;}}
+.storeTerms { margin-top:36px; }
+.storeTerms h3 { margin:18px 0 6px; font-size:16px; }
+.storeTerms p { white-space:pre-line; margin:0; font-size:13px; line-height:1.5; }
+.storeTerms button { padding:12px; border:1px solid #605454; border-radius:12px; }
+.style0 .storeHero,.style1 .storeHero { display:flex; flex-direction:column; }
+.style0 .storeHero .storeTabs { order:-1; width:100%; }
+.storeHero h1 { margin:14px 0 6px; font-size:24px; }
+.storeHero p { margin:0 0 18px; }
+.legacyPlan { text-align:center; padding:28px 16px; line-height:1.65; border-radius:18px 18px 0 0; background:#29201f; }
+.legacyPlan strong { font-size:24px; }
+.legacyPlan h1 { font-size:36px; margin:18px 0 4px; }
+.style0 .passList { display:flex; flex-wrap:wrap; justify-content:center; padding:16px; background:#29201f; border-radius:0 0 18px 18px; }
+.style0 .passCard { min-height:40px; padding:8px 12px; border-radius:28px; }
+.style0 .passCard strong { font-size:14px; }
+.style0 .passCard small,.style0 .passCard span + span { display:none; }
+.storeMethods button { padding:10px 18px; border-radius:12px; border:1px solid #544d4a; margin:0 8px 8px 0; }
+.storeMethods button[aria-pressed=true] { border-color:#ff7338; background:#38241f; }

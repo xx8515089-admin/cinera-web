@@ -1,0 +1,159 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { api, go, records, Row, session, useData } from "../lib/client";
+import { Head, Notice, Sheet } from "./UI";
+
+const terms = [
+  [
+    "Pass Benefits and VIP Access",
+    "Monthly and Annual Passes include the following benefits:\n\n• Instant coins — Receive the coins included in your plan when you purchase or renew your pass.\n\n• Daily rewards — Starting the day after purchase, log in daily to claim additional coins until your pass expires. No daily reward is issued on the purchase date, when instant coins are credited.\n\n• Ad-free viewing — Enjoy eligible stories without ads.\n\n• Priority customer support — Receive priority assistance.\n\nVIP access covers eligible premium short dramas, episodes, and exclusive content. Benefits and coin amounts are those shown for your selected plan. Use of VIP services is subject to the Terms of Use and Privacy Policy."
+  ],
+  [
+    "Renewal and Cancellation",
+    "Subscriptions renew automatically according to your selected billing cycle unless auto-renewal is turned off at least 24 hours before the next renewal date.\n\nUse Manage Subscriptions below or your payment provider settings to review, change, or cancel your subscription. Cancellation stops future renewals; current benefits remain available until the paid period ends. Deleting the app or stopping use does not cancel your subscription."
+  ],
+  [
+    "Promotional Offers",
+    "First-purchase promotions apply only to the first qualifying payment during the stated promotional period. They do not apply to renewals and cannot be transferred or carried over to later billing cycles."
+  ],
+  [
+    "Coin Purchases and Refunds",
+    "Coin packages can be used to unlock short drama episodes and other paid content. Before paying, confirm the total price, coin quantity, and intended use.\n\nOnce coins are credited, purchases are final and non-refundable except where required by applicable law or where a technical error is confirmed. Used coins, unlocked episodes, and consumed digital content are not eligible for refunds."
+  ],
+  [
+    "VIP Refund Requests",
+    "VIP refund requests submitted within 14 days of the original purchase date may be considered following review. Eligibility may be revoked if you have accessed, watched, downloaded, or otherwise used VIP-exclusive content or benefits during that period."
+  ],
+  [
+    "Payment Issues and Support",
+    "Keep your payment details valid and up to date. Invalid details, insufficient funds, or expired payment credentials may cause purchases or renewals to fail.\n\nFor failed payments, missing coins, duplicate charges, or other transaction issues, contact us through Me > Feedback or email kaij@cinerapro.com."
+  ]
+];
+
+type Kind = "member" | "coin" | "sparks";
+type Offer = { kind: Kind; product: Row };
+const digital = "api/v2/digital-human/";
+const artwork = (name: string) => "/images/store/" + name + ".webp";
+const flame = artwork("sparks_flame_glossy");
+const available = (data: unknown) => records(data).filter(p => Number(p.status ?? 1) === 1);
+const cost = (p: Row, value = p.currentCost ?? p.subscriptionPrice?.cost ?? p.onetimePrice?.cost) =>
+  value == null ? "" : (p.currency || "$") + " " + value;
+const locked = (p: Row) => p.locked === true || (Number(p.isMemberSpecial) === 1 && p.locked !== false);
+
+export default function Store({type, styleId, info, login}: {
+  type: string; styleId: number; info: Row; login: () => void;
+}) {
+  const sparks = type === "sparks", coinsTab = type === "coin";
+  const passStore = styleId === 3 || styleId === 4;
+  const signedIn = !!session();
+  const plans = useData(!sparks && (passStore || !coinsTab) ? "payment/subscription/price/list" : null);
+  const coins = useData(!sparks && (passStore || coinsTab) ? "payment/coin/price/list" : null);
+  const packs = useData(sparks && signedIn ? digital + "points/config/list" : null, {device:"web"});
+  const balance = useData(sparks && signedIn ? digital + "coins/balance" : null, {device:"web"});
+  const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
+    sparks ? {device:"web"} : {});
+  const methods = available(ways.data).filter(p => sparks ? ["Creem","Paddle"].includes(p.name) :
+    !!localStorage.getItem("channelId") && !/apple|appstore|iap|in.app.purchase/i.test(p.name));
+  const [choice, choose] = useState<Offer>();
+  const [methodName, setMethod] = useState("");
+  const preferredMethod = methods.find(p => p.name === methodName) ?? methods[0];
+  const [checkout, showCheckout] = useState(false);
+  const [busy, lock] = useState(false), [error, fail] = useState("");
+  const submitting = useRef(false);
+  const target = useRef<HTMLHeadingElement>(null);
+  const scrolled = useRef(false);
+  const sparkPacks = available(packs.data);
+  const planList = available(plans.data), coinList = available(coins.data);
+  const initial = sparks ? sparkPacks[0] : coinsTab ? coinList.find(p => !locked(p) && Number(p.isHot) === 1) ?? coinList.find(p => !locked(p)) : planList.find(p => Number(p.isHot) === 1) ?? planList[0];
+  const selected: Offer | undefined = choice ?? (initial && {kind:sparks ? "sparks" : coinsTab ? "coin" : "member", product:initial});
+  useEffect(() => {
+    if (coinsTab && passStore && !plans.loading && !coins.loading && target.current && !scrolled.current) {
+      scrolled.current = true;
+      target.current.scrollIntoView({block:"start"});
+    }
+  }, [coinsTab, passStore, plans.loading, coins.loading]);
+  function open(offer: Offer) {
+    choose(offer); fail("");
+    if (!signedIn) { login(); return; }
+    showCheckout(true);
+  }
+  async function pay(method: string) {
+    if (!signedIn) { login(); return; }
+    if (!selected || submitting.current || !methods.some(p => p.name === method)) return;
+    const {kind, product} = selected;
+    submitting.current = true; lock(true); fail("");
+    try {
+      const result = await api(kind === "sparks" ? digital + "points/purchase" : "payment/" + kind, {}, {
+        [kind === "coin" ? "coinId" : kind === "member" ? "memberId" : "pointConfigId"]: product.id,
+        ...(kind === "sparks" ? {} : {skitId:""}), payName:method,
+        targetUrl:location.origin + (kind === "sparks" ? "/store/sparks" : "/me/orders"), cancelUrl:location.href,
+      });
+      if (kind === "sparks" && (result.pay_name && result.pay_name !== method ||
+        result.next_action !== "CONTINUE_PAYMENT" || !result.order_id || result.creation_status === "UNKNOWN"))
+        throw Error("Payment is unconfirmed. Check your balance before retrying.");
+      const url = new URL(result.url || result.payUrl || result.paymentUrl || result.checkoutUrl || result.redirectUrl || result.paymentLink || result.payLink);
+      if (url.protocol !== "https:") throw Error("Payment link unavailable");
+      location.assign(url.href);
+    } catch (e) { fail((e as Error).message); }
+    finally { submitting.current = false; lock(false); }
+  }
+  const active = (p: Row, kind: Kind) => selected?.kind === kind && selected.product.id === p.id;
+  function pick(kind: Kind, product: Row) {
+    if (passStore) open({kind,product});
+    else choose({kind,product});
+  }
+  function coinGrid(products: Row[], premium: boolean) {
+    return <div className="coinTiles">{products.map((p,i) => <button key={p.id} disabled={locked(p)}
+      data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => pick("coin",p)}>
+      <span className="coinBadge">{p.priceDescribe || (Number(p.isHot) === 1 ? "HOT" : "")}</span><strong>{p.coin}</strong><small>{Number(p.awardCoin) > 0 && "+" + p.awardCoin + " bonus"}</small>
+      <img alt="" src={artwork(i === 0 ? "store-choice-silver-c-v1" : i < 3 ? "store-choice-silver-c-pile-small" : "store-choice-silver-c-pile-large")} />
+      <b>{locked(p) ? "🔒 " : ""}{cost(p)}</b></button>)}</div>;
+  }
+  return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
+    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="Sparks" src={flame}/>{balance.data?.remainingCoins ?? (signedIn ? "—" : 0)}</span> :
+      styleId === 3 ? <span>{info.balance ?? 0}</span> : undefined}/>
+    <div className="rechargeContent">
+    {sparks ? <>
+      <div className="sparkHero"><b><img src={flame} alt=""/> Sparks</b><h1>Power every conversation<br/>with AI Sparks.</h1></div>
+      <h2>Choose a Sparks pack</h2><Notice state={packs}/>
+      {sparkPacks.map(p => <button className="sparkPack" aria-pressed={active(p,"sparks")} key={p.id} onClick={() => choose({kind:"sparks",product:p})}>
+        <span><b><img src={flame} alt=""/> {p.points}</b> {Number(p.awardPoints) > 0 ? "+ " + p.awardPoints + " bonus Sparks" : "Sparks"}
+        {Number(p.awardPoints) > 0 && <small>+{Number(p.points) + Number(p.awardPoints)} Sparks</small>}</span>
+        <span>{p.originalCost != null && p.originalCost !== p.currentCost && <del>{cost(p,p.originalCost)}</del>}<strong>{cost(p)}</strong></span></button>)}
+      {!signedIn ? <p>Sign in before purchasing Sparks.</p> : packs.data && !sparkPacks.length && <p>Sparks packs are currently unavailable.</p>}
+      <p>Sparks are credited after payment confirmation. Check your balance when you close checkout.</p>
+    </> : <>
+      {!passStore && <div className="storeHero">{styleId === 2 && <img src={artwork("prime-member-gift-v3")} alt=""/>}
+        <h1>{coinsTab ? "Top Up Coins" : styleId === 2 ? "Prime Member" : "Unlimited Drama Starts Here"}</h1><p>{coinsTab ? "Unlock episodes on demand with coins." : styleId === 2 ? "Unlimited Premium Access." : "Unlimited Access To Exclusive Short Dramas."}</p>
+        <div className="storeTabs">{["member","coin"].map((k,i) => <button key={k} aria-pressed={coinsTab === !!i} onClick={() => go("/store/"+k)}>{i ? "Coins" : "Prime Member"}</button>)}</div></div>}
+      {(passStore || !coinsTab) && <>{passStore && <h2>Select a Subscription Plan</h2>}<Notice state={plans}/>
+        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{selected.product.describe}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}>✓ {line}</div>)}</div>}
+        <div className="passList">{planList.map(p => <button className="passCard" key={p.id} data-featured={Number(p.isHot) === 1}
+          aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
+          <span><strong>{p.name}</strong><small>{p.describe}</small></span><span>{p.originalCost != null && Number(p.originalCost) > Number(p.currentCost) && <del>{cost(p,p.originalCost)}</del>}<b>{cost(p)}</b></span></button>)}</div>
+        {plans.data && !planList.length && <p>Membership plans are unavailable.</p>}</>}
+      {(passStore || coinsTab) && <><h2 ref={target}>{passStore ? "Points packs" : "Top Up Coins"}</h2><Notice state={coins}/>
+        {coinGrid(coinList.filter(p => !Number(p.isMemberSpecial)), false)}
+        {coinList.some(p => Number(p.isMemberSpecial)) && <><h2>Special deal</h2>
+          {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={() => passStore ? document.querySelector(".passList")?.scrollIntoView({behavior:"smooth",block:"center"}) : go("/store/member")}>🔒 Get a Subscription Plan to Unlock</button>}
+          {coinGrid(coinList.filter(p => Number(p.isMemberSpecial)), true)}</>}
+        {coins.data && !coinList.length && <p>Coin packages are unavailable.</p>}</>}
+      {!passStore && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
+        {methods.map(p => <button key={p.id ?? p.name} aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>{p.name}</button>)}
+        {ways.data && !methods.length && <p>No web payment methods available</p>}
+        {error && <p role="alert">{error}</p>}</section>}
+      <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
+        <h3>Manage Subscriptions</h3><button onClick={() => signedIn ? go("/me/subscriptions") : login()}>View, change, or cancel your subscriptions</button></div>
+    </>}
+    </div>
+    {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && !selected : !selected || (signedIn && !preferredMethod))} onClick={() => {
+      if (!signedIn) login();
+      else if (sparks && selected) open(selected);
+      else if (preferredMethod) void pay(preferredMethod.name);
+    }}>
+      {sparks ? "Get More Sparks" + (selected ? " · " + cost(selected.product) : "") : "Continue"}</button></footer>}
+    {checkout && selected && <Sheet title="Payment method" close={() => {if (!busy) showCheckout(false);}}>
+      <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} onClick={() => pay(p.name)}>{p.name}</button>)}
+      {ways.data && !methods.length && <p>No web payment methods available</p>}{error && <p role="alert">{error}</p>}</Sheet>}
+  </section>;
+}

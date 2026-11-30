@@ -2,11 +2,13 @@
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
+import VideoPager from "./VideoPager";
 import Characters from "./Characters";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { go, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
-import { Login, Me, MyList, ProfilePage, Store } from "./Account";
+import Store from "./Store";
+import { Login, Me, MyList, ProfilePage } from "./Account";
 import { Detail, EpisodePlayer } from "./Playback";
 import { Cover, Empty, Nav, Notice } from "./UI";
 function Feed({
@@ -19,8 +21,8 @@ function Feed({
   scope: string;
 }) {
   const req = useData("skit/show"),
-    [tab, select] = useState(0),
-    [index, set] = useState(0);
+    [tab, select] = useState<number>(() => history.state?.feedTab ?? 0),
+    [index, set] = useState<number>(() => history.state?.feedIndex ?? 0);
   const tabs = records(
     req.data?.tabs ??
       req.data?.tab ??
@@ -38,26 +40,32 @@ function Feed({
         t?.items ??
         t?.list,
     );
+  useEffect(() => {
+    if (!tabs.length) return;
+    if (tab >= tabs.length) { select(0); set(0); }
+    else if (index >= eps.length) set(Math.max(0, eps.length - 1));
+  }, [tab, index, tabs.length, eps.length]);
   const e = eps[index];
-  const y = useRef(0);
   const move = (n: number) => set(Math.min(Math.max(n, 0), eps.length - 1));
   return (
-    <div
-      className="feed"
-      onTouchStart={(event) => {
-        y.current = event.touches[0].clientY;
-      }}
-      onTouchEnd={(event) => {
-        const dy = event.changedTouches[0].clientY - y.current;
-        if (Math.abs(dy) > 65) move(index + (dy < 0 ? 1 : -1));
-      }}
-    >
-      <div className="tabs">
+    <div className="feed">
+      {tabs.length > 0 && <header className="feedHeader">
+        <div className="feedHeading">
+          <h1>For you</h1>
+          <button aria-label="Search" onClick={() => {
+            history.replaceState({...history.state, feedTab:tab, feedIndex:index}, "");
+            go("/search");
+          }}>
+            <img width="24" height="24" src="/images/search.png" alt="" />
+          </button>
+        </div>
+        <div className="feedTabs" role="group" aria-label="For you categories">
         {tabs.map((v, i) => (
           <button
             key={i}
-            className={tab === i ? "on" : ""}
+            aria-pressed={tab === i}
             onClick={() => {
+              if (i === tab) return;
               select(i);
               set(0);
             }}
@@ -65,32 +73,24 @@ function Feed({
             {v.tabName || v.name || v.title}
           </button>
         ))}
-      </div>
+        </div>
+      </header>}
       <Notice state={req} />
       {e ? (
-        <>
-          <EpisodePlayer
-            key={tab + ":" + index}
-            detail={{
-              itemType: 2,
-              itemKey: String(e.skitId ?? e.seriesId ?? e.id),
-              title: e.skitName ?? e.title,
-              cover: e.cover,
-            }}
-            episode={e}
-            info={info}
-            login={login}
-            scope={scope}
-            index={index}
-            next={() => move(index + 1)}
-          />
-          <div className="feedTitle">
-            <b>{e.skitName || e.title}</b>
-            <button onClick={() => go("/detail/2/" + (e.skitId ?? e.id))}>
-              Episodes ›
-            </button>
-          </div>
-        </>
+        <VideoPager key={tab} index={index} count={eps.length} select={move} page={i => {
+          const item = eps[i];
+          return <>
+            <EpisodePlayer active={i === index}
+              detail={{ itemType: 2, itemKey: String(item.skitId ?? item.seriesId ?? item.id),
+                title: item.skitName ?? item.title, cover: item.cover }}
+              episode={item} info={info} login={login} scope={scope} index={i}
+              next={() => move(i + 1)} />
+            <div className="feedTitle">
+              <b>{item.skitName || item.title}</b>
+              <button onClick={() => go("/detail/2/" + (item.skitId ?? item.seriesId ?? item.id))}>Episodes ›</button>
+            </div>
+          </>;
+        }} />
       ) : (
         !req.loading && !req.error && <Empty>No episodes available</Empty>
       )}
@@ -201,7 +201,7 @@ function Shell({
             <Me info={info} login={login} />
           )
         ) : page === "store" ? (
-          <Store type={a} login={login} info={info} />
+          <Store key={JSON.stringify([a,scope])} type={a} styleId={localStorage.getItem("channelId") ? Number(data?.mobile?.paymentPageType ?? 0) : 4} login={login} info={info} />
         ) : page === "my-list" ? (
           <MyList scope={scope} login={login} />
         ) : page === "for-you" ? (

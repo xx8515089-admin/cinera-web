@@ -85,7 +85,7 @@ export default function VideoControls({
       last = 0,
       x = 0,
       y = 0,
-      held = false;
+      held = false, moved = false;
     function release() {
       clearTimeout(hold);
       if (held) {
@@ -103,6 +103,7 @@ export default function VideoControls({
       x = e.clientX;
       y = e.clientY;
       held = false;
+      moved = false;
       hold = setTimeout(() => {
         const v = el?.querySelector("video");
         if (v && !v.paused) {
@@ -111,6 +112,12 @@ export default function VideoControls({
           speed(true);
         }
       }, 500);
+    }
+    function move(e: PointerEvent) {
+      if (Math.max(Math.abs(e.clientY - y), Math.abs(e.clientX - x)) > 8) {
+        moved = true;
+        release();
+      }
     }
     function up(e: PointerEvent) {
       release();
@@ -127,17 +134,20 @@ export default function VideoControls({
         }
         return;
       }
+      if (moved) return;
       const now = performance.now();
       if (now - last < 300) void action("like", true);
       last = now;
     }
     el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", release);
     el.addEventListener("pointerleave", release);
     return () => {
       release();
       el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", release);
       el.removeEventListener("pointerleave", release);
@@ -220,14 +230,14 @@ export default function VideoControls({
           {emoji}
         </div>
       )}
-      {fast && <div className="toast">▶▶ 2×</div>}
+      {fast && <div className="toast fastForwardHint">▶▶ 2×</div>}
       {note && (
         <div className="toast" role="status">
           {note}
         </div>
       )}
       {sheet && (
-        <Sheet variant={sheet === "More" ? "more" : sheet === "Report" ? "report" : "actions"} title={sheet} close={() => show("")}>
+        <Sheet key={sheet} variant={sheet === "More" ? "more" : sheet === "Report" ? "report" : "actions"} title={sheet} close={() => show("")}>
           {sheet === "More" ? (
             <>
               {languages.length > 0 && <>

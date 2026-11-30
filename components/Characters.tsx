@@ -137,7 +137,7 @@ export default function Characters({
   }
   return (
     <>
-      <Head title={person?.name || person?.characterName || "Characters"} />
+      <Head action={<button className="sparkEntry" aria-label="Recharge Sparks" onClick={() => go("/store/sparks")}><img src="/images/store/sparks_flame_glossy.webp" alt="" /></button>} title={person?.name || person?.characterName || "Characters"} />
       <Notice state={{ loading, error, retry: () => reload((n) => n + 1) }} />
       {!loading && !error && !character && (
         <>

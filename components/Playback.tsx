@@ -22,6 +22,7 @@ import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import Story from "./Story";
 import EpisodeProgress from "./EpisodeProgress";
+import VideoPager from "./VideoPager";
 import RadioDetail from "./RadioDetail";
 import ShortDetail from "./ShortDetail";
 import VideoControls, { useSubtitles } from "./VideoControls";
@@ -410,7 +411,7 @@ export function EpisodePlayer({
               <button onClick={openEpisodes}>Episodes {String(index + 1).padStart(2, "0")}</button>
             </>;
   return (
-    <div className="videoStage" ref={stage} hidden={!active}>
+    <div className="videoStage" ref={stage} data-active={active}>
       {grant && block === "play" ? (
         <>
           <Video
@@ -720,10 +721,10 @@ export function Detail({
                 <button aria-label="Back" onClick={back}><img src="/images/CaretLeft.png" alt="" /></button>
                 <button aria-label="Episodes" onClick={() => show(true)}><img src="/images/filter.png" alt="" /></button>
               </div>
-              {eps.map((ep, i) => {
-                const active = i === n;
-                if (!active && (Math.abs(i - n) !== 1 || (playingIndex !== n && playingIndex !== i) ||
-                  access(ep, !!session(), isMember(info)) !== "play")) return null;
+              <VideoPager noun="episode" index={n} count={eps.length} select={play} page={i => {
+                const ep = eps[i], active = i === n;
+                if (!active && ((playingIndex !== n && playingIndex !== i) ||
+                  access(ep, !!session(), isMember(info)) !== "play")) return <Cover src={ep.cover || d.cover} />;
                 return <EpisodePlayer
                   key={String(ep.dramaId ?? ep.episodeId ?? ep.id ?? i)}
                   active={active}
@@ -731,14 +732,13 @@ export function Detail({
                   onPlaying={() => setPlayingIndex(i)}
                   openEpisodes={() => show(true)}
                   detail={d} episode={ep} info={info} login={login} scope={scope} index={i}
-                  previous={() => { if (i > 0) play(i - 1); }}
                   next={() => { if (i + 1 < eps.length) play(i + 1); }}
                   onEnded={() => {
                     if (i + 1 < eps.length) play(i + 1);
                     else setCompleted(true);
                   }}
                 />;
-              })}
+              }} />
               {completed && <Sheet title="Series completed" variant="confirmation" close={() => setCompleted(false)}>
                 <button className="primary" onClick={() => setCompleted(false)}>Done</button>
               </Sheet>}

@@ -1,14 +1,14 @@
 "use client";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { back, go, link, mediaUrl, Row } from "../lib/client";
-export function Head({ title }: { title: string }) {
+export function Head({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
     <header className="bar">
       <button aria-label="Back" onClick={back}>
         ‹
       </button>
       <strong>{title}</strong>
-      <span />
+      {action ?? <span />}
     </header>
   );
 }
@@ -152,6 +152,39 @@ export function EpisodeSheet({ episodes, current, locked, play, close }: {
   </Sheet>;
 }
 
+// Actions can unmount the owning page immediately. Keep only its last painted
+// sheet for the exit animation; the native dialog releases focus as usual.
+function closeSheet(dialog: HTMLDialogElement) {
+  if (!dialog.open) return;
+  const transform = getComputedStyle(dialog).transform;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || !dialog.isConnected || dialog.getBoundingClientRect().top >= innerHeight) {
+    dialog.close();
+    return;
+  }
+  const layer = document.createElement("div");
+  layer.className = "sheetExitLayer";
+  layer.inert = true;
+  layer.setAttribute("aria-hidden", "true");
+  const backdrop = getComputedStyle(dialog, "::backdrop");
+  layer.style.setProperty("--sheet-backdrop-opacity", backdrop.opacity);
+  layer.style.backgroundColor = backdrop.backgroundColor;
+  layer.style.backdropFilter = backdrop.backdropFilter;
+  const copy = dialog.cloneNode(true) as HTMLDialogElement;
+  copy.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+  copy.removeAttribute("aria-labelledby");
+  copy.classList.add("sheetExiting");
+  copy.style.setProperty("--sheet-start", transform);
+  layer.append(copy);
+  document.body.append(layer);
+  const body = copy.querySelector(".sheetBody");
+  if (body) body.scrollTop = dialog.querySelector(".sheetBody")?.scrollTop ?? 0;
+  dialog.close();
+  const remove = () => layer.remove();
+  copy.addEventListener("animationend", event => { if (event.target === copy) remove(); });
+  window.setTimeout(remove, 260);
+}
+
 export function Sheet({ title, close, children, variant = "actions" }: {
   title: string; close: () => void; children: React.ReactNode;
   variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "confirmation" | "more" | "report" | "subscription";
@@ -159,10 +192,12 @@ export function Sheet({ title, close, children, variant = "actions" }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; height: number } | null>(null);
   const titleId = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const d = dialog.current;
-    d?.showModal();
-    return () => d?.close();
+    if (!d) return;
+    document.querySelectorAll(".sheetExitLayer").forEach(layer => layer.remove());
+    d.showModal();
+    return () => closeSheet(d);
   }, []);
   return (
     <dialog ref={dialog} data-sheet={variant} aria-labelledby={titleId}
