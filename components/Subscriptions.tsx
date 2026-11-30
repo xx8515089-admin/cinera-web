@@ -77,7 +77,7 @@ export default function Subscriptions({
         </section>
       ))}
       {action && (
-        <Sheet
+        <Sheet variant={action.kind === "cancel" ? "confirmation" : "subscription"}
           title={
             action.kind === "cancel" ? "Cancel Subscription" : "Request Refund"
           }
@@ -92,6 +92,7 @@ export default function Subscriptions({
               <p>Confirm cancellation of your subscription?</p>
             )}
             {error && <p role="alert">{error}</p>}
+            {action.kind === "cancel" && <button type="button" disabled={busy} onClick={() => select(undefined)}>Cancel</button>}
             <button className="primary" disabled={busy}>
               Confirm
             </button>

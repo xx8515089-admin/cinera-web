@@ -97,11 +97,11 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     {media?.backgroundMusic && <audio ref={music} loop src={audioUrl(media.backgroundMusic.url)} />}
     <footer><button aria-pressed={autoplay} onClick={()=>autoplay ? setConfirmManual(true) : setAutoplay(true)}>Autoplay</button>
       <button disabled={index+1>=episodes.length} onClick={()=>choose(index+1)}>Next</button></footer>
-    {confirmManual && <Sheet title="Turn off Autoplay?" close={() => setConfirmManual(false)}>
+    {confirmManual && <Sheet variant="confirmation" title="Turn off Autoplay?" close={() => setConfirmManual(false)}>
       <p>Playback will stop after the current episode. You can play the next episode manually.</p>
       <div className="actions"><button onClick={() => setConfirmManual(false)}>Cancel</button>
         <button onClick={() => { setAutoplay(false); setConfirmManual(false); }}>Turn off</button></div>
     </Sheet>}
-    {sheet && <Sheet title="Episodes List" close={()=>showSheet(false)}><div className="episodeTiles">{episodes.map((e,i)=><button key={e.episodeKey} aria-pressed={i===index} onClick={()=>choose(i)}>{e.episodeNumber ?? i+1}</button>)}</div>{!episodes.length && <p>No published episodes.</p>}</Sheet>}
+    {sheet && <Sheet variant="radio" title="Episodes List" close={()=>showSheet(false)}><div className="episodeTiles">{episodes.map((e,i)=><button key={e.episodeKey} aria-pressed={i===index} onClick={()=>choose(i)}>{e.episodeNumber ?? i+1}</button>)}</div>{!episodes.length && <p>No published episodes.</p>}</Sheet>}
   </div>;
 }

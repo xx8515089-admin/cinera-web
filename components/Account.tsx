@@ -94,7 +94,7 @@ export function Login({ close }: { close: () => void }) {
     }
   }
   return (
-    <Sheet
+    <Sheet variant="login"
       title={
         {
           email: "Welcome",
@@ -253,7 +253,7 @@ export function Me({ info, login }: { info: Row; login: () => void }) {
         </button>
       )}
       {confirm && (
-        <Sheet title="Sign Out" close={() => set(false)}>
+        <Sheet variant="confirmation" title="Sign Out" close={() => set(false)}>
           <p>Are you sure you want to sign out?</p>
           <button onClick={() => set(false)}>Cancel</button>
           <button
@@ -451,7 +451,7 @@ export function ProfilePage({
                 Delete Account
               </button>
               {deleting && (
-                <Sheet
+                <Sheet variant="confirmation"
                   title="Delete Account"
                   close={() => {
                     if (!busy) confirmDelete(false);

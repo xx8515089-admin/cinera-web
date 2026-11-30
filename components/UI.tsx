@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { back, go, link, mediaUrl, Row } from "../lib/client";
 export function Head({ title }: { title: string }) {
   return (
@@ -131,37 +131,58 @@ export function Cards({
     </div>
   );
 }
-export function Sheet({
-  title,
-  close,
-  children,
-}: {
-  title: string;
-  close: () => void;
-  children: React.ReactNode;
+export function EpisodeSheet({ episodes, current, locked, play, close }: {
+  episodes: Row[]; current: number; locked: (episode: Row) => boolean;
+  play: (index: number) => void; close: () => void;
+}) {
+  const numberAt = (episode: Row, index: number) => Number(episode.episodeNumber) || index + 1;
+  const [group, selectGroup] = useState(() => episodes[current] ? Math.floor((numberAt(episodes[current], current) - 1) / 20) : 0);
+  const groups = Math.ceil(episodes.reduce((max, ep, i) => Math.max(max, numberAt(ep, i)), 0) / 20);
+  return <Sheet variant="episodes" title="Episodes List" close={close}>
+    {groups > 1 && <div className="episodeGroups">{Array.from({length: groups}, (_, i) =>
+      <button key={i} aria-pressed={i === group} onClick={() => selectGroup(i)}>{i * 20 + 1} - {(i + 1) * 20}</button>
+    )}</div>}
+    <div className="episodeTiles">{episodes.map((ep, i) => {
+      const number = numberAt(ep, i);
+      if (Math.floor((number - 1) / 20) !== group) return null;
+      return <button key={ep.dramaId ?? i} aria-pressed={i === current} onClick={() => play(i)}>
+        {locked(ep) && <small aria-label="Locked">🔒</small>}{number}
+      </button>;
+    })}</div>
+  </Sheet>;
+}
+
+export function Sheet({ title, close, children, variant = "actions" }: {
+  title: string; close: () => void; children: React.ReactNode;
+  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "confirmation" | "more" | "report" | "subscription";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const drag = useRef<{ y: number; height: number } | null>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = dialog.current;
     d?.showModal();
     return () => d?.close();
   }, []);
   return (
-    <dialog
-      ref={dialog}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === dialog.current) close();
-      }}
-    >
+    <dialog ref={dialog} data-sheet={variant} aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); close(); }}
+      onClick={event => { if (event.target === dialog.current) close(); }}>
       <div className="sheet">
-        <div className="sheetHead">
-          <h2>{title}</h2>
-          <button aria-label="Close" onClick={close}>
-            ×
-          </button>
+        <div className="sheetHead"
+          onPointerDown={event => {
+            if (variant !== "radio" || (event.target as Element).closest("button")) return;
+            drag.current = {y: event.clientY, height: dialog.current!.offsetHeight};
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={event => {
+            if (drag.current) dialog.current?.style.setProperty("--radio-height", (drag.current.height + drag.current.y - event.clientY) + "px");
+          }}
+          onLostPointerCapture={() => { drag.current = null; }}>
+          <h2 id={titleId}>{title}</h2>
+          {variant !== "confirmation" && <button aria-label="Close" onClick={close}>×</button>}
         </div>
-        {children}
+        <div className="sheetBody">{children}</div>
       </div>
     </dialog>
   );

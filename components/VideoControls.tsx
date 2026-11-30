@@ -24,6 +24,12 @@ export default function VideoControls({
     [sheet, show] = useState(""),
     [reason, select] = useState(""),
     [note, say] = useState("");
+  const [selector, openSelector] = useState(""), [rate, setRate] = useState(1);
+  const [subtitle, setSubtitle] = useState("");
+  const subtitleSources = Array.isArray(episode.subtitles)
+    ? Object.fromEntries(episode.subtitles.map((s: Row) => [s.language, s.url]))
+    : episode.subtitles || {};
+  const languages = Object.keys(subtitleSources).filter(lang => mediaUrl(subtitleSources[lang]));
   const [emoji, animate] = useState("");
   const busyRef = useRef(false);
   const id = Number(episode.dramaId ?? episode.episodeId ?? episode.id);
@@ -75,7 +81,7 @@ export default function VideoControls({
       clearTimeout(hold);
       if (held) {
         const v = el?.querySelector("video");
-        if (v) v.playbackRate = 1;
+        if (v) v.playbackRate = v.defaultPlaybackRate;
         speed(false);
       }
     }
@@ -212,33 +218,48 @@ export default function VideoControls({
         </div>
       )}
       {sheet && (
-        <Sheet title={sheet} close={() => show("")}>
+        <Sheet variant={sheet === "More" ? "more" : sheet === "Report" ? "report" : "actions"} title={sheet} close={() => show("")}>
           {sheet === "More" ? (
             <>
+              {languages.length > 0 && <>
+                <button className="row" aria-expanded={selector === "language"} onClick={() => openSelector(selector === "language" ? "" : "language")}>Subtitle Language</button>
+                {selector === "language" && <div className="sheetChips">{["Off", ...languages].map(lang =>
+                  <button key={lang} aria-pressed={lang === (subtitle || stage.current?.querySelector("track")?.srclang)} onClick={() => {
+                    setSubtitle(lang);
+                    openSelector("");
+                    stage.current?.querySelector("video")?.dispatchEvent(new CustomEvent("subtitle-language", {detail: lang}));
+                  }}>{lang}</button>
+                )}</div>}
+              </>}
+              <button className="row" aria-expanded={selector === "speed"} onClick={() => openSelector(selector === "speed" ? "" : "speed")}>Playback Speed <small>{rate}×</small></button>
+              {selector === "speed" && <div className="sheetChips">{[0.5,0.75,1,1.25,1.5,2].map(value =>
+                <button key={value} aria-pressed={rate === value} onClick={() => {
+                  const video = stage.current?.querySelector("video");
+                  if (video) video.defaultPlaybackRate = video.playbackRate = value;
+                  setRate(value);
+                  openSelector("");
+                }}>{value}×</button>
+              )}</div>}
               <button className="row" onClick={() => show("Report")}>
                 Report
               </button>
+              <button className="row" onClick={share}>Share</button>
               <button className="row" onClick={() => show("Emoji")}>
                 Emoji
               </button>
             </>
           ) : sheet === "Report" ? (
             <form onSubmit={report}>
-              <select
-                required
-                value={reason}
-                onChange={(e) => select(e.target.value)}
-              >
-                <option value="">Please select a reason</option>
-                {[
-                  "I just don't like it",
-                  "Intellectual property infringement and counterfeits",
-                  "Undisclosed branded content",
-                  "Other",
-                ].map((v) => (
-                  <option key={v}>{v}</option>
+              <fieldset>
+                <legend>Please select a reason</legend>
+                {["I just don't like it", "Intellectual property infringement and counterfeits",
+                  "Undisclosed branded content", "Other"].map(option => (
+                  <label key={option} className="reportReason">{option}
+                    <input type="radio" name="reason" required checked={reason === option}
+                      value={option} onChange={() => select(option)} />
+                  </label>
                 ))}
-              </select>
+              </fieldset>
               <textarea
                 required={reason === "Other"}
                 name="content"
@@ -290,14 +311,21 @@ export function useSubtitles(
   video: React.RefObject<HTMLVideoElement | null>,
   raw: unknown,
 ) {
+  const [chosen, choose] = useState("");
+  useEffect(() => {
+    const element = video.current;
+    const change = (e: Event) => choose((e as CustomEvent<string>).detail);
+    element?.addEventListener("subtitle-language", change);
+    return () => element?.removeEventListener("subtitle-language", change);
+  }, [video]);
   useEffect(() => {
     const v = video.current;
-    if (!v || !raw || typeof raw !== "object") return;
+    if (!v || !raw || chosen === "Off" || typeof raw !== "object") return;
     const sources: Row = Array.isArray(raw)
       ? Object.fromEntries(raw.map((x) => [x.language, x.url]))
       : raw;
     const lang =
-      localStorage.getItem("language") || navigator.language.toLowerCase();
+      chosen || localStorage.getItem("language") || navigator.language.toLowerCase();
     const src = mediaUrl(
       sources[lang] || sources[lang.split("-")[0]] || sources.en,
     );
@@ -327,5 +355,5 @@ export function useSubtitles(
       track.remove();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [video, raw]);
+  }, [video, raw, chosen]);
 }

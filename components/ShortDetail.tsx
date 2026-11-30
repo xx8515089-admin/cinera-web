@@ -1,7 +1,7 @@
 "use client";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { back, type Row } from "../lib/client";
-import { Cover, Sheet } from "./UI";
+import { Cover, EpisodeSheet } from "./UI";
 export default function ShortDetail({
   detail,
   episodes,
@@ -30,8 +30,7 @@ export default function ShortDetail({
     [offset, shift] = useState<number | null>(null),
     [expanded, expand] = useState(false),
     [playing, showPreview] = useState(false),
-    [sheet, showSheet] = useState(false),
-    [group, setGroup] = useState(0);
+    [sheet, showSheet] = useState(false);
   useLayoutEffect(() => {
     function measure() {
       if (!root.current || !body.current) return;
@@ -170,34 +169,7 @@ export default function ShortDetail({
         <button onClick={() => showSheet(true)}>Episodes</button>
       </div>
       {sheet && (
-        <Sheet title="Episodes List" close={() => showSheet(false)}>
-          <div className="episodeSelector">
-            {episodes.length > 20 && (
-              <div className="episodeGroups">
-                {Array.from(
-                  { length: Math.ceil(episodes.length / 20) },
-                  (_, i) => (
-                    <button
-                      key={i}
-                      aria-pressed={group === i}
-                      onClick={() => setGroup(i)}
-                    >
-                      {i * 20 + 1}–{Math.min(episodes.length, (i + 1) * 20)}
-                    </button>
-                  ),
-                )}
-              </div>
-            )}
-            <div className="episodeTiles">
-              {episodes.slice(group * 20, group * 20 + 20).map((e, i) => (
-                <button key={i} onClick={() => watch(group * 20 + i)}>
-                  {locked(e) && <small aria-label="Locked">▣</small>}
-                  {e.episodeNumber ?? group * 20 + i + 1}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Sheet>
+        <EpisodeSheet episodes={episodes} current={0} locked={locked} close={() => showSheet(false)} play={watch} />
       )}
     </div>
   );

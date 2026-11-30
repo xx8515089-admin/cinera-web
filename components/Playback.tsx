@@ -17,7 +17,7 @@ import {
   truth,
   useData,
 } from "../lib/client";
-import { Cover, Empty, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
+import { Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import Story from "./Story";
@@ -530,7 +530,7 @@ export function Detail({
           </div>
         </article></div>
         {sheet && (
-          <Sheet title="Chapters" close={() => show(false)}>
+          <Sheet variant="chapters" title="Chapters" close={() => show(false)}>
             {eps.map((c, i) => (
               <div key={c.id} className="row">
                 <span>
@@ -682,9 +682,7 @@ export function Detail({
       )}
       {error && <p role="alert">{error}</p>}
       {sheet && (
-        <Sheet title="Episodes" close={() => show(false)}>
-          {buttons}
-        </Sheet>
+        <EpisodeSheet episodes={eps} current={n} locked={e => access(e, !!session(), isMember(info)) !== "play"} play={play} close={() => show(false)} />
       )}
     </>
   );

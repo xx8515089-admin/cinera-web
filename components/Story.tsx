@@ -280,7 +280,7 @@ export default function Story({
         {!problem && <button onClick={openChapters}>Replay a chapter</button>}
         <button onClick={menu}>Story menu</button>
       </div>}
-      {chaptersOpen && <Sheet title="Chapters" close={closeChapters}>
+      {chaptersOpen && <Sheet variant="chapters" title="Chapters" close={closeChapters}>
         {chapters.map((c, i) => {
           const saved = localStorage.getItem(["story",scope, detail.itemKey, detail.publishedReleaseId, request.data?.manifestHash,"chapter",c.id].join(":"));
           return <button className="row" key={c.id} disabled={i > 0 && !saved} onClick={() => {
