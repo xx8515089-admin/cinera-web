@@ -1,4 +1,5 @@
 "use client";
+import { accountScope } from "../lib/transport";
 import Characters from "./Characters";
 import { useEffect, useRef, useState } from "react";
 import { go, link, records, Row, session, useData } from "../lib/client";
@@ -226,15 +227,9 @@ export default function App() {
     let generation = 0;
     const account = async () => {
       const n = ++generation;
-      let digest: ArrayBuffer | null = null;
+      let scope: string;
       try {
-        const token = session();
-        if (token) {
-          if (!window.crypto?.subtle) {
-            throw new Error("Open this page over HTTPS in a browser that supports Web Crypto.");
-          }
-          digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-        }
+        scope = await accountScope(session());
       } catch (error) {
         if (generation === n) {
           setStartupError(error instanceof Error ? error.message : "Could not start your session.");
@@ -242,13 +237,7 @@ export default function App() {
         return;
       }
       if (generation !== n) return;
-      setScope(
-        digest
-          ? Array.from(new Uint8Array(digest))
-              .map((b) => b.toString(16).padStart(2, "0"))
-              .join("")
-          : "guest",
-      );
+      setScope(scope);
       setStartupError("");
       setAuth(false);
       bump((v) => v + 1);
