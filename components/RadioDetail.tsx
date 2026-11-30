@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { back, mediaUrl, records, Row, useData } from "../lib/client";
 import { API_BASE } from "../lib/transport";
+import EpisodeProgress from "./EpisodeProgress";
 import { Cover, Sheet, Spinner } from "./UI";
 
 function audioUrl(value: unknown) {
@@ -79,7 +80,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
         <button onClick={toggle} disabled={!episode || req.loading} aria-label={playing ? "Pause" : "Play"}>{req.loading ? <Spinner /> : playing ? "Ⅱ" : "▶"}</button>
         <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}>{saved ? "★" : "☆"}</button>
       </div>
-      <div className="radioProgress"><input type="range" aria-label="Playback position" min="0" max={total || 1} step=".1" value={Math.min(total,offset + currentTime)} disabled={!src || !total} onChange={e=>seek(Number(e.target.value))}/>
+      <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>
       <article><h1>{detail.title}</h1>{problem && <p role="alert">{problem}</p>}
         <small>{(detail.tags || []).join(" · ")}</small>

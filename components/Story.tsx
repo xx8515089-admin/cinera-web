@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { api, go, mediaUrl, records, Row, useData } from "../lib/client";
+import { writeHistory } from "../lib/history";
 import { API_BASE } from "../lib/transport";
 import { PlaybackButton, Sheet, Spinner } from "./UI";
 function storyMediaUrl(value: unknown) {
@@ -27,12 +28,13 @@ type Host = Window & {
   setContentPlaybackRate: (speed: number) => void;
   startContent: (m: Row, h: string, s: Row | null) => void;
   contentMediaReply: (id: number, result: Row) => void;
+  contentPlaybackCheckpoint: () => Row | null;
   contentPlaybackCommand: (command: Row) => boolean;
   contentSubtitleLanguage: string;
   setContentPlaybackActive: (active: boolean, lifecycle: boolean) => void;
   destroyContentPlayback: () => void;
 };
-async function storySource(pub: Row, mediaId: string, signal: AbortSignal) {
+async function storySource(pub: Row, mediaId: string, signal: AbortSignal, position?: number) {
   const r = await api(
     "interactive/v1/play/media",
     {
@@ -40,6 +42,8 @@ async function storySource(pub: Row, mediaId: string, signal: AbortSignal) {
       publishedReleaseId: pub.publishedReleaseId,
       manifestHash: pub.manifestHash,
       mediaId,
+      ...(position !== undefined && Number.isFinite(position) && position > 0
+        ? { resumePositionMs: String(Math.floor(position * 1000)), resumeHintVersion: "1" } : {}),
     },
     undefined,
     signal,
@@ -90,9 +94,25 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
     [error, fail] = useState("");
   const checkpointRejected = useRef(false);
   const modalOpen = useRef(false);
+  const saveBeforeLeave = useRef<() => void>(() => {});
   const host = () => ref.current?.contentWindow as Host | undefined;
   const enteredFromMenu = useRef(!playing);
   const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null> } | null>(null);
+  // Start the checkpoint's authorization alongside the manifest, including on a direct History visit.
+  useEffect(() => {
+    if (!detail.manifestHash || !detail.publishedReleaseId) return;
+    const key = ["story", scope, detail.itemKey, detail.publishedReleaseId, detail.manifestHash].join(":");
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) || "null"); }
+    catch { return; }
+    if (saved?.schemaVersion !== 1 || saved.manifestHash !== detail.manifestHash || typeof saved?.mediaId !== "string" ||
+        !saved.mediaId || saved.engine?.finished || saved.replayPath || !Number.isFinite(saved.engine?.position)) return;
+    const ctl = new AbortController();
+    const source = Promise.resolve().then(() => ctl.signal.aborted ? null :
+      storySource(detail, saved.mediaId, ctl.signal, saved.engine.position)).catch(() => null);
+    prepared.current = { id: saved.mediaId, source };
+    return () => { ctl.abort(); prepared.current = null; };
+  }, [detail, scope, chapter]);
   useEffect(() => {
     const pub = request.data, w = host();
     if (!enteredFromMenu.current || !loaded || !pub || !w || document.hidden) return;
@@ -113,7 +133,9 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
     const clip = records(doc?.clips).find(c => c.id === node?.clipIds?.[clipIndex]);
     if (!clip?.mediaId || !records(manifest.media).some(m => m.id === clip.mediaId)) return;
     const ctl = new AbortController();
-    const source = storySource(pub, clip.mediaId, ctl.signal).catch(() => null);
+    const early = prepared.current;
+    const source = early && early.id === clip.mediaId ? early.source :
+      storySource(pub, clip.mediaId, ctl.signal, engine?.position).catch(() => null);
     prepared.current = { id: clip.mediaId, source };
     void source.then(media => {
       if (!ctl.signal.aborted && media) w.prepareContentResume({
@@ -161,15 +183,17 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
       if (["failed", "playbackError", "checkpointRejected"].includes(msg.event))
         fail("Unable to play this scene.");
       if (msg.event === "checkpoint") {
-        const saved = JSON.stringify({
-          ...msg.checkpoint,
-          manifestHash: hash,
-          runtime: manifest.runtimeVersion,
-        });
+        const engine = msg.checkpoint.engine;
+        const node = records(manifest.document.nodes).find(n => n.id === engine?.state?.currentNodeId);
+        const clipId = node?.clipIds?.[engine?.clipIndex];
+        const mediaId = records(manifest.document.clips).find(c => c.id === clipId)?.mediaId;
+        const saved = JSON.stringify({ ...msg.checkpoint, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
         localStorage.setItem(key, saved);
-        const node = records(manifest.document.nodes).find(
-          (n) => n.id === msg.checkpoint.engine?.state?.currentNodeId,
-        );
+        if (node) {
+          const chapter = records(manifest.document.chapters).find(c => c.id === node.chapterId);
+          writeHistory(scope, { itemType: 4, itemKey: detail.itemKey, title: detail.title,
+            cover: detail.cover || detail.banner, episode: 0, episodeName: chapter?.title || node.title || "Continue story" });
+        }
         if (
           node?.chapterId &&
           !localStorage.getItem(key + ":chapter:" + node.chapterId)
@@ -190,7 +214,8 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
           const warm = prepared.current;
           let source = !msg.force && warm && warm.id === msg.mediaId ? await warm.source : null;
           if (!source || source.expiresAtMs <= Date.now() + 5000)
-            source = await storySource(pub, msg.mediaId, ctl.signal);
+            source = await storySource(pub, msg.mediaId, ctl.signal,
+              !warm && !msg.speculative && resumeMediaId === msg.mediaId ? saved?.engine?.position : undefined);
           if (!ctl.signal.aborted) w!.contentMediaReply(msg.id, source);
         } catch {
           if (!ctl.signal.aborted)
@@ -205,7 +230,7 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
         void receive(s).catch(() => fail("Story unavailable."));
       },
     };
-    let saved = null;
+    let saved: Row | null = null;
     try {
       saved = JSON.parse(
         localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) ||
@@ -216,12 +241,32 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
         return;
       }
     } catch {}
+    // Older checkpoints contain node and clip indexes, without the optional media ID.
+    const resumeNode = saved && records(manifest.document.nodes).find(n => n.id === saved.engine?.state?.currentNodeId);
+    const resumeClipId = resumeNode?.clipIds?.[saved?.engine?.clipIndex];
+    const resumeMediaId = records(manifest.document.clips).find(c => c.id === resumeClipId)?.mediaId;
     w.contentSubtitleLanguage = localStorage.getItem("language") || navigator.language.split("-")[0];
     const visibility = () => w.setContentPlaybackActive(!document.hidden && !modalOpen.current, !modalOpen.current);
     visibility();
     w.startContent(manifest, hash, saved);
+    let capturedOnLeave = false;
+    const capture = () => {
+      const checkpoint = w.contentPlaybackCheckpoint();
+      if (checkpoint) {
+        void receive(JSON.stringify({ event: "checkpoint", checkpoint }));
+        capturedOnLeave = true;
+      }
+    };
+    saveBeforeLeave.current = capture;
+    window.addEventListener("pagehide", capture);
+    window.addEventListener("popstate", capture);
     document.addEventListener("visibilitychange", visibility);
     return () => {
+      window.removeEventListener("pagehide", capture);
+      window.removeEventListener("popstate", capture);
+      saveBeforeLeave.current = () => {};
+      // A detached iframe can report time zero during teardown.
+      if (capturedOnLeave || !w.frameElement?.isConnected) ctl.abort();
       document.removeEventListener("visibilitychange", visibility);
       // The bridge publishes the final checkpoint synchronously during teardown.
       try { w.destroyContentPlayback(); } finally { ctl.abort(); }
@@ -274,7 +319,7 @@ function StoryPlayer({ detail, scope, chapter, playing }: StoryProps) {
   const chapterLabel = current?.number ? "Chapter " + current.number : current?.title;
   const toolsVisible = controlsVisible || state.paused;
   const menuPath = "/detail/4/" + encodeURIComponent(detail.itemKey);
-  const menu = () => go(menuPath, true);
+  const menu = () => { saveBeforeLeave.current(); go(menuPath, true); };
   function openChapters() {
     if (document.hidden || modalOpen.current || problem || !state.visitId) return;
     modalOpen.current = true;

@@ -1,12 +1,13 @@
 "use client";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
+import { readHistory } from "../lib/history";
 import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { go, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
 import { Login, Me, MyList, ProfilePage, Store } from "./Account";
-import { Detail, EpisodePlayer, readHistory } from "./Playback";
+import { Detail, EpisodePlayer } from "./Playback";
 import { Cover, Empty, Nav, Notice } from "./UI";
 function Feed({
   info,
@@ -228,11 +229,13 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
   if (dismissed) return null;
   const episode = Number(entry.episode || 0);
   const progress = Math.max(0, Math.min(1, Number(entry.progress) || 0));
+  const interactive = Number(entry.itemType) === 4;
+  const subtitle = interactive ? entry.episodeName || "Continue story" : "Continuing From Episode " + (episode + 1);
   return <div className="resume" data-collapsed={collapsed}>
-    <button className="resumeCard" aria-label={`Continue playing ${entry.title}, episode ${episode + 1}`} onClick={() => go(link(entry) + "/watch/" + episode)}>
-      <span className="resumeTrack"><i style={{ width: progress * 100 + "%" }} /></span>
+    <button className="resumeCard" aria-label={`Continue playing ${entry.title}, ${subtitle}`} onClick={() => go(link(entry) + "/watch/" + episode)}>
+      {!interactive && <span className="resumeTrack"><i style={{ width: progress * 100 + "%" }} /></span>}
       <Cover src={entry.cover} />
-      <span className="resumeInfo"><strong>{entry.title}</strong><small>Continuing From Episode {episode + 1}</small></span>
+      <span className="resumeInfo"><strong>{entry.title}</strong><small>{subtitle}</small></span>
       <img className="resumePlay" src="/images/PlayCircle2.png" alt="" />
     </button>
     {collapsed && <button className="resumeDismiss" aria-label="Dismiss continue playing" onClick={() => {

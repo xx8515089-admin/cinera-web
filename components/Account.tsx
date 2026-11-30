@@ -15,7 +15,7 @@ import {
 } from "../lib/client";
 import { Cover, Empty, Head, Notice, Sheet } from "./UI";
 import { legacyCards, Pager } from "./Catalog";
-import { readHistory } from "./Playback";
+import { readHistory } from "../lib/history";
 function tokenFrom(r: Row): string {
   for (const [k, v] of Object.entries(r || {})) {
     if (
@@ -658,7 +658,7 @@ function LibraryPanel({
                     } else {
                       go(
                         link(i) +
-                          (history && [2, 3].includes(+i.itemType)
+                          (history && [2, 3, 4].includes(+i.itemType)
                             ? "/watch/" + (i.episode || 0)
                             : ""),
                       );
@@ -674,11 +674,11 @@ function LibraryPanel({
                       <b>{i.title}</b>
                       {i.genre && <small>{i.genre}</small>}
                       <small>
-                        {percent}% ·{" "}
+                        {+i.itemType !== 4 && percent + "% · "}
                         {i.episodeName ||
                           "Episode " + (Number(i.episode || 0) + 1)}
                       </small>
-                      <progress max="100" value={percent} />
+                      {+i.itemType !== 4 && <progress max="100" value={percent} />}
                       {i.viewedAt && (
                         <small>
                           {days === 0

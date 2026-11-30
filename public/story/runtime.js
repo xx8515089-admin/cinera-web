@@ -805,7 +805,7 @@ class InteractiveVideoDeck {
             this.visible = undefined;
         }
         const start = (clip.trimStartMs ?? 0) / 1000;
-        const restore = globalThis.contentNativeHls && Number.isFinite(savedPosition)
+        const restore = Number.isFinite(savedPosition)
             ? Math.max(start, Math.min(savedPosition, (clip.trimEndMs ?? Infinity) / 1000 - .05))
             : undefined;
         const next = this.ensure(clip, false, restore);
@@ -1106,7 +1106,7 @@ class InteractiveVideoDeck {
         if (slot.video.contentNativeFrameReady === false) return;
         this.primeCandidate(slot);
         const video = slot.video;
-        const target = slot.displayStartTime ?? (slot.clip.trimStartMs ?? 0) / 1000;
+        const target = slot.displayStartTime ?? slot.restorePosition ?? (slot.clip.trimStartMs ?? 0) / 1000;
         // Early play may advance the validated active target before seeked is delivered.
         // Paused speculative decoders must still match their exact opening position.
         const advancing = slot === this.active && slot.metadataDelivered && !video.paused && video.currentTime >= target;

@@ -2116,7 +2116,10 @@ main[data-page="discover"] .shelf .card {
 .radioControls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; backdrop-filter: blur(12px); background: #33333360; color: white; font-size: 24px; }
 .radioControls button:nth-child(2) { position: relative; width: 68px; height: 68px; background: white; color: black; font-size: 32px; }
 .radioProgress { margin: 8px 0; display: flex; justify-content: space-between; flex-wrap: wrap; }
-.radioProgress input { width: 100%; height: 20px; accent-color: white; padding: 0; }
+.radioProgress .episodeProgress { flex: 0 0 100%; height: 36px; }
+.radioProgress .episodeTrack { bottom: calc(50% - 3px); }
+.audioThumbTravel { position: absolute; inset: 0 12px 0 0; }
+.episodeTrack .audioThumbTravel i { width: 12px; height: 12px; top: -3px; border-radius: 50%; background: white; box-shadow: 0 0 4px #0004; }
 .radioProgress small { font-size: 11px; color: #fffc; font-variant-numeric: tabular-nums; }
 .radioBody article { flex: 1; min-height: 0; overflow-y: auto; padding: 0; }
 .radioBody h1 { font-size: 24px; line-height: 1.13; font-weight: 900; margin: 0 0 8px; }
@@ -2150,14 +2153,42 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 .episodeFooter strong, .episodeFooter button { font-size: 17px; font-weight: 600; }
 .episodeFooter strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .episodeFooter button { justify-self: start; padding: 4px 0; pointer-events: auto; }
-.episodeFooter input { width: 100%; margin: 0; accent-color: white; pointer-events: auto; }
+.episodeProgress { position: relative; height: 48px; direction: ltr; pointer-events: auto; }
+.episodeProgress input {
+  appearance: none; position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 1; opacity: 0; padding: 0; margin: 0; border: 0; cursor: pointer;
+}
+.episodeProgress input::-webkit-slider-thumb { appearance: none; width: 1px; height: 48px; }
+.episodeProgress input::-moz-range-thumb { width: 1px; height: 48px; border: 0; }
+.episodeTrack { position: absolute; inset: auto 0 0; height: 6px; border-radius: 3px; background: #ffffff26; }
+.episodeTrack i { position: absolute; top: 1px; height: 4px; border-radius: 2px; }
+.episodeBuffered { background: #ffffff66; }
+.episodePlayed { left: 0; background: white; }
+.episodeProgress[data-audio="false"][data-dragging="true"] .episodePlayed::after {
+  content: ""; position: absolute; right: -6px; top: -4px; width: 12px; height: 12px; background: white; border-radius: 50%;
+}
+.episodeProgress input:focus-visible + .episodeTrack { outline: 2px solid white; outline-offset: 3px; }
+.episodeProgress[data-loading="true"] .episodeTrack { background: transparent; }
+.episodeProgress[data-loading="true"] .episodeTrack i { visibility: hidden; }
+.episodeProgress[data-loading="true"] .episodeTrack::before {
+  content: ""; position: absolute; inset: 1px 0; background: white; border-radius: 2px; animation: episodeLoad 1050ms infinite;
+}
+@keyframes episodeLoad {
+  0% { transform: scaleX(.08); opacity: 0; }
+  14% { opacity: 1; }
+  72%, 74% { transform: scaleX(1); opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .episodeProgress[data-loading="true"] .episodeTrack::before { animation: none; transform: scaleX(.25); }
+}
 .playback .rail { right: 12px; bottom: calc(140px + var(--safe)); z-index: 1; }
 .playback .rail button[aria-label="Collect episode"] { order: -1; }
 .videoError { position: absolute; inset: 50% 0 auto; text-align: center; }
 :is(.story,.videoStage) .loadingCenter { animation: playbackLoading .3s step-end; }
 @keyframes playbackLoading { from { opacity: 0; } to { opacity: 1; } }
 .playback:has(.videoStage:not([hidden]) video[data-chrome="hidden"]) .episodeNav,
-.playback .videoStage:has(video[data-chrome="hidden"]) :is(.rail,.episodeFooter) {
+.playback .videoStage:has(video[data-chrome="hidden"]):not(:has(.episodeProgress[data-dragging="true"],.episodeProgress input:focus-visible)) :is(.rail,.episodeFooter) {
   visibility: hidden;
 }
 .storyCountdown {

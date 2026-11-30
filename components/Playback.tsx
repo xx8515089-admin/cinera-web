@@ -21,42 +21,18 @@ import { Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinne
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import Story from "./Story";
+import EpisodeProgress from "./EpisodeProgress";
 import RadioDetail from "./RadioDetail";
 import ShortDetail from "./ShortDetail";
 import VideoControls, { useSubtitles } from "./VideoControls";
-export function readHistory(scope: string): Row[] {
-  try {
-    return records(
-      JSON.parse(localStorage.getItem("history:" + scope) || "[]"),
-    );
-  } catch {
-    return [];
-  }
-}
+import { readHistory, writeHistory } from "../lib/history";
 function remember(scope: string, d: Row, n: number, progress = 0) {
   const { itemKey, itemType, title, cover } = d;
-  localStorage.setItem(
-    "history:" + scope,
-    JSON.stringify(
-      [
-        {
-          itemKey,
-          itemType,
-          title,
-          cover,
-          episode: n,
-          progress,
-          viewedAt: Date.now(),
-          genre: (d.genres || []).join(" / "),
-          episodeName:
-            (d.dramas || d.episodes || [])[n]?.title || "Episode " + (n + 1),
-        },
-        ...readHistory(scope).filter(
-          (v) => v.itemType !== itemType || v.itemKey !== itemKey,
-        ),
-      ].slice(0, 100),
-    ),
-  );
+  writeHistory(scope, {
+    itemKey, itemType, title, cover, episode: n, progress,
+    genre: (d.genres || []).join(" / "),
+    episodeName: (d.dramas || d.episodes || [])[n]?.title || "Episode " + (n + 1),
+  });
 }
 function Video({
   url,
@@ -92,6 +68,7 @@ function Video({
   const lastWrite = useRef(0);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [buffered, setBuffered] = useState<[number, number][]>([]);
   useSubtitles(ref, subtitles);
   useEffect(() => {
     if (!active || !controlsVisible || paused || buffering) return;
@@ -191,6 +168,11 @@ function Video({
             v.currentTime = v.duration * startFraction.current;
           startFraction.current = 0;
         }}
+        onProgress={e => {
+          if (!episodeFooter) return;
+          const ranges = e.currentTarget.buffered;
+          setBuffered(Array.from({ length: ranges.length }, (_, i) => [ranges.start(i), ranges.end(i)]));
+        }}
         onDurationChange={e => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         preload="auto"
         onClick={() => showControls(visible => !visible)}
@@ -227,8 +209,8 @@ function Video({
         else video.pause();
       }} />}
       {episodeFooter && <div className="episodeFooter">{episodeFooter}
-        <input aria-label="Playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(position, duration)} disabled={!duration}
-          onChange={e => { if (ref.current) ref.current.currentTime = Number(e.target.value); setPosition(Number(e.target.value)); }} />
+        <EpisodeProgress duration={duration} position={position} buffered={buffered} loading={!err && buffering && !paused}
+          seek={value => { if (ref.current) ref.current.currentTime = value; setPosition(value); }} />
       </div>}
       {err && <p className="videoError" role="alert">Unable to play this episode. {onRetry && <button onClick={onRetry}>Retry</button>}</p>}
     </>
@@ -422,6 +404,11 @@ export function EpisodePlayer({
       lock(false);
     }
   }
+  const footer = openEpisodes && <>
+              <strong>{detail.title}</strong>
+              {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
+              <button onClick={openEpisodes}>Episodes {String(index + 1).padStart(2, "0")}</button>
+            </>;
   return (
     <div className="videoStage" ref={stage} hidden={!active}>
       {grant && block === "play" ? (
@@ -433,11 +420,7 @@ export function EpisodePlayer({
             key={grant.url}
             poster={mediaUrl(episode.cover || detail.cover)}
             initialProgress={initialProgress}
-            episodeFooter={openEpisodes && <>
-              <strong>{detail.title}</strong>
-              {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
-              <button onClick={openEpisodes}>Episodes {String(index + 1).padStart(2, "0")}</button>
-            </>}
+            episodeFooter={footer}
             subtitles={episode.subtitles}
             url={grant.url}
             format={grant.format || ""}
@@ -458,6 +441,9 @@ export function EpisodePlayer({
       ) : (
         <>
           <Cover src={episode.cover || detail.cover} />
+          {footer && <div className="episodeFooter">{footer}
+            <EpisodeProgress loading={block === "play" && !error} />
+          </div>}
           <div className="gate">
             {block === "login" ? (
               <button className="primary" onClick={login}>
