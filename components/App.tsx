@@ -98,31 +98,44 @@ function Shell({
   path,
   login,
   scope,
+  onStartupError,
 }: {
   path: string[];
+  onStartupError: (message: string) => void;
   login: () => void;
   scope: string;
 }) {
-  const [stage, setStage] = useState(() =>
-    sessionStorage.getItem("started") ? "ready" : "splash",
-  );
+  const [stage, setStage] = useState("splash");
   const home = useData("skit/v2/init"),
     user = useData(session() ? "user/info" : null),
     info = user.data || {};
   useEffect(() => {
     if (stage !== "splash") return;
+    try {
+      if (sessionStorage.getItem("started")) {
+        setStage("ready");
+        return;
+      }
+    } catch {
+      onStartupError("Allow site storage in your browser, then retry.");
+      return;
+    }
     const timer = setTimeout(() => {
-      const first = !localStorage.getItem("launched");
-      localStorage.setItem("launched", "1");
-      sessionStorage.setItem("started", "1");
-      setStage(
-        first && !location.hash && !localStorage.getItem("channelId")
-          ? "interests"
-          : "ready",
-      );
+      try {
+        const first = !localStorage.getItem("launched");
+        localStorage.setItem("launched", "1");
+        sessionStorage.setItem("started", "1");
+        setStage(
+          first && !location.hash && !localStorage.getItem("channelId")
+            ? "interests"
+            : "ready",
+        );
+      } catch {
+        onStartupError("Allow site storage in your browser, then retry.");
+      }
     }, 3000);
     return () => clearTimeout(timer);
-  }, [stage]);
+  }, [stage, onStartupError]);
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
   const history =
@@ -204,6 +217,7 @@ function Splash() {
 }
 export default function App() {
   const [mounted, init] = useState(false),
+    [startupError, setStartupError] = useState(""),
     [route, setRoute] = useState(""),
     [auth, setAuth] = useState(false),
     [revision, bump] = useState(0),
@@ -212,10 +226,21 @@ export default function App() {
     let generation = 0;
     const account = async () => {
       const n = ++generation;
-      const t = session();
-      const digest = t
-        ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))
-        : null;
+      let digest: ArrayBuffer | null = null;
+      try {
+        const token = session();
+        if (token) {
+          if (!window.crypto?.subtle) {
+            throw new Error("Open this page over HTTPS in a browser that supports Web Crypto.");
+          }
+          digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+        }
+      } catch (error) {
+        if (generation === n) {
+          setStartupError(error instanceof Error ? error.message : "Could not start your session.");
+        }
+        return;
+      }
       if (generation !== n) return;
       setScope(
         digest
@@ -224,6 +249,7 @@ export default function App() {
               .join("")
           : "guest",
       );
+      setStartupError("");
       setAuth(false);
       bump((v) => v + 1);
       init(true);
@@ -238,8 +264,13 @@ export default function App() {
       if (e.key === "auth_token" || e.key === null) void account();
     };
     const channel = new URLSearchParams(location.search).get("channelId");
-    if (channel) localStorage.setItem("channelId", channel);
-    routeChange();
+    try {
+      if (channel) localStorage.setItem("channelId", channel);
+      routeChange();
+    } catch {
+      setStartupError("Browser privacy settings prevented startup. Open this page in your browser and retry.");
+      return;
+    }
     void account();
     const lang = () => bump((v) => v + 1);
     addEventListener("hashchange", routeChange);
@@ -256,8 +287,11 @@ export default function App() {
   }, []);
   return (
     <div className="device">
-      {mounted ? (
+      {startupError ? (
+        <Empty>{startupError} <button onClick={() => location.reload()}>Retry</button></Empty>
+      ) : mounted ? (
         <Shell
+          onStartupError={setStartupError}
           key={revision}
           path={route.split("/").filter(Boolean)}
           scope={scope}
