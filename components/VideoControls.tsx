@@ -9,6 +9,8 @@ export default function VideoControls({
   login,
   next,
   previous,
+  selectedRate,
+  onRateChange,
 }: {
   stage: React.RefObject<HTMLDivElement | null>;
   episode: Row;
@@ -16,6 +18,8 @@ export default function VideoControls({
   login: () => void;
   next: () => void;
   previous?: () => void;
+  selectedRate?: number;
+  onRateChange?: (value: number) => void;
 }) {
   const [liked, like] = useState(truth(episode.isLiked)),
     [saved, save] = useState(truth(episode.isCollected)),
@@ -24,7 +28,12 @@ export default function VideoControls({
     [sheet, show] = useState(""),
     [reason, select] = useState(""),
     [note, say] = useState("");
-  const [selector, openSelector] = useState(""), [rate, setRate] = useState(1);
+  const [selector, openSelector] = useState(""), [localRate, setRate] = useState(1);
+  const rate = selectedRate ?? localRate;
+  useEffect(() => {
+    const video = stage.current?.querySelector("video");
+    if (video) video.defaultPlaybackRate = video.playbackRate = rate;
+  }, [stage, rate]);
   const [subtitle, setSubtitle] = useState("");
   const subtitleSources = Array.isArray(episode.subtitles)
     ? Object.fromEntries(episode.subtitles.map((s: Row) => [s.language, s.url]))
@@ -237,6 +246,7 @@ export default function VideoControls({
                   const video = stage.current?.querySelector("video");
                   if (video) video.defaultPlaybackRate = video.playbackRate = value;
                   setRate(value);
+                  onRateChange?.(value);
                   openSelector("");
                 }}>{value}×</button>
               )}</div>}

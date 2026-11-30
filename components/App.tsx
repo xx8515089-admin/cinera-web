@@ -169,7 +169,7 @@ function Shell({
     <>
       <main
         data-page={page}
-        key={path.join("/")}
+        key={page === "detail" && a === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
         className={nav ? "withNav" : ""}
       >
         {["discover", "play", "more"].includes(page) ? (

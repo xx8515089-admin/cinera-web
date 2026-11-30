@@ -381,9 +381,6 @@
       } });
     }
   };
-  // On iOS, keep branch decoders idle while the current scene is playing.
-  globalThis.contentPlaybackDeferDecoders = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   window.startContent = function (manifest, hash, saved) {
     // A menu host starts offscreen. Starting an engine while hidden would
     // correctly pause it, but inserting the view must not look like user pause.
@@ -471,12 +468,11 @@
   };
   let resumeVisit;
   function rememberPlayback() {
-    if (!globalThis.contentIosPlayback ||
-        globalThis.contentPlaybackSuspended || resumeVisit !== undefined) return;
+    if (globalThis.contentPlaybackSuspended || resumeVisit !== undefined) return;
     const view = instance?.presentation?.();
     if (view && !view.paused && view.canPause && !view.error) resumeVisit = view.visitId;
   }
-  window.addEventListener('blur', rememberPlayback, true);
+  window.addEventListener('blur', () => { if (document.hidden) rememberPlayback(); }, true);
   function restorePlayback() {
     if (document.hidden || globalThis.contentPlaybackSuspended) return;
     const view = instance?.presentation?.();

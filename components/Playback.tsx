@@ -66,6 +66,9 @@ function Video({
   subtitles,
   episodeFooter,
   initialProgress = 0,
+  active = true,
+  onPlaying,
+  onRetry,
   poster,
 }: {
   url: string;
@@ -76,22 +79,25 @@ function Video({
   episodeFooter?: React.ReactNode;
   initialProgress?: number;
   poster?: string;
+  active?: boolean;
+  onPlaying?: () => void;
+  onRetry?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
     [err, setErr] = useState(false),
     [paused, setPaused] = useState(false),
     [buffering, setBuffering] = useState(true),
-    [controlsVisible, showControls] = useState(false);
+    [controlsVisible, showControls] = useState(true);
   const startFraction = useRef(initialProgress);
   const lastWrite = useRef(0);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   useSubtitles(ref, subtitles);
   useEffect(() => {
-    if (!controlsVisible || paused) return;
+    if (!active || !controlsVisible || paused || buffering) return;
     const timer = setTimeout(() => showControls(false), 3000);
     return () => clearTimeout(timer);
-  }, [controlsVisible, paused]);
+  }, [active, controlsVisible, paused, buffering]);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -118,34 +124,66 @@ function Video({
       } else video.src = url;
 
     }
-    const start = () => {
-      if (!document.hidden) video.play().catch(e => {
-        if (disposed || e.name === "AbortError") return;
-        if (e.name === "NotAllowedError") setPaused(true);
-        else setErr(true);
-      });
-    };
-    video.addEventListener("canplay", start, { once: true });
-    attach().catch(() => setErr(true));
-    const visibility = () => {
-      if (document.hidden) video.pause();
-    };
-    document.addEventListener("visibilitychange", visibility);
+    attach().catch(() => { if (!disposed) setErr(true); });
     return () => {
       disposed = true;
-      video.removeEventListener("canplay", start);
-      document.removeEventListener("visibilitychange", visibility);
       hls?.destroy();
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
   }, [url, format]);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !active) return;
+    let cancelled = false;
+    let progress: number | undefined;
+    const sample = () => {
+      if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime > 0)
+        progress = video.currentTime / video.duration;
+    };
+    const save = () => {
+      sample();
+      if (progress !== undefined) played(progress);
+    };
+    video.addEventListener("timeupdate", sample);
+    window.addEventListener("pagehide", save);
+    let resumeWhenVisible = true;
+    const start = () => {
+      if (document.hidden || !resumeWhenVisible) return;
+      resumeWhenVisible = false;
+      video.play().catch(e => {
+        if (cancelled || e.name === "AbortError") return;
+        if (e.name === "NotAllowedError") setPaused(true);
+        else setErr(true);
+      });
+    };
+    const visibility = () => {
+      if (document.hidden) {
+        resumeWhenVisible = resumeWhenVisible || !video.paused;
+        video.pause();
+      } else if (video.readyState >= 3) start();
+    };
+    if (video.readyState >= 3) start();
+    video.addEventListener("canplay", start);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      cancelled = true;
+      save();
+      video.removeEventListener("timeupdate", sample);
+      window.removeEventListener("pagehide", save);
+      video.removeEventListener("canplay", start);
+      document.removeEventListener("visibilitychange", visibility);
+      video.pause();
+    };
+  }, [active, url, format]);
   return (
     <>
       <video
         ref={ref}
         playsInline
+        muted={!active}
+        data-chrome={paused || controlsVisible ? "visible" : "hidden"}
         poster={poster || undefined}
         onLoadedMetadata={e => {
           const v = e.currentTarget;
@@ -157,24 +195,28 @@ function Video({
         preload="auto"
         onClick={() => showControls(visible => !visible)}
         onCanPlay={() => setBuffering(false)}
-        onPlaying={() => { setBuffering(false); setPaused(false); }}
+        onPlaying={() => { setBuffering(false); setPaused(false); if (active) onPlaying?.(); }}
         onWaiting={() => setBuffering(true)}
-        onPause={() => setPaused(true)}
+        onPause={e => {
+          setPaused(true);
+          const v = e.currentTarget;
+          if (active && v.duration && v.currentTime > 0) played(v.currentTime / v.duration);
+        }}
         onError={() => setErr(true)}
         onPlay={(e) => {
           lastWrite.current = Date.now();
           const v = e.currentTarget;
-          played(v.duration ? v.currentTime / v.duration : 0);
+          if (active) played(v.duration ? v.currentTime / v.duration : 0);
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           setPosition(v.currentTime);
-          if (v.duration && Date.now() - lastWrite.current > 5000) {
+          if (active && v.duration && Date.now() - lastWrite.current > 5000) {
             lastWrite.current = Date.now();
             played(v.currentTime / v.duration);
           }
         }}
-        onEnded={next}
+        onEnded={() => { if (active && !document.hidden) next(); }}
       />
       {!err && buffering && !paused && <Spinner />}
       {!err && (paused || (controlsVisible && !buffering)) && <PlaybackButton paused={paused} onClick={() => {
@@ -188,7 +230,7 @@ function Video({
         <input aria-label="Playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(position, duration)} disabled={!duration}
           onChange={e => { if (ref.current) ref.current.currentTime = Number(e.target.value); setPosition(Number(e.target.value)); }} />
       </div>}
-      {err && <p className="videoError" role="alert">Unable to play this episode.</p>}
+      {err && <p className="videoError" role="alert">Unable to play this episode. {onRetry && <button onClick={onRetry}>Retry</button>}</p>}
     </>
   );
 }
@@ -202,6 +244,11 @@ export function EpisodePlayer({
   scope,
   index,
   openEpisodes,
+  active = true,
+  onPlaying,
+  onEnded,
+  rate,
+  onRateChange,
 }: {
   episode: Row;
   detail: Row;
@@ -212,6 +259,11 @@ export function EpisodePlayer({
   scope: string;
   index: number;
   openEpisodes?: () => void;
+  active?: boolean;
+  onPlaying?: () => void;
+  onEnded?: () => void;
+  rate?: number;
+  onRateChange?: (value: number) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const [initialProgress] = useState(() => {
@@ -371,10 +423,13 @@ export function EpisodePlayer({
     }
   }
   return (
-    <div className="videoStage" ref={stage}>
+    <div className="videoStage" ref={stage} hidden={!active}>
       {grant && block === "play" ? (
         <>
           <Video
+            active={active}
+            onPlaying={onPlaying}
+            onRetry={() => retry(value => value + 1)}
             key={grant.url}
             poster={mediaUrl(episode.cover || detail.cover)}
             initialProgress={initialProgress}
@@ -386,17 +441,19 @@ export function EpisodePlayer({
             subtitles={episode.subtitles}
             url={grant.url}
             format={grant.format || ""}
-            next={next}
+            next={onEnded ?? next}
             played={(progress) => remember(scope, detail, index, progress)}
           />
-          <VideoControls
+          {active && <VideoControls
             stage={stage}
+            selectedRate={rate}
+            onRateChange={onRateChange}
             episode={episode}
             work={skitId}
             login={login}
             next={next}
             previous={previous}
-          />
+          />}
         </>
       ) : (
         <>
@@ -476,6 +533,9 @@ export function Detail({
     [busy, lock] = useState(false),
     [collected, mark] = useState<boolean>(),
     [error, fail] = useState("");
+  const [rate, setRate] = useState(1);
+  const [playingIndex, setPlayingIndex] = useState<number>();
+  const [completed, setCompleted] = useState(false);
   if (!d)
     return (
       <>
@@ -498,7 +558,10 @@ export function Detail({
     saved = collected ?? truth(status.data?.isCollected ?? d.isCollected);
   const play = (i: number) => {
     show(false);
-    go("/detail/" + type + "/" + encodeURIComponent(id) + "/watch/" + i);
+    setCompleted(false);
+    const path = "/detail/" + type + "/" + encodeURIComponent(id) + "/watch/" + i;
+    if (type === "2" && episode !== undefined) location.replace("#" + path);
+    else go(path);
   };
   async function collect() {
     if (!session()) {
@@ -670,22 +733,28 @@ export function Detail({
                 <button aria-label="Back" onClick={back}><img src="/images/CaretLeft.png" alt="" /></button>
                 <button aria-label="Episodes" onClick={() => show(true)}><img src="/images/filter.png" alt="" /></button>
               </div>
-              <EpisodePlayer
-                openEpisodes={() => show(true)}
-                key={id + ":" + n}
-                detail={d}
-                episode={current}
-                info={info}
-                login={login}
-                scope={scope}
-                index={n}
-                previous={() => {
-                  if (n > 0) play(n - 1);
-                }}
-                next={() => {
-                  if (n + 1 < eps.length) play(n + 1);
-                }}
-              />
+              {eps.map((ep, i) => {
+                const active = i === n;
+                if (!active && (Math.abs(i - n) !== 1 || (playingIndex !== n && playingIndex !== i) ||
+                  access(ep, !!session(), isMember(info)) !== "play")) return null;
+                return <EpisodePlayer
+                  key={String(ep.dramaId ?? ep.episodeId ?? ep.id ?? i)}
+                  active={active}
+                  rate={rate} onRateChange={setRate}
+                  onPlaying={() => setPlayingIndex(i)}
+                  openEpisodes={() => show(true)}
+                  detail={d} episode={ep} info={info} login={login} scope={scope} index={i}
+                  previous={() => { if (i > 0) play(i - 1); }}
+                  next={() => { if (i + 1 < eps.length) play(i + 1); }}
+                  onEnded={() => {
+                    if (i + 1 < eps.length) play(i + 1);
+                    else setCompleted(true);
+                  }}
+                />;
+              })}
+              {completed && <Sheet title="Series completed" variant="confirmation" close={() => setCompleted(false)}>
+                <button className="primary" onClick={() => setCompleted(false)}>Done</button>
+              </Sheet>}
           </div>
 
         </>

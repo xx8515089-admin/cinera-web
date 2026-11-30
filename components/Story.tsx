@@ -12,12 +12,22 @@ function storyMediaUrl(value: unknown) {
   }
 }
 
+function ChoiceCountdown({ seconds }: { seconds: number }) {
+  const [tick, setTick] = useState({ current: seconds, previous: null as number | null });
+  if (tick.current !== seconds) setTick({ current: seconds, previous: tick.current });
+  return <div className="storyCountdown">Choices begin in <strong key={seconds}>
+    {tick.previous !== null && <span className="tickOut" aria-hidden="true">{tick.previous}s</span>}
+    <span className="tickIn">{seconds}s</span>
+  </strong></div>;
+}
+
 type Host = Window & {
   ContentBridge: { postMessage: (s: string) => void };
   setContentPlaybackRate: (speed: number) => void;
   startContent: (m: Row, h: string, s: Row | null) => void;
   contentMediaReply: (id: number, result: Row) => void;
-  contentPlaybackCommand: (command: Row) => void;
+  contentPlaybackCommand: (command: Row) => boolean;
+  contentSubtitleLanguage: string;
   setContentPlaybackActive: (active: boolean, lifecycle: boolean) => void;
   destroyContentPlayback: () => void;
 };
@@ -44,6 +54,7 @@ export default function Story({
     [rate, setRate] = useState(1),
     [error, fail] = useState("");
   const checkpointRejected = useRef(false);
+  const modalOpen = useRef(false);
   const host = () => ref.current?.contentWindow as Host | undefined;
   useEffect(() => {
     const w = host(),
@@ -72,10 +83,11 @@ export default function Story({
     async function receive(raw: string) {
       if (ctl.signal.aborted) return;
       const msg = JSON.parse(raw);
-      if (msg.event === "toggleControls") showControls(visible => !visible);
+      if (msg.event === "toggleControls" && !modalOpen.current) showControls(visible => !visible);
       if (msg.event === "presentation") {
         latest = msg.state;
         set(latest);
+        if (latest.paused) showControls(true);
       }
       if (msg.event === "checkpointRejected") checkpointRejected.current = true;
       if (["failed", "playbackError", "checkpointRejected"].includes(msg.event))
@@ -167,44 +179,75 @@ export default function Story({
         return;
       }
     } catch {}
+    w.contentSubtitleLanguage = localStorage.getItem("language") || navigator.language.split("-")[0];
+    const visibility = () => w.setContentPlaybackActive(!document.hidden && !modalOpen.current, !modalOpen.current);
+    visibility();
     w.startContent(manifest, hash, saved);
-    const visibility = () => w.setContentPlaybackActive(!document.hidden, true);
     document.addEventListener("visibilitychange", visibility);
     return () => {
-      ctl.abort();
       document.removeEventListener("visibilitychange", visibility);
-      w.destroyContentPlayback();
+      // The bridge publishes the final checkpoint synchronously during teardown.
+      try { w.destroyContentPlayback(); } finally { ctl.abort(); }
     };
   }, [loaded, request.data, detail, scope, chapter]);
-  const command = (type: string, id?: string) =>
-    host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
+  const command = (type: string, id?: string) => {
+    if (document.hidden || modalOpen.current) return false;
+    return host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
+  };
   useEffect(() => {
-    if (!controlsVisible || state.paused) return;
+    if (!controlsVisible || state.paused || state.buffering || chaptersOpen) return;
     const timer = setTimeout(() => showControls(false), 3000);
     return () => clearTimeout(timer);
-  }, [controlsVisible, state.paused]);
+  }, [controlsVisible, state.paused, state.buffering, chaptersOpen, rate]);
   const problem = error || request.error || state.error;
-  const loading = !problem && (!state.visitId || state.buffering);
+  const loading = !problem && (!state.visitId || (state.buffering && !state.paused && !state.choiceReady));
   const branchCut = Number(request.data?.style ?? detail.style) === 1;
   const ending = state.nodeType === "ending" && state.ready;
   const choices = records(state.choices);
   const choosing = !problem && state.choiceReady && choices.length > 0;
+  const [feedback, setFeedback] = useState<{ view: Row; id: string; chapterLabel?: string } | null>(null);
+  useEffect(() => {
+    if (!feedback) return;
+    if (problem || loading || chaptersOpen || (choosing && feedback.view.visitId !== state.visitId)) {
+      setFeedback(null);
+      return;
+    }
+    const timer = setTimeout(() => setFeedback(null), branchCut ? 580 : 1320);
+    return () => clearTimeout(timer);
+  }, [feedback, problem, loading, chaptersOpen, choosing, state.visitId, branchCut]);
+  const displayedFeedback = !problem && !loading && !chaptersOpen &&
+    (!choosing || feedback?.view.visitId === state.visitId) ? feedback : null;
+  const panel = displayedFeedback?.view ?? state;
+  function choose(id: string) {
+    if (displayedFeedback || !choosing || state.paused || state.buffering) return;
+    if (command("choose", id) && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setFeedback({ view: state, id, chapterLabel });
+  }
+  useEffect(() => {
+    if (!choosing || document.hidden || modalOpen.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const frames = Array.from({ length: 33 }, (_, i) => {
+      const t = i / 32, pulse = Math.sin(6 * Math.PI * t) * (1 - t) ** 2;
+      return { transform: `translate(${.9 * pulse}%, ${-.4 * pulse}%) scale(${1 + .02 * Math.abs(pulse)})` };
+    });
+    const animation = ref.current?.animate(frames, 320);
+    return () => animation?.cancel();
+  }, [choosing, state.visitId]);
   const chapters = records(request.data?.manifest?.document?.chapters ?? detail.chapters);
   const current = chapters.find(c => c.id === state.chapterId);
   const chapterLabel = current?.number ? "Chapter " + current.number : current?.title;
   const toolsVisible = controlsVisible || state.paused;
   const menuPath = "/detail/4/" + encodeURIComponent(detail.itemKey);
   const menu = () => location.replace("#" + menuPath);
-  const resumeVisit = useRef<string | undefined>(undefined);
   function openChapters() {
-    resumeVisit.current = state.canPause && !state.paused ? state.visitId : undefined;
-    if (resumeVisit.current) command("pause");
+    if (document.hidden || modalOpen.current || problem || !state.visitId) return;
+    modalOpen.current = true;
+    host()?.setContentPlaybackActive(false, false);
     showChapters(true);
   }
   function closeChapters() {
+    modalOpen.current = false;
     showChapters(false);
-    if (resumeVisit.current === state.visitId && resumeVisit.current && state.paused) command("toggle");
-    resumeVisit.current = undefined;
+    host()?.setContentPlaybackActive(!document.hidden, true);
   }
   function changeRate() {
     const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1;
@@ -214,6 +257,7 @@ export default function Story({
   function retryPlayback() {
     if (request.error) return request.retry();
     if (checkpointRejected.current) return restart();
+    if (state.visitId && command("retry")) { fail(""); return; }
     if (chapter && state.visitId) go(menuPath + "/watch/0");
     else location.reload();
   }
@@ -251,31 +295,35 @@ export default function Story({
         </>}
       </div>}
       {loading && <Spinner />}
+      {state.choiceCountdownSeconds > 0 && !choosing && !loading && !problem && !state.paused && !chaptersOpen &&
+        <ChoiceCountdown seconds={state.choiceCountdownSeconds} />}
       {!loading && !problem && state.canPause && toolsVisible && (!choosing || state.paused) && (
         <PlaybackButton paused={state.paused} onClick={() => {
           command("toggle");
-          showControls(false);
+          showControls(true);
         }} />
       )}
       {!problem && !choosing && !ending && state.subtitleText &&
         <p className="storySubtitle">{state.subtitleText}</p>}
-      {choosing && <>
-        {state.sourceWidth > 0 && state.sourceHeight > 0 && <div className="storyPicture" style={{
+      {(choosing || displayedFeedback) && <>
+        {choosing && !displayedFeedback && state.sourceWidth > 0 && state.sourceHeight > 0 && <div className="storyPicture" style={{
           width: "min(100cqw, " + (100 * state.sourceWidth / state.sourceHeight) + "cqh)",
           height: "min(100cqh, " + (100 * state.sourceHeight / state.sourceWidth) + "cqw)",
         }}>{choices.filter(c => c.hotspot).map(c => (
           <button key={c.id} className="storyHotspot" aria-label={c.label} disabled={state.paused || state.buffering}
             style={{left: c.hotspot.x * 100 + "%", top: c.hotspot.y * 100 + "%", width: c.hotspot.width * 100 + "%", height: c.hotspot.height * 100 + "%"}}
-            onClick={() => command("choose", c.id)} />
+            onClick={() => choose(c.id)} />
         ))}</div>}
-        <section className="storyChoices" aria-label="Story choices">
+        <section key={panel.visitId} className="storyChoices" data-accepted={!!displayedFeedback} aria-label="Story choices">
           <header>
             {!branchCut && <small>CHOOSE YOUR FATE</small>}
-            <strong>{state.title}</strong>
-            {branchCut && <small>{chapterLabel}</small>}
-            {state.remainingMs != null && <time>{Math.ceil(state.remainingMs / 1000)}s</time>}
+            <strong>{panel.title}</strong>
+            {branchCut && <small>{displayedFeedback?.chapterLabel ?? chapterLabel}</small>}
+            {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(state.remainingMs / 1000)}s</time>}
           </header>
-          {choices.map((c, i) => <button key={c.id} disabled={state.paused || state.buffering} onClick={() => command("choose", c.id)}>
+          {records(panel.choices).map((c, i) => <button key={c.id} data-selected={displayedFeedback?.id === c.id}
+            style={branchCut ? { animationDelay: Math.min(i * 50, 248) + "ms", animationDuration: (620 - Math.min(i * 50, 248)) + "ms" } : undefined}
+            disabled={!!displayedFeedback || state.paused || state.buffering} onClick={() => choose(c.id)}>
             <span>{branchCut ? String(i + 1).padStart(2, "0") : i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
             {c.label}
           </button>)}

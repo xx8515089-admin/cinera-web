@@ -637,7 +637,7 @@ class InteractiveVideoDeck {
     }
     /** Re-enter foreground preparation without playing media or committing choices. */
     resumePreparation() { this.prepareUpcoming(); }
-    /** A seconds threshold starts competing auto downloads. Finish the active cut first. */
+    /** Warm upcoming media while keeping the active clip ahead of the download. */
     prepareUpcoming() {
         if (globalThis.contentNativeHls) {
             if (this.destroyed || globalThis.document.hidden || globalThis.contentPlaybackSuspended) return;
@@ -682,24 +682,16 @@ class InteractiveVideoDeck {
             }
             return;
         }
-        if (this.destroyed)
+        // Browser hosts return a signed URL from contentMedia. Assign it to a
+        // paused video now so the browser actually requests the candidate bytes.
+        // Activation adopts that same element, including an in-flight download.
+        if (this.destroyed || globalThis.document.hidden || globalThis.contentPlaybackSuspended)
             return;
-        // WebKit can freeze a fully buffered active clock when another video
-        // starts decoding. Prepare branch decoders only at an ended/idle cut.
-        if (globalThis.contentPlaybackDeferDecoders && this.active && this.remaining(this.active) > .05)
-            return;
-        if (this.active && !this.completelyBuffered(this.active)) {
-            if (!this.fullyDownloaded(this.active))
-                this.releaseDownloadingFutures();
-            return;
+        if (this.active) {
+            const remaining = this.remaining(this.active);
+            if (!Number.isFinite(remaining) || this.active.video.readyState < 2 ||
+                this.ahead(this.active.video) + .1 < Math.min(4, remaining)) return;
         }
-        // A pause/log/background transition must not throw away already prepared
-        // branches. Keep the bounded silent decoders, but do not start another one.
-        if (globalThis.document.hidden || globalThis.contentPlaybackSuspended)
-            return;
-        // The active cut is already fully buffered. Share the remaining bandwidth
-        // between at most two candidates so the second choice does not wait for the
-        // first entire branch. Never compete with an incompletely buffered active cut.
         for (const clip of this.upcoming) {
             this.ensure(clip);
         }
@@ -934,7 +926,9 @@ class InteractiveVideoDeck {
                     if (name === 'waiting') {
                         // Decoder readiness can dip at the tail even when no active bytes are
                         // missing. Cancelling candidates then only wastes the branch warmup.
-                        if (!this.fullyDownloaded(slot))
+                        // Keep partially buffered browser elements through transient waits
+                        // and seeks. Dropping src here downloads the opening bytes twice.
+                        if ((globalThis.contentNativeHls || globalThis.contentPlaybackDeferDecoders) && !this.fullyDownloaded(slot))
                             this.releaseDownloadingFutures();
                         this.recover(slot);
                     }
