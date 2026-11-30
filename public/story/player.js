@@ -496,6 +496,7 @@
     else restorePlayback();
   });
   window.destroyContentPlayback = function () {
+    if (destroyed) return;
     publishCheckpoint();
     destroyed = true;
     if (visibleStart) document.removeEventListener('visibilitychange', visibleStart);
@@ -510,7 +511,6 @@
     instance?.destroy(); pauseV1();
     for (const entry of pending.values()) { clearTimeout(entry.timeout); entry.reject(new Error('Player closed.')); }
     pending.clear();
-    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
   };
   document.addEventListener('click', event => {
     if (event.target.closest('button,input,select,label,.interactive-v2-zone')) return;

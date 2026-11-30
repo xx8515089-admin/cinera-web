@@ -407,7 +407,7 @@ function startOfflinePlayerV1() {
         picture.pause();
         tracks.forEach(track => track.audio.pause());
     } });
-    globalThis.document.defaultView?.addEventListener('pagehide', event => { paused = true; picture.pause(); if (!event.persisted)
+    globalThis.document.defaultView?.addEventListener('pagehide', event => { if (destroyed) return; paused = true; picture.pause(); if (!event.persisted)
         deck.destroy(); tracks.forEach(track => { track.audio.pause(); if (!event.persisted)
         void track.context.close(); }); });
     try {
