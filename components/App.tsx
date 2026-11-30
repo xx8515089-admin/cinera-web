@@ -100,50 +100,51 @@ function Shell({
   login,
   scope,
   onStartupError,
+  stage,
+  setStage,
 }: {
+  stage: string;
+  setStage: (stage: string) => void;
   path: string[];
   onStartupError: (message: string) => void;
   login: () => void;
   scope: string;
 }) {
-  const [stage, setStage] = useState("splash");
+  const [minimumElapsed, setMinimumElapsed] = useState(false);
   const home = useData("skit/v2/init"),
     user = useData(session() ? "user/info" : null),
     info = user.data || {};
   useEffect(() => {
     if (stage !== "splash") return;
+    const timer = setTimeout(() => setMinimumElapsed(true), 3000);
+    return () => clearTimeout(timer);
+  }, [stage]);
+  const hasTabs = records(home.data?.init).length > 0;
+  const retryHome = home.retry;
+  useEffect(() => {
+    if (stage !== "splash" || home.loading || hasTabs) return;
+    const timer = setTimeout(retryHome, 3000);
+    return () => clearTimeout(timer);
+  }, [stage, home.loading, hasTabs, retryHome]);
+  useEffect(() => {
+    if (stage !== "splash" || !minimumElapsed || !hasTabs) return;
     try {
-      if (sessionStorage.getItem("started")) {
-        setStage("ready");
-        return;
-      }
+      const first = !localStorage.getItem("launched");
+      if (first) localStorage.setItem("launched", "1");
+      const deepLink = location.hash.slice(1).split("/").filter(Boolean).join("/");
+      setStage(first && (!deepLink || deepLink === "discover") && !localStorage.getItem("channelId")
+        ? "interests" : "ready");
     } catch {
       onStartupError("Allow site storage in your browser, then retry.");
-      return;
     }
-    const timer = setTimeout(() => {
-      try {
-        const first = !localStorage.getItem("launched");
-        localStorage.setItem("launched", "1");
-        sessionStorage.setItem("started", "1");
-        setStage(
-          first && !location.hash && !localStorage.getItem("channelId")
-            ? "interests"
-            : "ready",
-        );
-      } catch {
-        onStartupError("Allow site storage in your browser, then retry.");
-      }
-    }, 3000);
-    return () => clearTimeout(timer);
-  }, [stage, onStartupError]);
+  }, [stage, minimumElapsed, hasTabs, setStage, onStartupError]);
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
   const history =
     stage === "ready" && page === "discover"
       ? readHistory(scope)[0]
       : undefined;
-  if (stage === "splash") return <Splash />;
+  if (stage === "splash") return <Splash retrying={minimumElapsed && !home.loading && !hasTabs} />;
   if (stage === "interests")
     return (
       <Interests
@@ -209,15 +210,17 @@ function Shell({
     </>
   );
 }
-function Splash() {
+function Splash({ retrying = false }: { retrying?: boolean }) {
   return (
     <div className="splash">
       <span>Choice TV</span>
+      {retrying && <p role="status">Reconnecting…</p>}
     </div>
   );
 }
 export default function App() {
   const [mounted, init] = useState(false),
+    [stage, setStage] = useState("splash"),
     [startupError, setStartupError] = useState(""),
     [route, setRoute] = useState(""),
     [auth, setAuth] = useState(false),
@@ -280,6 +283,8 @@ export default function App() {
         <Empty>{startupError} <button onClick={() => location.reload()}>Retry</button></Empty>
       ) : mounted ? (
         <Shell
+          stage={stage}
+          setStage={setStage}
           onStartupError={setStartupError}
           key={revision}
           path={route.split("/").filter(Boolean)}

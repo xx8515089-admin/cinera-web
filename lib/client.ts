@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { API_BASE, decodeResponse } from "./transport";
 export type Row = Record<string, any>;
 export const records = (v: any): Row[] =>
@@ -105,6 +105,7 @@ export function useData(
     data?: any;
     error?: string;
   }>({ id: "" });
+  const retry = useCallback(() => setRevision((i) => i + 1), []);
   const id = JSON.stringify([path, key, revision]);
   useEffect(() => {
     if (!path) return;
@@ -121,7 +122,7 @@ export function useData(
   return {
     ...(state.id === id ? state : {}),
     loading: !!path && state.id !== id,
-    retry: () => setRevision((i) => i + 1),
+    retry,
   };
 }
 export function go(path: string) {
