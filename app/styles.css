@@ -321,9 +321,71 @@ main {
 .shelf .card {
   flex: 0 0 136px;
 }
-.wide .cover {
-  aspect-ratio: 16/9;
+.trendingCard {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  color: white;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 16px;
+  background: linear-gradient(#191919, #191919) padding-box,
+    linear-gradient(#ffffff33, transparent) border-box;
 }
+.trendingArt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 320px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.trendingArt .cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.trendingArt::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 80px;
+  background: linear-gradient(transparent, #0009);
+}
+.trendingPlay {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 61px;
+  height: 61px;
+  border-radius: 50%;
+  background: #29292999;
+  backdrop-filter: blur(10px);
+  font-size: 26px;
+}
+.trendingFoot, .trendingCounts, .trendingCounts span {
+  display: flex;
+  align-items: center;
+}
+.trendingFoot { margin-top: 16px; gap: 12px; }
+.trendingText { flex: 1; min-width: 0; }
+.trendingText strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 24px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.trendingText small { display: block; margin-top: 6px; }
+.trendingCounts { gap: 10px; flex-wrap: wrap; color: #ffffffb3; font-size: 13px; }
+.trendingCounts:not(:empty) { margin-top: 10px; }
+.trendingCounts span { gap: 6px; }
+.trendingCounts img { width: 14px; height: 14px; }
 .rank .card {
   display: flex;
   align-items: center;

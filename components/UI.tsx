@@ -42,6 +42,41 @@ export function Cover({ src, alt = "" }: { src: unknown; alt?: string }) {
     <span className="cover" />
   );
 }
+function trendingCount(value: number) {
+  if (value >= 1e9) return (value / 1e9).toFixed(1) + "b";
+  if (value >= 1e6) return (value / 1e6).toFixed(1) + "m";
+  if (value >= 1e3) return (value / 1e3).toFixed(1) + "k";
+  return String(value);
+}
+
+function TrendingCard({ item, mixed }: { item: Row; mixed: boolean }) {
+  return (
+    <button className="trendingCard" onClick={() => go(link(item))}>
+      <span className="trendingArt">
+        <Cover src={item.cover || item.banner} />
+        <span aria-hidden="true" className="trendingPlay">▶</span>
+      </span>
+      <span className="trendingFoot">
+        <span className="trendingText">
+          <strong>{item.title}</strong>
+          {mixed && <small>{["", "", "Short drama", "Audio drama", "Interactive story"][item.itemType]}</small>}
+          {+item.itemType === 2 && (
+            <span className="trendingCounts">
+              {[
+                { count: item.collectCount, icon: "star2", label: "Favorites" },
+                { count: item.likeCount, icon: "heart2", label: "Likes" },
+              ].filter(({ count }) => Number(count) > 0).map(({ count, icon, label }) => (
+                <span key={icon}><img src={"/images/" + icon + ".png"} alt={label} />{trendingCount(Number(count))}</span>
+              ))}
+            </span>
+          )}
+        </span>
+        <img width="62" height="62" src="/images/PlayCircle3.png" alt="" />
+      </span>
+    </button>
+  );
+}
+
 export function Cards({
   items,
   mode = "grid",
@@ -51,6 +86,11 @@ export function Cards({
   mode?: string;
   mixed?: boolean;
 }) {
+  if (mode === "wide") {
+    return <div className="cards wide">{items.map(item => (
+      <TrendingCard key={link(item)} item={item} mixed={mixed} />
+    ))}</div>;
+  }
   return (
     <div className={"cards " + mode}>
       {items.map((i, n) => (
