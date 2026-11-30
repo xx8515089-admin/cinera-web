@@ -6,7 +6,7 @@ import { go, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
 import { Login, Me, MyList, ProfilePage, Store } from "./Account";
 import { Detail, EpisodePlayer, readHistory } from "./Playback";
-import { Empty, Nav, Notice } from "./UI";
+import { Cover, Empty, Nav, Notice } from "./UI";
 function Feed({
   info,
   login,
@@ -211,17 +211,33 @@ function Shell({
           </Empty>
         )}
       </main>
-      {history && (
-        <button
-          className="resume"
-          onClick={() => go(link(history) + "/watch/" + history.episode)}
-        >
-          ▶　Continue Playing　·　{history.title}
-        </button>
-      )}
+      {history && <ContinuePlaying key={scope + ":" + history.viewedAt} entry={history} scope={scope} />}
       {nav && <Nav active={page} />}
     </>
   );
+}
+function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
+  const dismissKey = "resume-dismissed:" + scope;
+  const [dismissed, dismiss] = useState(() => localStorage.getItem(dismissKey) === String(entry.viewedAt));
+  const [collapsed, collapse] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => collapse(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (dismissed) return null;
+  const episode = Number(entry.episode || 0);
+  const progress = Math.max(0, Math.min(1, Number(entry.progress) || 0));
+  return <div className="resume" data-collapsed={collapsed}>
+    <button className="resumeCard" aria-label={`Continue playing ${entry.title}, episode ${episode + 1}`} onClick={() => go(link(entry) + "/watch/" + episode)}>
+      <span className="resumeTrack"><i style={{ width: progress * 100 + "%" }} /></span>
+      <Cover src={entry.cover} />
+      <span className="resumeInfo"><strong>{entry.title}</strong><small>Continuing From Episode {episode + 1}</small></span>
+      <img className="resumePlay" src="/images/PlayCircle2.png" alt="" />
+    </button>
+    {collapsed && <button className="resumeDismiss" aria-label="Dismiss continue playing" onClick={() => {
+      localStorage.setItem(dismissKey, String(entry.viewedAt)); dismiss(true);
+    }}><img src="/images/close.png" width="14" height="14" alt="" /></button>}
+  </div>;
 }
 function Splash({ retrying = false }: { retrying?: boolean }) {
   return (

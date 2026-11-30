@@ -381,6 +381,9 @@
       } });
     }
   };
+  // On iOS, keep branch decoders idle while the current scene is playing.
+  globalThis.contentPlaybackDeferDecoders = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   window.startContent = function (manifest, hash, saved) {
     // A menu host starts offscreen. Starting an engine while hidden would
     // correctly pause it, but inserting the view must not look like user pause.

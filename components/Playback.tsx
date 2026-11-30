@@ -64,19 +64,28 @@ function Video({
   next,
   played,
   subtitles,
+  episodeFooter,
+  initialProgress = 0,
+  poster,
 }: {
   url: string;
   format: string;
   next: () => void;
   played: (progress: number) => void;
   subtitles: unknown;
+  episodeFooter?: React.ReactNode;
+  initialProgress?: number;
+  poster?: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
     [err, setErr] = useState(false),
     [paused, setPaused] = useState(false),
     [buffering, setBuffering] = useState(true),
     [controlsVisible, showControls] = useState(false);
+  const startFraction = useRef(initialProgress);
   const lastWrite = useRef(0);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
   useSubtitles(ref, subtitles);
   useEffect(() => {
     if (!controlsVisible || paused) return;
@@ -137,7 +146,14 @@ function Video({
       <video
         ref={ref}
         playsInline
-        controls
+        poster={poster || undefined}
+        onLoadedMetadata={e => {
+          const v = e.currentTarget;
+          if (startFraction.current > 0 && startFraction.current < 1 && Number.isFinite(v.duration))
+            v.currentTime = v.duration * startFraction.current;
+          startFraction.current = 0;
+        }}
+        onDurationChange={e => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
         preload="auto"
         onClick={() => showControls(visible => !visible)}
         onCanPlay={() => setBuffering(false)}
@@ -152,6 +168,7 @@ function Video({
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
+          setPosition(v.currentTime);
           if (v.duration && Date.now() - lastWrite.current > 5000) {
             lastWrite.current = Date.now();
             played(v.currentTime / v.duration);
@@ -167,7 +184,11 @@ function Video({
         if (video.paused) void video.play().catch(() => setPaused(true));
         else video.pause();
       }} />}
-      {err && <p role="alert">Unable to play this episode.</p>}
+      {episodeFooter && <div className="episodeFooter">{episodeFooter}
+        <input aria-label="Playback position" type="range" min="0" max={duration || 1} step="0.1" value={Math.min(position, duration)} disabled={!duration}
+          onChange={e => { if (ref.current) ref.current.currentTime = Number(e.target.value); setPosition(Number(e.target.value)); }} />
+      </div>}
+      {err && <p className="videoError" role="alert">Unable to play this episode.</p>}
     </>
   );
 }
@@ -180,6 +201,7 @@ export function EpisodePlayer({
   previous,
   scope,
   index,
+  openEpisodes,
 }: {
   episode: Row;
   detail: Row;
@@ -189,8 +211,15 @@ export function EpisodePlayer({
   previous?: () => void;
   scope: string;
   index: number;
+  openEpisodes?: () => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const [initialProgress] = useState(() => {
+    if (!openEpisodes) return 0;
+    const saved = readHistory(scope).find(row => String(row.itemKey) === String(detail.itemKey) &&
+      String(row.itemType) === String(detail.itemType) && Number(row.episode) === index);
+    return Number(saved?.progress) || 0;
+  });
   const logged = !!session(),
     member = isMember(info);
   const gate = access(episode, logged, member);
@@ -347,6 +376,13 @@ export function EpisodePlayer({
         <>
           <Video
             key={grant.url}
+            poster={mediaUrl(episode.cover || detail.cover)}
+            initialProgress={initialProgress}
+            episodeFooter={openEpisodes && <>
+              <strong>{detail.title}</strong>
+              {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
+              <button onClick={openEpisodes}>Episodes {String(index + 1).padStart(2, "0")}</button>
+            </>}
             subtitles={episode.subtitles}
             url={grant.url}
             format={grant.format || ""}
@@ -626,11 +662,16 @@ export function Detail({
   );
   return (
     <>
-      <Head title={episode === undefined ? "" : d.title} />
+      {!(episode !== undefined && current) && <Head title="" />}
       {episode !== undefined && current ? (
         <>
           <div className="playback">
+              <div className="episodeNav">
+                <button aria-label="Back" onClick={back}><img src="/images/CaretLeft.png" alt="" /></button>
+                <button aria-label="Episodes" onClick={() => show(true)}><img src="/images/filter.png" alt="" /></button>
+              </div>
               <EpisodePlayer
+                openEpisodes={() => show(true)}
                 key={id + ":" + n}
                 detail={d}
                 episode={current}
@@ -646,9 +687,7 @@ export function Detail({
                 }}
               />
           </div>
-          <button className="row" onClick={() => show(true)}>
-            Episodes · {n + 1} / {eps.length}　⌃
-          </button>
+
         </>
       ) : (
         <>

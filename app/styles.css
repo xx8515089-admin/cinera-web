@@ -431,8 +431,7 @@ main {
 section {
   margin-bottom: 24px;
 }
-nav,
-.resume {
+nav {
   position: absolute;
   z-index: 4;
   left: 16px;
@@ -495,13 +494,26 @@ nav,
   }
 }
 .resume {
-  bottom: calc(84px + var(--safe));
-  border-radius: 14px;
-  padding: 12px;
-  align-items: center;
-  background: #272727e8;
-  height: auto;
+  position: absolute; z-index: 4; left: 12px; bottom: calc(80px + var(--safe));
+  width: calc(100% - 24px); height: 86px; transition: width .5s ease-in-out;
 }
+.resume[data-collapsed="true"] { width: 60px; }
+.resumeCard {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px;
+  width: 100%; height: 100%; padding: 4px 8px 0; border-radius: 10px;
+  background: #202020e8; backdrop-filter: blur(24px); text-align: left;
+}
+.resumeTrack { position: absolute; inset: 0 0 auto; height: 4px; background: #565656; }
+.resumeTrack i { display: block; height: 100%; background: white; }
+.resumeCard .cover { flex: none; width: 48px; height: 70px; border-radius: 7px; object-fit: cover; }
+.resumeInfo { flex: 1; overflow: hidden; white-space: nowrap; }
+.resumeInfo strong, .resumeInfo small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.resumeInfo strong { font-size: 17px; }
+.resumeInfo small { font-size: 13px; color: #ececec; }
+.resumePlay { width: 32px; margin-right: 4px; }
+.resume[data-collapsed="true"] .resumeCard { padding: 0 6px; }
+.resume[data-collapsed="true"] :is(.resumeTrack,.resumeInfo,.resumePlay) { display: none; }
+.resumeDismiss { position: absolute; top: -4px; right: -4px; border-radius: 50%; background: #333; padding: 0; width: 18px; height: 18px; line-height: 18px; }
 .empty {
   padding: 40px 12px;
   text-align: center;
@@ -706,7 +718,7 @@ article h2 {
   background: #0005;
 }
 .playback {
-  height: calc(100dvh - 132px - var(--safe) - var(--top));
+  height: calc(100dvh - var(--top));
   text-align: center;
 }
 .playback > .cover {
@@ -2130,3 +2142,17 @@ dialog[data-sheet=confirmation] .sheetBody:has(> button) { display: grid; grid-t
 dialog[data-sheet=confirmation] .sheetBody > p { grid-column: 1/-1; }
 dialog[data-sheet=confirmation] form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
+
+.episodeNav { position: absolute; z-index: 3; inset: 8px 8px auto; display: flex; justify-content: space-between; pointer-events: none; }
+.episodeNav button { width: 36px; height: 36px; padding: 6px; pointer-events: auto; }
+.episodeNav :is(img,svg) { width: 24px; height: 24px; }
+.episodeFooter { position: absolute; inset: auto 0 0; padding: 64px 24px calc(18px + var(--safe)); display: grid; text-align: left; pointer-events: none; background: linear-gradient(transparent,#000c 50%,#000f); }
+.episodeFooter strong, .episodeFooter button { font-size: 17px; font-weight: 600; }
+.episodeFooter strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.episodeFooter button { justify-self: start; padding: 4px 0; pointer-events: auto; }
+.episodeFooter input { width: 100%; margin: 0; accent-color: white; pointer-events: auto; }
+.playback .rail { right: 12px; bottom: calc(140px + var(--safe)); z-index: 1; }
+.playback .rail button[aria-label="Collect episode"] { order: -1; }
+.videoError { position: absolute; inset: 50% 0 auto; text-align: center; }
+:is(.story,.videoStage) .loadingCenter { animation: playbackLoading .3s step-end; }
+@keyframes playbackLoading { from { opacity: 0; } to { opacity: 1; } }

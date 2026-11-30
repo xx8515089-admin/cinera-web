@@ -43,6 +43,7 @@ export default function Story({
     [chaptersOpen, showChapters] = useState(false),
     [rate, setRate] = useState(1),
     [error, fail] = useState("");
+  const checkpointRejected = useRef(false);
   const host = () => ref.current?.contentWindow as Host | undefined;
   useEffect(() => {
     const w = host(),
@@ -76,6 +77,7 @@ export default function Story({
         latest = msg.state;
         set(latest);
       }
+      if (msg.event === "checkpointRejected") checkpointRejected.current = true;
       if (["failed", "playbackError", "checkpointRejected"].includes(msg.event))
         fail("Unable to play this scene.");
       if (msg.event === "checkpoint") {
@@ -209,6 +211,12 @@ export default function Story({
     host()?.setContentPlaybackRate(next);
     setRate(next);
   }
+  function retryPlayback() {
+    if (request.error) return request.retry();
+    if (checkpointRejected.current) return restart();
+    if (chapter && state.visitId) go(menuPath + "/watch/0");
+    else location.reload();
+  }
   function restart() {
     localStorage.removeItem(
       [
@@ -219,7 +227,8 @@ export default function Story({
         request.data?.manifestHash,
       ].join(":"),
     );
-    location.reload();
+    if (chapter) go(menuPath + "/watch/0");
+    else location.reload();
   }
   return (
     <div className="story" data-style={request.data?.style ?? detail.style}>
@@ -276,7 +285,7 @@ export default function Story({
         {problem ? <p role="alert">{problem}</p> : <>
           <small>{detail.title}</small><h2>{state.title}</h2><p>{state.summary}</p>
         </>}
-        <button onClick={request.error ? request.retry : restart}>{problem ? "Retry" : "Play Again"}</button>
+        <button onClick={problem ? retryPlayback : restart}>{problem ? "Retry" : "Play Again"}</button>
         {!problem && <button onClick={openChapters}>Replay a chapter</button>}
         <button onClick={menu}>Story menu</button>
       </div>}

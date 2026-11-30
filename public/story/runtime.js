@@ -557,6 +557,10 @@ class InteractiveVideoDeck {
         // Do not impose a larger download target on those recoverable waits.
         if (this.ahead(slot.video) >= 1)
             return;
+        // Browser video already schedules its own rebuffer and resumes on playing.
+        // Pausing it here can stop the download before the native player's target is reached.
+        if (!slot.video.contentNativeStreaming && !slot.video.contentNativeDecoded)
+            return;
         slot.stalls = (slot.stalls ?? 0) + 1;
         slot.recoverySeconds = Math.min(12, 4 * slot.stalls);
         slot.video.pause();
@@ -934,6 +938,7 @@ class InteractiveVideoDeck {
                             this.releaseDownloadingFutures();
                         this.recover(slot);
                     }
+                    if (name === 'playing') this.events.canplay?.(video);
                     this.events[name]?.(video);
                     if (name === 'timeupdate' || (name === 'pause' && this.remaining(slot) <= .05))
                         this.prepareUpcoming();
