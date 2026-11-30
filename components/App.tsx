@@ -1,0 +1,272 @@
+"use client";
+import Characters from "./Characters";
+import { useEffect, useRef, useState } from "react";
+import { go, link, records, Row, session, useData } from "../lib/client";
+import { Catalog, Interests, Search } from "./Catalog";
+import { Login, Me, MyList, ProfilePage, Store } from "./Account";
+import { Detail, EpisodePlayer, readHistory } from "./Playback";
+import { Empty, Nav, Notice } from "./UI";
+function Feed({
+  info,
+  login,
+  scope,
+}: {
+  info: Row;
+  login: () => void;
+  scope: string;
+}) {
+  const req = useData("skit/show"),
+    [tab, select] = useState(0),
+    [index, set] = useState(0);
+  const tabs = records(
+    req.data?.tabs ??
+      req.data?.tab ??
+      req.data?.showTabs ??
+      req.data?.chosenTabs ??
+      req.data?.list,
+  ).filter((t) => +(t.status ?? 1) === 1);
+  const t = tabs[tab],
+    eps = records(
+      t?.dramas ??
+        t?.dramaList ??
+        t?.skitEpisodes ??
+        t?.skitEpisodeList ??
+        t?.episodes ??
+        t?.items ??
+        t?.list,
+    );
+  const e = eps[index];
+  const y = useRef(0);
+  const move = (n: number) => set(Math.min(Math.max(n, 0), eps.length - 1));
+  return (
+    <div
+      className="feed"
+      onTouchStart={(event) => {
+        y.current = event.touches[0].clientY;
+      }}
+      onTouchEnd={(event) => {
+        const dy = event.changedTouches[0].clientY - y.current;
+        if (Math.abs(dy) > 65) move(index + (dy < 0 ? 1 : -1));
+      }}
+    >
+      <div className="tabs">
+        {tabs.map((v, i) => (
+          <button
+            key={i}
+            className={tab === i ? "on" : ""}
+            onClick={() => {
+              select(i);
+              set(0);
+            }}
+          >
+            {v.tabName || v.name || v.title}
+          </button>
+        ))}
+      </div>
+      <Notice state={req} />
+      {e ? (
+        <>
+          <EpisodePlayer
+            key={tab + ":" + index}
+            detail={{
+              itemType: 2,
+              itemKey: String(e.skitId ?? e.seriesId ?? e.id),
+              title: e.skitName ?? e.title,
+              cover: e.cover,
+            }}
+            episode={e}
+            info={info}
+            login={login}
+            scope={scope}
+            index={index}
+            next={() => move(index + 1)}
+          />
+          <div className="feedTitle">
+            <b>{e.skitName || e.title}</b>
+            <button onClick={() => go("/detail/2/" + (e.skitId ?? e.id))}>
+              Episodes ›
+            </button>
+          </div>
+        </>
+      ) : (
+        !req.loading && !req.error && <Empty>No episodes available</Empty>
+      )}
+    </div>
+  );
+}
+function Shell({
+  path,
+  login,
+  scope,
+}: {
+  path: string[];
+  login: () => void;
+  scope: string;
+}) {
+  const [stage, setStage] = useState(() =>
+    sessionStorage.getItem("started") ? "ready" : "splash",
+  );
+  const home = useData("skit/v2/init"),
+    user = useData(session() ? "user/info" : null),
+    info = user.data || {};
+  useEffect(() => {
+    if (stage !== "splash") return;
+    const timer = setTimeout(() => {
+      const first = !localStorage.getItem("launched");
+      localStorage.setItem("launched", "1");
+      sessionStorage.setItem("started", "1");
+      setStage(
+        first && !location.hash && !localStorage.getItem("channelId")
+          ? "interests"
+          : "ready",
+      );
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [stage]);
+  const [page = "discover", a, b, , ep] = path,
+    nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
+  const history =
+    stage === "ready" && page === "discover"
+      ? readHistory(scope)[0]
+      : undefined;
+  if (stage === "splash") return <Splash />;
+  if (stage === "interests")
+    return (
+      <Interests
+        genres={records(home.data?.genre)}
+        done={() => setStage("ready")}
+      />
+    );
+  return (
+    <>
+      <main
+        data-page={page}
+        key={path.join("/")}
+        className={nav ? "withNav" : ""}
+      >
+        {["discover", "play", "more"].includes(page) ? (
+          <Catalog
+            home={home}
+            login={login}
+            play={page === "play"}
+            more={page === "more" ? a : undefined}
+          />
+        ) : page === "search" ? (
+          <Search />
+        ) : page === "characters" ? (
+          <Characters work={a} scope={scope} character={b} />
+        ) : page === "detail" ? (
+          <Detail
+            type={a}
+            id={b}
+            info={info}
+            login={login}
+            scope={scope}
+            episode={ep}
+          />
+        ) : page === "me" ? (
+          a ? (
+            <ProfilePage id={a} info={info} login={login} />
+          ) : (
+            <Me info={info} login={login} />
+          )
+        ) : page === "store" ? (
+          <Store type={a} login={login} info={info} />
+        ) : page === "my-list" ? (
+          <MyList scope={scope} login={login} />
+        ) : page === "for-you" ? (
+          <Feed info={info} login={login} scope={scope} />
+        ) : (
+          <Empty>
+            Page unavailable{" "}
+            <button onClick={() => go("/discover")}>Discover</button>
+          </Empty>
+        )}
+      </main>
+      {history && (
+        <button
+          className="resume"
+          onClick={() => go(link(history) + "/watch/" + history.episode)}
+        >
+          ▶　Continue Playing　·　{history.title}
+        </button>
+      )}
+      {nav && <Nav active={page} />}
+    </>
+  );
+}
+function Splash() {
+  return (
+    <div className="splash">
+      <span>Choice TV</span>
+    </div>
+  );
+}
+export default function App() {
+  const [mounted, init] = useState(false),
+    [route, setRoute] = useState(""),
+    [auth, setAuth] = useState(false),
+    [revision, bump] = useState(0),
+    [scope, setScope] = useState("guest");
+  useEffect(() => {
+    let generation = 0;
+    const account = async () => {
+      const n = ++generation;
+      const t = session();
+      const digest = t
+        ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))
+        : null;
+      if (generation !== n) return;
+      setScope(
+        digest
+          ? Array.from(new Uint8Array(digest))
+              .map((b) => b.toString(16).padStart(2, "0"))
+              .join("")
+          : "guest",
+      );
+      setAuth(false);
+      bump((v) => v + 1);
+      init(true);
+    };
+    const routeChange = () => {
+      setRoute(location.hash.slice(1));
+      if (location.hash)
+        history.replaceState({ ...history.state, cinera: true }, "");
+      setAuth(false);
+    };
+    const stored = (e: StorageEvent) => {
+      if (e.key === "auth_token" || e.key === null) void account();
+    };
+    const channel = new URLSearchParams(location.search).get("channelId");
+    if (channel) localStorage.setItem("channelId", channel);
+    routeChange();
+    void account();
+    const lang = () => bump((v) => v + 1);
+    addEventListener("hashchange", routeChange);
+    addEventListener("account", account);
+    addEventListener("storage", stored);
+    addEventListener("languagechange", lang);
+    return () => {
+      generation++;
+      removeEventListener("hashchange", routeChange);
+      removeEventListener("account", account);
+      removeEventListener("storage", stored);
+      removeEventListener("languagechange", lang);
+    };
+  }, []);
+  return (
+    <div className="device">
+      {mounted ? (
+        <Shell
+          key={revision}
+          path={route.split("/").filter(Boolean)}
+          scope={scope}
+          login={() => setAuth(true)}
+        />
+      ) : (
+        <Splash />
+      )}
+      {auth && <Login close={() => setAuth(false)} />}
+    </div>
+  );
+}

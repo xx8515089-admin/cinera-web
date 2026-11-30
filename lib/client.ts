@@ -1,0 +1,240 @@
+"use client";
+import { useEffect, useState } from "react";
+import { API_BASE, decodeResponse } from "./transport";
+export type Row = Record<string, any>;
+export const records = (v: any): Row[] =>
+  (Array.isArray(v)
+    ? v
+    : Array.isArray(v?.records)
+      ? v.records
+      : Array.isArray(v?.list)
+        ? v.list
+        : []
+  ).filter((x: unknown) => x && typeof x === "object");
+export const truth = (v: unknown) =>
+  [true, 1, "1", "true"].includes(v as string);
+export function session(token?: string) {
+  if (token !== undefined) {
+    if (token) localStorage.setItem("auth_token", token);
+    else localStorage.removeItem("auth_token");
+    window.dispatchEvent(new Event("account"));
+  }
+  return localStorage.getItem("auth_token") || "";
+}
+export class ApiError extends Error {
+  constructor(
+    public code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export async function api(
+  path: string,
+  query: Record<string, string> = {},
+  body?: Row,
+  signal?: AbortSignal,
+) {
+  const owner = session(),
+    lang = localStorage.getItem("language") || navigator.language.split("-")[0],
+    language = ["en", "es", "pt", "ar", "cn"].includes(lang) ? lang : "en";
+  const channelId = localStorage.getItem("channelId") || "";
+  const params = new URLSearchParams({
+    language,
+    ...(channelId ? { channelId } : {}),
+    ...query,
+  });
+  const url = new URL(path, API_BASE);
+  if (url.origin !== new URL(API_BASE).origin || !url.href.startsWith(API_BASE))
+    throw Error("Invalid API path.");
+  url.search = params.toString();
+  const r = await fetch(url, {
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000),
+    credentials: "omit",
+    cache: "no-store",
+    method: body ? "POST" : "GET",
+    headers: {
+      ...(body ? { "content-type": "application/json" } : {}),
+      "X-Package-Name": "com.cinera",
+      "R-18": "0",
+      device: "web",
+      language,
+      channelId,
+      ...(owner ? { authorization: owner } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (owner !== session()) throw new Error("Session changed.");
+  if (path === "skit/media/play" && r.ok && r.redirected) {
+    const dest = new URL(r.url);
+    if (dest.protocol === "https:" && dest.origin !== url.origin) {
+      await r.body?.cancel();
+      return {
+        url: dest.href,
+        format: r.headers.get("content-type")?.includes("mpegurl") ? "hls" : "",
+      };
+    }
+  }
+  const raw = await r.text();
+  const v = await decodeResponse(raw);
+  if (v && typeof v === "object" && "data" in v)
+    v.data = await decodeResponse(v.data);
+  if (owner !== session()) throw new Error("Session changed.");
+  const code =
+    r.status === 401 || r.status === 403
+      ? r.status
+      : Number(v?.code ?? r.status);
+  if (owner && (Math.abs(code) === 401 || r.status === 401)) session("");
+  if (!r.ok || typeof v !== "object" || !v || ![0, 200].includes(code))
+    throw new ApiError(
+      code,
+      String(v?.message || v?.msg || "Request failed. Please retry."),
+    );
+  return v && "data" in v ? v.data : v;
+}
+export function useData(
+  path: string | null,
+  query: Record<string, string> = {},
+) {
+  const key = JSON.stringify(query);
+  const [revision, setRevision] = useState(0);
+  const [state, setState] = useState<{
+    id: string;
+    data?: any;
+    error?: string;
+  }>({ id: "" });
+  const id = JSON.stringify([path, key, revision]);
+  useEffect(() => {
+    if (!path) return;
+    const controller = new AbortController();
+    api(path, JSON.parse(key), undefined, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setState({ id, data });
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setState({ id, error: e.message });
+      });
+    return () => controller.abort();
+  }, [path, key, id]);
+  return {
+    ...(state.id === id ? state : {}),
+    loading: !!path && state.id !== id,
+    retry: () => setRevision((i) => i + 1),
+  };
+}
+export function go(path: string) {
+  location.hash = path;
+}
+export function back() {
+  if (history.state?.cinera) history.back();
+  else go("/discover");
+}
+export function link(item: Row) {
+  return "/detail/" + item.itemType + "/" + encodeURIComponent(item.itemKey);
+}
+function flag(value: unknown, nonzero = false): boolean | undefined {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return nonzero ? value !== 0 : value === 1;
+  const v = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (["true", "1", "yes"].includes(v)) return true;
+  if (["false", "0", "no"].includes(v)) return false;
+}
+function expiry(value: unknown) {
+  if (typeof value !== "number" && typeof value !== "string") return NaN;
+  const s = String(value).trim();
+  if (!s) return NaN;
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(s)) {
+    const n = Number(s);
+    return n > 1e12 ? n : n * 1000;
+  }
+  return Date.parse(s.replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T"));
+}
+export function isMember(info?: Row) {
+  if (!info) return false;
+  if (
+    ["member", "isMember", "membership", "hasMembership", "vip", "isVip"].some(
+      (k) => flag(info[k]),
+    )
+  )
+    return true;
+  if (
+    ["subscriptionStatus", "memberStatus", "vipStatus"].some(
+      (k) =>
+        flag(info[k]) === true ||
+        ["active", "valid", "subscribed"].includes(
+          String(info[k]).trim().toLowerCase(),
+        ) ||
+        (/^[-+]?\d+$/.test(String(info[k]).trim()) && Number(info[k]) === 1),
+    )
+  )
+    return true;
+  return [
+    "memberDate",
+    "memberExpireTime",
+    "memberExpireAt",
+    "vipExpireTime",
+    "vipExpireAt",
+    "subscriptionExpireTime",
+    "subscriptionExpireAt",
+    "subscriptionEndTime",
+    "subscriptionEndAt",
+  ].some((k) => expiry(info[k]) > Date.now());
+}
+export function episodeOwned(e: Row) {
+  return flag(e.isUnlocked ?? e.unlocked ?? e.unlockStatus, true);
+}
+export function access(
+  e: Row,
+  logged: boolean,
+  member: boolean,
+  playbackStatus = 0,
+): "login" | "unlock" | "play" | "retry" {
+  const login = flag(e.isLogin ?? e.requiresLogin ?? e.needLogin, true);
+  const owned = episodeOwned(e);
+  const locked =
+    owned == null
+      ? flag(
+          e.isLocked ?? e.locked ?? e.lock ?? e.needPay ?? e.requiresPayment,
+          true,
+        )
+      : !owned;
+  const paid = flag(e.needPay ?? e.requiresPayment ?? e.requiresPurchase, true);
+  const purchaseNeeded = !owned && (locked || paid);
+  if (playbackStatus === 401 || (!logged && login)) return "login";
+  if (playbackStatus === 403) {
+    if (purchaseNeeded) return logged ? "unlock" : "login";
+    return "retry";
+  }
+  if (logged && member) return "play";
+  return purchaseNeeded ? (logged ? "unlock" : "login") : "play";
+}
+function intField(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.trunc(value)
+    : typeof value === "string" && /^[+-]?\d+$/.test(value.trim())
+      ? Number(value)
+      : 0;
+}
+export function unlockCost(e: Row) {
+  const cost = intField(e.coin);
+  return cost > 0 ? cost : 30;
+}
+export function coinBalance(info: Row) {
+  return intField(
+    info.balance ??
+      info.coin ??
+      info.coins ??
+      info.coinBalance ??
+      info.coin_balance,
+  );
+}
+export function mediaUrl(v: unknown) {
+  try {
+    const u = new URL(String(v));
+    return ["https:", "http:"].includes(u.protocol) ? u.href : "";
+  } catch {
+    return "";
+  }
+}

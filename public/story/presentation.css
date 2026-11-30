@@ -1,0 +1,27 @@
+/* The film fills the original native story stage. Chrome/choices/endings are
+   rendered by the shared Flutter presentation, never by the authoring toolbar. */
+html,body,#root{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#f1e8da;font-family:system-ui;overscroll-behavior:none}
+*{box-sizing:border-box}
+#root{position:relative}
+#title,#status,#error,#controls,#app-error,.interactive-v2-status,.interactive-v2-error,.interactive-v2-player>.interactive-v2-toolbar{display:none!important}
+#root[data-qte-active=true] #status{display:block!important;position:absolute!important;bottom:24px;top:auto!important;left:16px;right:16px!important;max-width:none!important;text-align:center;background:none!important;color:#ffffffb3;font-size:12px;pointer-events:none}
+#stage,.interactive-v2-player,.interactive-v2-stage{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;border-radius:0!important;gap:0!important;padding:0!important}
+#video-deck{position:absolute!important;inset:0;aspect-ratio:auto!important;width:100%!important;height:100%!important;max-height:none!important}
+#stage video,.interactive-v2-stage video{width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important}
+#overlay,.interactive-v2-overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:78px 20px max(28px,env(safe-area-inset-bottom));pointer-events:none;gap:10px}
+#overlay>*,.interactive-v2-overlay>*{pointer-events:auto}
+#root[data-native-choice=true] #overlay,#root[data-native-choice=true] .interactive-v2-overlay,#root[data-native-ending=true] #overlay,#root[data-native-ending=true] .interactive-v2-overlay{display:none!important}
+#subtitles,.interactive-v2-subtitle{position:absolute;bottom:8%;left:8%;right:8%;text-align:center;white-space:pre-line;pointer-events:none;color:white;font-size:16px;text-shadow:0 1px 4px #000}
+#root[data-native-subtitle=true] #subtitles,#root[data-native-subtitle=true] .interactive-v2-subtitle{display:none!important}
+.interactive-v2-panel{width:min(640px,100%);max-width:640px!important;max-height:62%!important;overflow:auto;padding:0!important;border:0!important;background:none!important;gap:10px!important}
+.interactive-v2-panel h3,.interactive-v2-panel p{color:#f5f5f2;font-size:13px;font-weight:400;line-height:1.35;letter-spacing:0;text-shadow:0 0 12px #000c}
+.interactive-v2-panel button,#overlay>button{min-height:58px!important;padding:12px 14px!important;font-size:11px!important;letter-spacing:1.1px;line-height:1.25!important;text-align:left;color:#f5f5f2!important;border:1px solid #f5f5f238!important;border-radius:0!important;background:#060606b8!important;backdrop-filter:blur(14px);box-shadow:none}
+.interactive-v2-panel button:disabled{opacity:.35}
+.interactive-v2-panel button:focus-visible{outline:2px solid #f5f5f2;outline-offset:2px}
+.interactive-v2-timer{color:#f5f5f2;font-size:18px;font-variant-numeric:tabular-nums}
+.interactive-v2-sort-row{border-bottom:1px solid #ffffff14;padding:10px 0!important;gap:12px}
+.interactive-v2-sort-row .interactive-v2-toolbar button{min-height:40px!important;padding:8px 14px!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Playback chrome belongs to Flutter, including the iOS start overlay. */
+#root video::-webkit-media-controls-start-playback-button{display:none!important;-webkit-appearance:none}

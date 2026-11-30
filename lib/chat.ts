@@ -1,0 +1,196 @@
+import { API_BASE } from "./transport";
+import { Row, session, ApiError } from "./client";
+const key = "digital.com.cinera.guest";
+function guest(): Row {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "{}");
+  } catch {
+    return {};
+  }
+}
+async function request(
+  path: string,
+  token: string,
+  body?: Row,
+  signal?: AbortSignal,
+  query?: Record<string, string>,
+  guestToken?: string,
+) {
+  const profile = path.startsWith("userProfile/");
+  const url = new URL(
+    profile ? "api/v1/" + path : "api/v2/digital-human/" + path,
+    profile ? new URL("/ai-chat/", API_BASE) : API_BASE,
+  );
+  if (query) url.search = new URLSearchParams(query).toString();
+  const r = await fetch(url, {
+    signal: signal || AbortSignal.timeout(15000),
+    cache: "no-store",
+    redirect: "error",
+    credentials: "omit",
+    method: body ? "POST" : "GET",
+    headers: {
+      "X-Package-Name": "com.cinera",
+      "R-18": "0",
+      ...(token ? { Authorization: token } : {}),
+      ...(body ? { "content-type": "application/json" } : {}),
+      ...(guestToken ? { "X-Guest-Token": guestToken } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const v = await r.json();
+  if (!r.ok || Number(v.code) !== 0)
+    throw new ApiError(
+      Number(v.code ?? r.status),
+      v.message || "Unable to load chat.",
+    );
+  return v.data;
+}
+let pending: Promise<Row> | undefined;
+async function identity() {
+  if (session()) return session();
+  const g = guest();
+  if (g.claimOwner) throw Error("Sign in to finish transferring your chat.");
+  if (g.guestToken && Date.parse(g.expiresAt) > Date.now() + 60000)
+    return String(g.guestToken);
+  pending ??= (async () => {
+    const secret =
+      localStorage.getItem(key + ".bootstrap") ||
+      btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replace(/=+$/, "");
+    localStorage.setItem(key + ".bootstrap", secret);
+    const data = await request("guest/session", "", {
+      bootstrapSecret: secret,
+    });
+    if (!String(data.guestToken).startsWith("gst_"))
+      throw Error("Invalid guest session.");
+    localStorage.setItem(key, JSON.stringify({ ...g, ...data }));
+    return data;
+  })().finally(() => {
+    pending = undefined;
+  });
+  return String((await pending).guestToken);
+}
+export async function prepareChatLogin() {
+  const g = guest();
+  if (!g.guestToken || g.claimOwner) return;
+  const token = await identity(),
+    r = await request("guest/prepare", "", {}, undefined, undefined, token);
+  localStorage.setItem(
+    key,
+    JSON.stringify({ ...guest(), prepareId: r.prepareId }),
+  );
+  return r.prepareId as string;
+}
+export async function claimChat(scope: string, signal: AbortSignal) {
+  const g = guest(),
+    owner = session();
+  if (!owner || !g.prepareId || (g.claimOwner && g.claimOwner !== scope))
+    return;
+  localStorage.setItem(key, JSON.stringify({ ...g, claimOwner: scope }));
+  const r = g.claimId
+    ? await request("guest/claim/status", owner, undefined, signal, {
+        claimId: g.claimId,
+      })
+    : await request(
+        "guest/claim",
+        owner,
+        { prepareId: g.prepareId },
+        signal,
+        undefined,
+        g.guestToken,
+      );
+  if (owner !== session()) throw Error("Session changed.");
+  if (r.status === "COMPLETED") {
+    localStorage.removeItem(key);
+    localStorage.removeItem(key + ".bootstrap");
+  } else {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...g, claimOwner: scope, claimId: r.claimId }),
+    );
+    throw Error("Your chats are still transferring. Please refresh shortly.");
+  }
+}
+export async function chat(
+  path: string,
+  signal: AbortSignal,
+  query?: Record<string, string>,
+  body?: Row,
+) {
+  const owner = session(),
+    token = await identity();
+  if (owner !== session()) throw Error("Session changed.");
+  const data = await request(path, token, body, signal, query);
+  if (owner !== session()) throw Error("Session changed.");
+  return data;
+}
+export async function streamReply(
+  body: Row,
+  signal: AbortSignal,
+  receive: (event: string, value: Row) => void,
+) {
+  const owner = session(),
+    token = await identity();
+  if (owner !== session()) throw Error("Session changed.");
+  const r = await fetch(
+    new URL("api/v2/digital-human/conversations/messages/stream", API_BASE),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Package-Name": "com.cinera",
+        "R-18": "0",
+        Authorization: token,
+        Accept: "text/event-stream, application/json",
+      },
+      body: JSON.stringify(body),
+      redirect: "error",
+      credentials: "omit",
+      signal,
+    },
+  );
+  if (!r.ok || !r.headers.get("content-type")?.includes("text/event-stream")) {
+    const v = await r.json();
+    throw Error(v.message || "Chat unavailable.");
+  }
+  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "",
+    done = false;
+  try {
+    while (!done) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      pending += chunk.value;
+      for (let m; (m = /\r?\n\r?\n/.exec(pending));) {
+        const packet = pending.slice(0, m.index);
+        pending = pending.slice(m.index + m[0].length);
+        const lines = packet.split(/\r?\n/),
+          event =
+            lines
+              .find((l) => l.startsWith("event:"))
+              ?.slice(6)
+              .trim() || "message";
+        const payload = lines
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        if (!payload) continue;
+        const v = JSON.parse(payload);
+        if (
+          owner !== session() ||
+          (v.requestId && v.requestId !== body.clientRequestId)
+        )
+          throw Error("Conversation changed.");
+        if (event === "error") throw Error(v.message || "Reply interrupted.");
+        receive(event, v);
+        if (event === "done") done = true;
+      }
+      if (pending.length > 4194304) throw Error("Chat response is too large.");
+    }
+    if (!done) throw Error("Reply interrupted. Refresh to check its status.");
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
