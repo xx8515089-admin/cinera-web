@@ -36,6 +36,7 @@ const digital = "api/v2/digital-human/";
 const artwork = (name: string) => "/images/store/" + name + ".webp";
 const flame = artwork("sparks_flame_glossy");
 const available = (data: unknown) => records(data).filter(p => Number(p.status ?? 1) === 1);
+const catalogOrder = (a: Row, b: Row) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || Number(a.id) - Number(b.id);
 const cost = (p: Row, value = p.currentCost ?? p.subscriptionPrice?.cost ?? p.onetimePrice?.cost) =>
   value == null ? "" : (p.currency || "$") + " " + value;
 const locked = (p: Row) => p.locked === true || (Number(p.isMemberSpecial) === 1 && p.locked !== false);
@@ -43,18 +44,23 @@ const locked = (p: Row) => p.locked === true || (Number(p.isMemberSpecial) === 1
 export default function Store({type, styleId, info, login}: {
   type: string; styleId: number; info: Row; login: () => void;
 }) {
-  const sparks = type === "sparks", coinsTab = type === "coin";
+  const sparks = type === "sparks";
+  const [coinsTab, setCoinsTab] = useState(type === "coin");
+  const [passSheet, showPassSheet] = useState(false);
   const passStore = styleId === 3 || styleId === 4;
   const signedIn = !!session();
-  const plans = useData(!sparks && (passStore || !coinsTab) ? "payment/subscription/price/list" : null);
-  const coins = useData(!sparks && (passStore || coinsTab) ? "payment/coin/price/list" : null);
+  const plans = useData(!sparks ? "payment/subscription/price/list" : null);
+  const coins = useData(!sparks ? "payment/coin/price/list" : null);
   const packs = useData(sparks && signedIn ? digital + "points/config/list" : null, {device:"web"});
   const balance = useData(sparks && signedIn ? digital + "coins/balance" : null, {device:"web"});
   const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
     sparks ? {device:"web"} : {});
   const methods = available(ways.data).filter(p => sparks ? ["Creem","Paddle"].includes(p.name) :
-    !!localStorage.getItem("channelId") && !/apple|appstore|iap|in.app.purchase/i.test(p.name));
-  const [choice, choose] = useState<Offer>();
+    styleId !== 4 && !/apple|appstore|iap|in.app.purchase/i.test(p.name)).sort(catalogOrder);
+  const [choices, setChoices] = useState<Partial<Record<Kind, Row>>>({});
+  function choose({kind,product}: Offer) {
+    setChoices(previous => ({...previous, [kind]:product}));
+  }
   const [methodName, setMethod] = useState("");
   const preferredMethod = methods.find(p => p.name === methodName) ?? methods[0];
   const [checkout, showCheckout] = useState(false);
@@ -63,9 +69,12 @@ export default function Store({type, styleId, info, login}: {
   const target = useRef<HTMLHeadingElement>(null);
   const scrolled = useRef(false);
   const sparkPacks = available(packs.data);
-  const planList = available(plans.data), coinList = available(coins.data);
-  const initial = sparks ? sparkPacks[0] : coinsTab ? coinList.find(p => !locked(p) && Number(p.isHot) === 1) ?? coinList.find(p => !locked(p)) : planList.find(p => Number(p.isHot) === 1) ?? planList[0];
-  const selected: Offer | undefined = choice ?? (initial && {kind:sparks ? "sparks" : coinsTab ? "coin" : "member", product:initial});
+  const planList = available(plans.data).sort(catalogOrder), coinList = available(coins.data);
+  const initial = sparks ? sparkPacks[0] : coinsTab ? coinList.find(p => !locked(p) && Number(p.isHot) === 1) ?? coinList.find(p => !locked(p)) : planList[0];
+  const kind = sparks ? "sparks" : coinsTab ? "coin" : "member";
+  const currentList = sparks ? sparkPacks : coinsTab ? coinList : planList;
+  const current = currentList.find(p => p.id === choices[kind]?.id && (kind !== "coin" || !locked(p))) ?? initial;
+  const selected: Offer | undefined = current && {kind, product:current};
   useEffect(() => {
     if (coinsTab && passStore && !plans.loading && !coins.loading && target.current && !scrolled.current) {
       scrolled.current = true;
@@ -77,10 +86,10 @@ export default function Store({type, styleId, info, login}: {
     if (!signedIn) { login(); return; }
     showCheckout(true);
   }
-  async function pay(method: string) {
+  async function pay(method: string, offer = selected) {
     if (!signedIn) { login(); return; }
-    if (!selected || submitting.current || !methods.some(p => p.name === method)) return;
-    const {kind, product} = selected;
+    if (!offer || submitting.current || !methods.some(p => p.name === method)) return;
+    const {kind, product} = offer;
     submitting.current = true; lock(true); fail("");
     try {
       const result = await api(kind === "sparks" ? digital + "points/purchase" : "payment/" + kind, {}, {
@@ -99,16 +108,35 @@ export default function Store({type, styleId, info, login}: {
   }
   const active = (p: Row, kind: Kind) => selected?.kind === kind && selected.product.id === p.id;
   function pick(kind: Kind, product: Row) {
-    if (passStore) open({kind,product});
-    else choose({kind,product});
+    const offer = {kind,product};
+    choose(offer); fail("");
+    if (passStore && preferredMethod) {
+      if (passSheet) closePassSheet();
+      void pay(preferredMethod.name, offer);
+    }
+  }
+  function closePassSheet() {
+    showPassSheet(false);
+    coins.retry();
+  }
+  function switchTab(coin: boolean) {
+    if (coinsTab === coin) return;
+    setCoinsTab(coin); fail("");
+  }
+  function showPlans() {
+    if (passStore) showPassSheet(true);
+    else switchTab(false);
   }
   function coinGrid(products: Row[], premium: boolean) {
-    return <div className="coinTiles">{products.map((p,i) => <button key={p.id} disabled={locked(p)}
-      data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => pick("coin",p)}>
+    return <div className="coinTiles">{products.map((p,i) => <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
+      data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
       <span className="coinBadge">{p.priceDescribe || (Number(p.isHot) === 1 ? "HOT" : "")}</span><strong>{p.coin}</strong><small>{Number(p.awardCoin) > 0 && "+" + p.awardCoin + " bonus"}</small>
       <img alt="" src={artwork(i === 0 ? "store-choice-silver-c-v1" : i < 3 ? "store-choice-silver-c-pile-small" : "store-choice-silver-c-pile-large")} />
       <b>{locked(p) ? "🔒 " : ""}{cost(p)}</b></button>)}</div>;
   }
+  const passCards = <div className="passList">{planList.map(p => <button className="passCard" disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
+          aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
+          <span><strong>{p.name}</strong><small>{p.describe}</small></span><span>{p.originalCost != null && Number(p.originalCost) > Number(p.currentCost) && <del>{cost(p,p.originalCost)}</del>}<b>{cost(p)}</b></span></button>)}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
     <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="Sparks" src={flame}/>{balance.data?.remainingCoins ?? (signedIn ? "—" : 0)}</span> :
       styleId === 3 ? <span>{info.balance ?? 0}</span> : undefined}/>
@@ -125,25 +153,24 @@ export default function Store({type, styleId, info, login}: {
     </> : <>
       {!passStore && <div className="storeHero">{styleId === 2 && <img src={artwork("prime-member-gift-v3")} alt=""/>}
         <h1>{coinsTab ? "Top Up Coins" : styleId === 2 ? "Prime Member" : "Unlimited Drama Starts Here"}</h1><p>{coinsTab ? "Unlock episodes on demand with coins." : styleId === 2 ? "Unlimited Premium Access." : "Unlimited Access To Exclusive Short Dramas."}</p>
-        <div className="storeTabs">{["member","coin"].map((k,i) => <button key={k} aria-pressed={coinsTab === !!i} onClick={() => go("/store/"+k)}>{i ? "Coins" : "Prime Member"}</button>)}</div></div>}
+        {type === "coin" && <div className="storeTabs">{["member","coin"].map((k,i) => <button key={k} aria-pressed={coinsTab === !!i} onClick={() => switchTab(k === "coin")}>{i ? "Coins" : "Prime Member"}</button>)}</div>}</div>}
       {(passStore || !coinsTab) && <>{passStore && <h2>Select a Subscription Plan</h2>}<Notice state={plans}/>
         {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{selected.product.describe}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}>✓ {line}</div>)}</div>}
-        <div className="passList">{planList.map(p => <button className="passCard" key={p.id} data-featured={Number(p.isHot) === 1}
-          aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
-          <span><strong>{p.name}</strong><small>{p.describe}</small></span><span>{p.originalCost != null && Number(p.originalCost) > Number(p.currentCost) && <del>{cost(p,p.originalCost)}</del>}<b>{cost(p)}</b></span></button>)}</div>
+        {passCards}
         {plans.data && !planList.length && <p>Membership plans are unavailable.</p>}</>}
       {(passStore || coinsTab) && <><h2 ref={target}>{passStore ? "Points packs" : "Top Up Coins"}</h2><Notice state={coins}/>
         {coinGrid(coinList.filter(p => !Number(p.isMemberSpecial)), false)}
         {coinList.some(p => Number(p.isMemberSpecial)) && <><h2>Special deal</h2>
-          {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={() => passStore ? document.querySelector(".passList")?.scrollIntoView({behavior:"smooth",block:"center"}) : go("/store/member")}>🔒 Get a Subscription Plan to Unlock</button>}
+          {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={showPlans}>🔒 Get a Subscription Plan to Unlock</button>}
           {coinGrid(coinList.filter(p => Number(p.isMemberSpecial)), true)}</>}
         {coins.data && !coinList.length && <p>Coin packages are unavailable.</p>}</>}
-      {!passStore && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
+      {styleId !== 4 && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
         {methods.map(p => <button key={p.id ?? p.name} aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>{p.name}</button>)}
         {ways.data && !methods.length && <p>No web payment methods available</p>}
         {error && <p role="alert">{error}</p>}</section>}
+      {styleId === 4 && <p>In-app purchases are available in the iOS app.</p>}
       <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
-        <h3>Manage Subscriptions</h3><button onClick={() => signedIn ? go("/me/subscriptions") : login()}>View, change, or cancel your subscriptions</button></div>
+        <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>View, change, or cancel your subscriptions</button></div>
     </>}
     </div>
     {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && !selected : !selected || (signedIn && !preferredMethod))} onClick={() => {
@@ -152,6 +179,9 @@ export default function Store({type, styleId, info, login}: {
       else if (preferredMethod) void pay(preferredMethod.name);
     }}>
       {sparks ? "Get More Sparks" + (selected ? " · " + cost(selected.product) : "") : "Continue"}</button></footer>}
+    {passSheet && <Sheet variant="subscription" title="Select a Subscription Plan" close={closePassSheet}>
+      <Notice state={plans}/>{passCards}{plans.data && !planList.length && <p>Membership plans are unavailable.</p>}
+    </Sheet>}
     {checkout && selected && <Sheet title="Payment method" close={() => {if (!busy) showCheckout(false);}}>
       <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} onClick={() => pay(p.name)}>{p.name}</button>)}
       {ways.data && !methods.length && <p>No web payment methods available</p>}{error && <p role="alert">{error}</p>}</Sheet>}

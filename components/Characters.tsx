@@ -1,16 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { chat, claimChat, streamReply } from "../lib/chat";
-import { go, records, Row } from "../lib/client";
-import { Cover, Head, Notice, Empty } from "./UI";
+import { back, go, mediaUrl, records, Row, session, useData } from "../lib/client";
+import { Cover, Head, Notice, Empty, Sheet } from "./UI";
 export default function Characters({
   work,
   scope,
-  character,
+  character, loginThen,
 }: {
   work: string;
   scope: string;
-  character?: string;
+  character?: string; loginThen:(path:string)=>void;
 }) {
   const [revision, reload] = useState(0),
     [people, setPeople] = useState<Row[]>([]),
@@ -22,6 +22,10 @@ export default function Characters({
     [messages, setMessages] = useState<Row[]>([]),
     [draft, write] = useState(""),
     [busy, lock] = useState(false);
+  const [castIndex,setCastIndex] = useState(0), [historyPage,setHistoryPage] = useState(1), [hasOlder,setOlder] = useState(false);
+  const castTrack = useRef<HTMLDivElement>(null);
+  const balance = useData(session() ? "api/v2/digital-human/coins/balance" : null, {device:"web"});
+  const sparks = () => session() ? go("/store/sparks") : loginThen("/store/sparks");
   const ctl = useRef<AbortController>(null);
   useEffect(() => {
     const c = new AbortController();
@@ -70,7 +74,7 @@ export default function Characters({
         }),
       ).reverse();
       if (!c.signal.aborted) {
-        setConversation(String(entry.id));
+        setConversation(String(entry.id)); setHistoryPage(1); setOlder(history.length === 20);
         setMessages(
           history.length
             ? history
@@ -89,10 +93,29 @@ export default function Characters({
       });
     return () => c.abort();
   }, [scope, work, character, revision]);
+  async function earlier() {
+    const c = ctl.current;
+    if (!c || busy || !hasOlder) return;
+    lock(true);
+    try {
+      const rows = records(await chat("conversations/messages", c.signal, {conversationId:conversation,page:String(historyPage+1),pageSize:"20"}));
+      if (c.signal.aborted) return;
+      setHistoryPage(historyPage+1); setOlder(rows.length === 20);
+      setMessages(existing => {
+        const ids = new Set(existing.map(m=>String(m.id)));
+        return [...rows.reverse().filter(m=>!ids.has(String(m.id))), ...existing];
+      });
+    } catch(e) { if(!c.signal.aborted) fail((e as Error).message); }
+    finally { if(!c.signal.aborted) lock(false); }
+  }
   async function send(text: string) {
     const c = ctl.current;
     if (!text.trim() || busy || !conversation || !c) return;
-    const requestId = crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = bytes[6] & 15 | 64;
+    bytes[8] = bytes[8] & 63 | 128;
+    const hex = Array.from(bytes, b=>b.toString(16).padStart(2,"0")).join("");
+    const requestId = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
     lock(true);
     write("");
     fail("");
@@ -135,36 +158,29 @@ export default function Characters({
       if (!c.signal.aborted) lock(false);
     }
   }
+  const current = people[Math.min(castIndex,people.length-1)];
+  const balanceButton = <button className="sparkEntry" aria-label="Recharge Sparks" onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> {balance.data?.remainingCoins ?? "—"}</button>;
+  if (!character && !loading && !error && current) return <section className="castPage">
+    <div className="castTrack" ref={castTrack} onScroll={e=>setCastIndex(Math.round(e.currentTarget.scrollLeft/e.currentTarget.clientWidth))}>
+      {people.map((p,i)=><div key={p.id ?? p.characterId}><Cover src={p.cover || p.characterCover}/>
+        {i === castIndex && mediaUrl(p.videoCover) && <video aria-hidden="true" muted loop autoPlay playsInline src={mediaUrl(p.videoCover)} poster={mediaUrl(p.cover || p.characterCover)}/>}</div>)}
+    </div>
+    <Head title="Characters" action={balanceButton}/>
+    <section className="castInfo"><small>{castIndex+1} / {people.length}　 Characters</small><h1>{current.name || current.characterName}</h1>
+      {Array.isArray(current.tags) && <p>{current.tags.filter((tag:unknown)=>typeof tag==="string").join(" · ")}</p>}
+      <strong>{current.role || current.characterRole}</strong><p>{current.description}</p>
+      <div className="castPortraits">{people.map((p,i)=><button key={p.id ?? p.characterId} aria-label={p.name || p.characterName} aria-pressed={castIndex===i}
+        onClick={()=>castTrack.current?.scrollTo({left:i*castTrack.current.clientWidth,behavior:"smooth"})}><Cover src={p.cover || p.characterCover}/></button>)}</div>
+      <button className="primary" onClick={()=>go("/characters/"+work+"/"+(current.id ?? current.characterId))}>Chat with {current.name || current.characterName}</button>
+    </section>
+  </section>;
   return (
     <>
-      <Head action={<button className="sparkEntry" aria-label="Recharge Sparks" onClick={() => go("/store/sparks")}><img src="/images/store/sparks_flame_glossy.webp" alt="" /></button>} title={person?.name || person?.characterName || "Characters"} />
+      <Head action={balanceButton} title={person?.name || person?.characterName || "Characters"} />
       <Notice state={{ loading, error, retry: () => reload((n) => n + 1) }} />
-      {!loading && !error && !character && (
-        <>
-          {people.length ? (
-            people.map((p) => (
-              <article key={p.id ?? p.characterId}>
-                <div className="characterCover">
-                  <Cover src={p.cover || p.characterCover} />
-                </div>
-                <h1>{p.name || p.characterName}</h1>
-                <p>{p.description}</p>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    go("/characters/" + work + "/" + (p.id ?? p.characterId))
-                  }
-                >
-                  Chat with {p.name || p.characterName}
-                </button>
-              </article>
-            ))
-          ) : (
-            <Empty>No characters available</Empty>
-          )}
-        </>
-      )}
-      {profile && (
+      {!loading && !error && !character && <Empty>No characters available yet.</Empty>}
+      {profile && <Sheet variant="login" title="Before we begin" close={back}>
+        <p>Add your nickname and birthday to start chatting.</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -199,13 +215,15 @@ export default function Characters({
             max={new Date().toLocaleDateString("en-CA")}
           />
           <button disabled={busy} className="primary">
-            Continue
+            Start chatting
           </button>
+          {error && <p role="alert">{error}</p>}
         </form>
-      )}
+      </Sheet>}
       {conversation && (
         <>
           <article className="messages">
+            {hasOlder && <button disabled={busy} onClick={earlier}>Earlier messages</button>}
             {messages.map((m, i) => (
               <div className={+m.role === 2 ? "sent" : ""} key={m.id || i}>
                 {m.narration && <small>{m.narration}</small>}

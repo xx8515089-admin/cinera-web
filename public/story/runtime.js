@@ -437,7 +437,7 @@ function startOfflinePlayerV1() {
         const choiceReady = node.type === 'choice' && clipFinished;
         return { nodeId: node.id, visitId: state.visitId, nodeType: node.type,
             chapterId: node.chapterId, title: node.title ?? '', summary: node.summary ?? '',
-            ...(() => { const cue = !clipFinished && picture.readyState >= 2 ? interactiveSubtitles_1.interactiveSubtitleCue(document.clips.find(clip => clip.id === node.clipIds[clipIndex])?.subtitles, picture.currentTime * 1000 - (document.clips.find(clip => clip.id === node.clipIds[clipIndex])?.trimStartMs ?? 0)) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
+            ...(() => { const cue = !clipFinished && picture.readyState >= 2 ? interactiveSubtitles_1.nodeSubtitleCue(node, document.clips, clipIndex, picture.currentTime) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
             choiceCountdownSeconds: choiceCountdownSeconds(node, clipIndex, document.clips.find(clip => clip.id === node.clipIds[clipIndex]), picture, clipFinished),
             paused: choiceReady ? choiceSuspended : paused,
             buffering: buffering || (node.clipIds.length > 0 && !clipFinished && picture.readyState < 2),
@@ -1414,6 +1414,23 @@ function advanceInteractiveClock(clock, now, running = clock.running) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.interactiveSubtitle = interactiveSubtitle;
 exports.interactiveSubtitleCue = interactiveSubtitleCue;
+exports.nodeSubtitleCue = nodeSubtitleCue;
+function nodeSubtitleCue(node, clips, index, mediaSeconds) {
+    const clip = clips.find(item => item.id === node.clipIds[index]);
+    if (!clip) return {text: '', speaker: ''};
+    let relativeMs = mediaSeconds * 1000 - (clip.trimStartMs ?? 0);
+    const inline = clip.subtitles;
+    if (Array.isArray(inline) ? inline.length : inline?.tracks?.some(track => track?.cues?.length))
+        return interactiveSubtitleCue(inline, relativeMs);
+    const cues = globalThis.contentNodeSubtitles?.get(node.id);
+    if (!cues) return {text: '', speaker: ''};
+    for (let i = 0; i < index; i++) {
+        const previous = clips.find(item => item.id === node.clipIds[i]);
+        if (!Number.isFinite(previous?.trimEndMs)) return {text: '', speaker: ''};
+        relativeMs += previous.trimEndMs - (previous.trimStartMs ?? 0);
+    }
+    return interactiveSubtitleCue(cues, relativeMs);
+}
 function reflowSubtitleText(text) {
     return text.trim().replace(/[ \t]*[\r\n\u2028\u2029]+[ \t]*/g, (match, offset, source) => {
         const cjk = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/;
@@ -2721,7 +2738,7 @@ function mountInteractiveV2Player(root, manifest, options) {
         const choiceReady = controller.ready && node.type === 'choice' && state.interaction.status === 'active';
         return { nodeId: node.id, visitId: state.visitId, nodeType: node.type,
             chapterId: node.chapterId, title: node.title ?? '', summary: node.summary ?? '',
-            ...(() => { const cue = !atEnd && video.readyState >= 2 ? interactiveSubtitles_1.interactiveSubtitleCue(clip()?.subtitles, video.currentTime * 1000 - (clip()?.trimStartMs ?? 0)) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
+            ...(() => { const cue = !atEnd && video.readyState >= 2 ? interactiveSubtitles_1.nodeSubtitleCue(node, document.clips, clipIndex, video.currentTime) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
             paused, buffering: buffering || (!!clip()?.mediaId && !controller.ready && video.readyState < 2), ready: controller.ready, choiceReady,
             canPause: (node.type !== 'ending' || !controller.ready) && state.interaction.status !== 'failed',
             choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot})) : [],

@@ -1,9 +1,12 @@
 "use client";
 import { prepareChatLogin } from "../lib/chat";
 import Subscriptions from "./Subscriptions";
-import { useRef, useState } from "react";
+import AccountRecords, {FeedbackSheet} from "./AccountRecords";
+import Achievements from "./Achievements";
+import { useEffect, useRef, useState } from "react";
 import {
   api,
+  back,
   go,
   isMember,
   mediaUrl,
@@ -14,7 +17,8 @@ import {
   useData,
 } from "../lib/client";
 import { Cover, Empty, Head, Notice, Sheet } from "./UI";
-import { legacyCards, Pager } from "./Catalog";
+import { usePagedRecords } from "./PagedRecords";
+import { legacyCards } from "./Catalog";
 import { readHistory } from "../lib/history";
 function tokenFrom(r: Row): string {
   for (const [k, v] of Object.entries(r || {})) {
@@ -37,13 +41,32 @@ function tokenFrom(r: Row): string {
   }
   return "";
 }
-export function Login({ close }: { close: () => void }) {
+function LoginField({name, children, ...input}: React.InputHTMLAttributes<HTMLInputElement> & {name:string}) {
+  return <div className="loginField" data-filled={!!input.value}>
+    <label htmlFor={"login-" + name}>{name}</label>
+    <div><input {...input} id={"login-" + name} placeholder={name} required />{children}</div>
+  </div>;
+}
+export function Login({ close, success = close }: { close: () => void; success?: () => void }) {
   const [step, set] = useState("email"),
     [email, emailSet] = useState(""),
     [pw, password] = useState(""),
     [code, codeSet] = useState(""),
     [busy, lock] = useState(false),
     [msg, say] = useState("");
+  const [visible, reveal] = useState(false), [remaining, countdown] = useState(0);
+  useEffect(() => {
+    if (!remaining) return;
+    const timer = setTimeout(() => countdown(n => Math.max(0,n - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [remaining]);
+  function previousStep() {
+    if (busy) return;
+    say(""); codeSet(""); reveal(false);
+    if (step === "reset") set("login");
+    else { set("email"); password(""); }
+  }
+  const canSubmit = !!email.trim() && (step === "email" || !!pw.trim()) && (step !== "reset" || !!code.trim());
   const label: Record<string, string> = {
     email: "Continue",
     new: "Sign Up",
@@ -86,7 +109,7 @@ export function Login({ close }: { close: () => void }) {
       const t = tokenFrom(r);
       if (!t) throw Error("Sign-in was not confirmed.");
       session(t);
-      close();
+      success();
     } catch (e) {
       say((e as Error).message);
     } finally {
@@ -94,7 +117,7 @@ export function Login({ close }: { close: () => void }) {
     }
   }
   return (
-    <Sheet variant="login"
+    <Sheet variant="login" backAction={step !== "email" ? previousStep : undefined}
       title={
         {
           email: "Welcome",
@@ -115,65 +138,33 @@ export function Login({ close }: { close: () => void }) {
           }[step]
         }
       </p>
-      <form onSubmit={submit}>
-        <input
-          type="email"
-          required
-          placeholder="Email"
-          autoComplete="email"
-          readOnly={step !== "email"}
-          value={email}
-          onChange={(e) => emailSet(e.target.value.trim())}
-        />
-        {step !== "email" && (
-          <input
-            type="password"
-            required
-            placeholder="Password"
-            autoComplete={
-              step === "login" ? "current-password" : "new-password"
-            }
-            value={pw}
-            onChange={(e) => password(e.target.value)}
-          />
-        )}
-        {step === "reset" && (
-          <>
-            <input
-              placeholder="Verification code"
-              required
-              value={code}
-              onChange={(e) => codeSet(e.target.value)}
-            />
-            <button
-              disabled={busy}
-              type="button"
-              onClick={async () => {
-                lock(true);
-                try {
-                  await api("user/sendVerifyCode", {}, { email });
-                  say("Code sent");
-                } catch (e) {
-                  say((e as Error).message);
-                } finally {
-                  lock(false);
-                }
-              }}
-            >
-              Send Code
-            </button>
-          </>
-        )}
-        {step === "login" && (
-          <button type="button" onClick={() => set("reset")}>
-            Forgot Password?
+      <form className="loginForm" onSubmit={submit}>
+        <LoginField name="Email" type="email" autoComplete="email" disabled={step !== "email"}
+          value={email} onChange={e => emailSet(e.target.value.trim())} />
+        {step !== "email" && <LoginField name="Password" type={visible ? "text" : "password"}
+          autoComplete={step === "login" ? "current-password" : "new-password"} value={pw} onChange={e => password(e.target.value)}>
+          <button type="button" aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible} onClick={() => reveal(!visible)}>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>{!visible && <path d="m3 3 18 18"/>}</svg>
           </button>
-        )}
-        <button className="primary" disabled={busy}>
-          {label[step]}
-        </button>
+        </LoginField>}
+        {step === "login" && <button className="loginForgot" type="button" onClick={() => {say("");set("reset");}}>Forgot Password?</button>}
+        {step === "reset" && <LoginField name="Verification Code" autoComplete="one-time-code" value={code} onChange={e => codeSet(e.target.value)}>
+          <button type="button" disabled={busy || remaining > 0} onClick={async () => {
+            lock(true);
+            try { await api("user/sendVerifyCode", {}, {email}); countdown(60); say("Verification code sent"); }
+            catch (e) { say((e as Error).message); }
+            finally { lock(false); }
+          }}>{remaining ? remaining + "s" : "Send"}</button>
+        </LoginField>}
+        <button className="primary" disabled={busy || !canSubmit}>{label[step]}</button>
       </form>
       {msg && <p role="status">{msg}</p>}
+      <div className="loginDivider">In-app sign-in</div>
+      <div className="loginSocial">{["Google","Apple"].map(provider =>
+        <button key={provider} disabled aria-label={provider + " sign-in is available in the mobile app"}>
+          <img src={"/images/" + provider.toLowerCase() + ".png"} width="24" height="24" alt="" />
+        </button>)}</div>
+      <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
     </Sheet>
   );
 }
@@ -189,8 +180,11 @@ const menu = [
   ["language", "Language"],
 ];
 export const protectedPages = ["account", "coins", "orders", "subscriptions"];
-export function Me({ info, login }: { info: Row; login: () => void }) {
-  const [confirm, set] = useState(false);
+export function Me({ info, login, loginThen }: { info: Row; login: () => void; loginThen:(path:string)=>void }) {
+  const [confirm, set] = useState(false), [feedback,showFeedback] = useState(false);
+  const expiry = String(info.memberDate ?? info.memberExpireTime ?? info.memberExpireAt ?? info.vipExpireTime ?? info.vipExpireAt ?? info.subscriptionExpireTime ?? info.subscriptionExpireAt ?? "").trim();
+  const date = new Date(expiry);
+  const until = expiry && (Number.isNaN(+date) ? expiry : date.toLocaleDateString("en-US", {month:"long",day:"numeric",year:"numeric"}));
   return (
     <div className="me">
       <h3>Me</h3>
@@ -222,7 +216,7 @@ export function Me({ info, login }: { info: Row; login: () => void }) {
         <h2>Unlimited Drama</h2>
         <p>
           {isMember(info)
-            ? "Member active"
+            ? (until ? "Member active until " + until : "Member active")
             : "Enjoy exclusive series, movies and more."}
         </p>
         <b>JOIN NOW</b>
@@ -237,7 +231,8 @@ export function Me({ info, login }: { info: Row; login: () => void }) {
             <button
               key={id}
               onClick={() => {
-                if (protectedPages.includes(id) && !session()) login();
+                if (id === "feedback") showFeedback(true);
+                else if (protectedPages.includes(id) && !session()) loginThen("/me/"+id);
                 else go("/me/" + id);
               }}
             >
@@ -251,6 +246,7 @@ export function Me({ info, login }: { info: Row; login: () => void }) {
           Sign Out
         </button>
       )}
+      {feedback && <FeedbackSheet info={info} close={()=>showFeedback(false)}/>}
       {confirm && (
         <Sheet variant="confirmation" title="Sign Out" close={() => set(false)}>
           <p>Are you sure you want to sign out?</p>
@@ -272,25 +268,26 @@ export function Me({ info, login }: { info: Row; login: () => void }) {
 export function ProfilePage({
   id,
   info,
+  infoLoading,
   login,
 }: {
   id: string;
   info: Row;
+  infoLoading:boolean;
   login: () => void;
 }) {
-  const [page, setPage] = useState(1),
+  const [binding, showBinding] = useState(false), [boundEmail,saveEmail] = useState(""),
     [msg, say] = useState(""),
     [busy, lock] = useState(false),
     [language, setLang] = useState(localStorage.getItem("language") || "en");
   const [deleting, confirmDelete] = useState(false);
   const path: Record<string, string> = {
-    coins: "user/coinRecord/list",
-    orders: "payment/orderRecord/list",
+
     subscriptions: "payment/subscription/list",
   };
   const denied = protectedPages.includes(id) && !session();
   const r = useData((!denied && path[id]) || null, {
-    page: String(page),
+    page: "1",
     pageSize: "20",
   });
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -298,18 +295,16 @@ export function ProfilePage({
     const data = Object.fromEntries(new FormData(e.currentTarget));
     lock(true);
     try {
-      await api(
-        id === "feedback" ? "user/feedback/submit" : "user/bindEmail",
-        {},
-        id === "feedback" ? { ...data, feedbackType: 2 } : data,
-      );
-      say(id === "feedback" ? "Feedback submitted" : "Email linked");
+      await api("user/bindEmail",{},data);
+      saveEmail(String(data.email)); showBinding(false); say("Email bound successfully");
     } catch (e) {
       say((e as Error).message);
     } finally {
       lock(false);
     }
   }
+  if (id === "feedback") return <FeedbackSheet info={info} close={back}/>;
+  if (id === "achievements") return <Achievements />;
   return (
     <>
       <Head title={menu.find((m) => m[0] === id)?.[1] || ""} />
@@ -331,80 +326,32 @@ export function ProfilePage({
             />
           )}
           {id === "language" && (
-            <div className="menu">
+            <div className="languageMenu">
               {[
                 ["en", "English"],
-                ["es", "Español"],
-                ["pt", "Português"],
-                ["ar", "العربية"],
-              ].map(([k, v]) => (
+                ["es", "Español","Spanish"],
+                ["pt", "Português","Portuguese"],
+                ["ar", "العربية","Arabic"],
+              ].map(([k, v, translation]) => (
                 <button
-                  key={k}
+                  key={k} aria-pressed={language === k}
                   onClick={() => {
+                    if (language === k) return;
                     localStorage.setItem("language", k);
                     setLang(k);
                     dispatchEvent(new Event("languagechange"));
                   }}
                 >
-                  {v}
-                  {language === k ? "　✓" : ""}
+                  <span>{v}{translation && <small>{translation}</small>}</span>{language === k && "✓"}
                 </button>
               ))}
             </div>
           )}
-          {id === "achievements" && (
-            <article>
-              <h2>Your progress</h2>
-              <div className="award">
-                <img src="/images/achievement_progress.png" alt="" />6 badges
-                earned
-              </div>
-              <h2>Awards</h2>
-              <small>6 of 24 unlocked</small>
-              <div className="awards">
-                {[
-                  "First Episode",
-                  "Binge Watcher",
-                  "Season Complete",
-                  "Seven Day Streak",
-                  "Heart Collector",
-                  "Story Veteran",
-                ].map((a) => (
-                  <div key={a}>
-                    <img
-                      src={
-                        "/images/achievement_" +
-                        a.toLowerCase().replaceAll(" ", "_") +
-                        ".png"
-                      }
-                      alt=""
-                    />
-                    <b>{a}</b>
-                  </div>
-                ))}
-              </div>
-              <h2>Next milestone</h2>
-              <p>Save 25 series　10 / 25</p>
-              <progress value="10" max="25" />
-            </article>
-          )}
-          {id === "account" && info?.bindEmail && (
-            <p className="row">{info.bindEmail}</p>
-          )}
-          {(id === "feedback" || (id === "account" && !info?.bindEmail)) && (
-            <form onSubmit={submit}>
-              {id === "feedback" ? (
-                <>
-                  <textarea
-                    required
-                    name="content"
-                    placeholder="Tell us more"
-                  />
-                  <input name="contact" placeholder="Contact (optional)" />
-                </>
-              ) : (
-                <>
-                  <p>{info?.email || "Bind email"}</p>
+          {id === "account" && <div className="accountGroup">
+            <button disabled={infoLoading || !!(boundEmail || info.bindEmail)} onClick={() => {say("");showBinding(true);}}>Bind Email <span>{boundEmail || info.bindEmail || "›"}</span></button>
+            <button onClick={()=>confirmDelete(true)}>Delete Account</button>
+          </div>}
+          {binding && <Sheet title="Bind Email" close={()=>{if(!busy) showBinding(false);}}><form onSubmit={submit}>
                   <input
                     type="email"
                     required
@@ -437,18 +384,11 @@ export function ProfilePage({
                     Send Code
                   </button>
                   <input required name="code" placeholder="Verification code" />
-                </>
-              )}
-              <button className="primary" disabled={busy}>
-                Submit
-              </button>
-            </form>
-          )}
+              <button className="primary" disabled={busy}>Bind Email</button>
+              {msg && <p role="status">{msg}</p>}
+            </form></Sheet>}
           {id === "account" && (
             <>
-              <button className="row" onClick={() => confirmDelete(true)}>
-                Delete Account
-              </button>
               {deleting && (
                 <Sheet variant="confirmation"
                   title="Delete Account"
@@ -457,7 +397,7 @@ export function ProfilePage({
                   }}
                 >
                   <p>
-                    Are you sure you want to permanently delete your account?
+                    This action is irreversible. All your data, including watch history, coins, and subscriptions will be permanently deleted.
                   </p>
                   <button onClick={() => confirmDelete(false)}>Cancel</button>
                   <button
@@ -483,24 +423,10 @@ export function ProfilePage({
             </>
           )}
           {id === "subscriptions" && <Subscriptions state={r} />}
-          {path[id] && id !== "subscriptions" && (
-            <>
-              <Notice state={r} />
-              {records(r.data).map((v, i) => (
-                <div className="row" key={i}>
-                  <b>{v.name || v.orderId || v.describe || v.coin}</b>
-                  <small>{v.createTime || v.createdAt}</small>
-                </div>
-              ))}
-              {r.data && !records(r.data).length && (
-                <Empty>No records yet</Empty>
-              )}
-              <Pager page={page} set={setPage} data={r.data} />
-            </>
-          )}
+          {(id === "orders" || id === "coins") && <AccountRecords coins={id === "coins"} info={info}/>}
         </>
       )}
-      {msg && <p role="status">{msg}</p>}
+      {!binding && msg && <p role="status">{msg}</p>}
     </>
   );
 }
@@ -562,7 +488,7 @@ function LibraryPanel({
   scope: string;
   login: () => void;
 }) {
-  const [page, pageSet] = useState(1);
+
   const [editing, edit] = useState(false),
     [selected, choose] = useState<string[]>([]),
     [busy, lock] = useState(false),
@@ -593,20 +519,17 @@ function LibraryPanel({
       }
       choose([]);
       edit(false);
-      r.retry();
+      refresh();
     } catch (e) {
       fail((e as Error).message);
-      r.retry();
+      refresh();
     } finally {
       lock(false);
     }
   }
   const path = tab === "Like" ? "skit/myLikeList" : "skit/myCollectList";
-  const r = useData(active && session() && tab !== "History" ? path : null, {
-    page: String(page),
-    pageSize: "20",
-  });
-  const items: Row[] = tab === "History" ? readHistory(scope) : legacyCards(r.data);
+  const {state:r, rows, loadMore, refresh} = usePagedRecords(active && session() && tab !== "History" ? path : null);
+  const items: Row[] = tab === "History" ? readHistory(scope) : legacyCards(rows);
   return (
     <div className="libraryPanel" aria-hidden={!active} inert={!active}>
       <Notice state={r} />
@@ -727,7 +650,7 @@ function LibraryPanel({
           </button>
         </div>
       )}
-      <Pager page={page} set={pageSet} data={r.data} />
+      {loadMore}
     </div>
   );
 }

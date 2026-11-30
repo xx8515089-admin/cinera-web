@@ -1,0 +1,48 @@
+"use client";
+import { useState } from "react";
+import { api, Row, truth } from "../lib/client";
+import PagedRecords from "./PagedRecords";
+import { Sheet } from "./UI";
+
+export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string; close:() => void}) {
+  const [email,setEmail] = useState(String([info.email,info.bindEmail,info.account,info.userEmail,info.mail].find(v => typeof v === "string" && v.includes("@")) ?? ""));
+  const [content,setContent] = useState(""), [busy,lock] = useState(false), [error,fail] = useState("");
+  async function submit(e:React.FormEvent) {
+    e.preventDefault();
+    if (busy || !content.trim()) return;
+    lock(true);fail("");
+    try {
+      await api("user/feedback/submit",{}, {feedbackType:orderId === undefined ? 2 : 3,contact:email.trim(),content:content.trim(),orderId:orderId && /^\d+$/.test(orderId) && Number.isSafeInteger(Number(orderId)) ? Number(orderId) : orderId});
+      close();
+    } catch(e) {fail((e as Error).message);}
+    finally {lock(false);}
+  }
+  return <Sheet title={orderId === undefined ? "Feedback" : "Order Feedback"} close={() => {if(!busy) close();}}>
+    <form onSubmit={submit} className="feedbackForm">
+      <label>Email Address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email..."/></label>
+      <label>Feedback Content<textarea required value={content} onChange={e=>setContent(e.target.value)} placeholder="Please enter your feedback here..."/></label>
+      {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy || !email.trim() || !content.trim()}>{busy ? "Submitting..." : "Submit"}</button>
+    </form></Sheet>;
+}
+function orderTitle(row:Row) {
+  if (Number(row.coin)>0) return row.coin+" Coins Package";
+  if (row.memberId>0 || truth(row.member) || (Number(row.type)===2 && row.coin==null))
+    return "Prime Member "+({1:"Monthly",2:"Annual"}[Number(row.memberType)] ?? "Member");
+  return "Order";
+}
+export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
+  const [order,feedback] = useState<string>();
+  return <div className="accountRecords"><PagedRecords path={coins ? "user/coinRecord/list" : "payment/orderRecord/list"} empty={coins ? "No records yet" : "No orders yet"}>{rows =>
+    rows.map((r,i) => {
+      const raw = String(r.createdAt ?? r.date ?? r.updatedAt ?? r.createTime ?? "");
+      const date = new Date(raw);
+      const amount = Number(r.coin ?? 0);
+      return <div className="recordLine" key={String(r.id ?? r.orderId ?? i)+":"+i}>
+        <div><strong>{coins ? [r.recordInfo,r.description,r.source,r.dramaName,r.skitName].find(v=>String(v??"").trim()) || "Coin record" : orderTitle(r)}</strong>
+        <small>{Number.isNaN(+date) ? raw : date.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</small></div>
+        {coins ? <b>{amount>0 ? "+" : ""}{amount} <img src="/images/coin.png" alt="Coins"/></b> :
+        <><b>{r.money == null ? "-" : "$"+Number(r.money).toFixed(2)+" USD"}</b>
+        <button aria-label="Order feedback" onClick={()=>feedback(String(r.orderId ?? ""))}><img src="/images/question2.png" alt=""/></button></>}
+      </div>;
+    })}</PagedRecords>{order !== undefined && <FeedbackSheet info={info} orderId={order} close={()=>feedback(undefined)}/>}</div>;
+}

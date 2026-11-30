@@ -13,6 +13,16 @@ function time(seconds: number) {
   const n = Math.floor(seconds || 0);
   return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
 }
+function partsOf(grant?: Row): Row[] {
+  const media = grant?.media;
+  return media?.format === "segment_playlist" ? records(media.items) : media ? [{media}] : [];
+}
+function fresh(grant?: Row) {
+  const deadlines = [grant?.expiresAt, grant?.media?.expiresAt, grant?.media?.backgroundMusic?.expiresAt,
+    ...partsOf(grant).map(p => p.media?.expiresAt)].filter(Boolean);
+  return deadlines.every(deadline => Date.parse(deadline) > Date.now() + 5000);
+}
+
 export default function RadioDetail({ detail, episodes, initial, startPlaying, saved, busy, collect, error, remember }: {
   detail: Row; episodes: Row[]; initial: number; startPlaying: boolean; saved: boolean; busy: boolean;
   collect: () => void; error: string; remember: (index: number) => void;
@@ -28,34 +38,71 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const pendingSeek = useRef(0);
   const resumeOnLoad = useRef(true);
   const episode = episodes[index];
-  const req = useData(active && episode ? "skit/v2/detail" : null, {
-    itemType: "3", itemKey: detail.itemKey, episodeKey: episode?.episodeKey,
-  });
-  const grant = req.data?.playback;
-  const valid = grant && grant.itemKey === detail.itemKey && grant.episodeKey === episode?.episodeKey &&
-    grant.publishedVersion === episode?.publishedVersion && grant.snapshotHash;
-  const media = valid ? grant.media : undefined;
-  const parts: Row[] = media?.format === "segment_playlist" ? records(media.items) : media ? [{media}] : [];
+  const [foreground, setForeground] = useState(!document.hidden);
+  const [slot, setSlot] = useState(0);
+  const next = episodes[index + 1];
+  const queued = foreground && active && Number(next?.publishedVersion) > 0 ? next : undefined;
+  const slots = slot === 0 ? [episode, queued] : [queued, episode];
+  function query(e?: Row) {
+    return {itemType:"3", itemKey:detail.itemKey, episodeKey:e?.episodeKey};
+  }
+  const first = useData(active && slots[0] ? "skit/v2/detail" : null, query(slots[0]));
+  const second = useData(active && slots[1] ? "skit/v2/detail" : null, query(slots[1]));
+  const requests = [first, second];
+  function playback(i: number) {
+    const g = requests[i].data?.playback, e = slots[i];
+    return e && g?.itemKey === detail.itemKey && g.episodeKey === e.episodeKey &&
+      g.publishedVersion === e.publishedVersion && g.snapshotHash ? g : undefined;
+  }
+  const req = requests[slot], grant = playback(slot);
+  const media = grant?.media, parts = partsOf(grant);
+  const standby = playback(1-slot);
   const src = audioUrl(parts[part]?.media?.url);
   const lengths = parts.map((p,i) => Number(p.durationMs || p.media?.durationMs) / 1000 || (i === part ? duration : 0));
   const offset = lengths.slice(0,part).reduce((a,b) => a+b,0);
   const total = lengths.reduce((a,b) => a+b,0) || Number(episode?.durationMs || 0)/1000;
-  useEffect(() => () => clearTimeout(delay.current), []);
+  useEffect(() => {
+    const pause = () => {
+      setForeground(!document.hidden);
+      if (!document.hidden) return;
+      clearTimeout(delay.current);
+      resumeOnLoad.current = false;
+      audio.current?.pause();
+      music.current?.pause();
+    };
+    document.addEventListener("visibilitychange",pause);
+    return () => {clearTimeout(delay.current);document.removeEventListener("visibilitychange",pause);};
+  }, []);
   function choose(i: number) {
+    if (document.hidden) return;
     clearTimeout(delay.current);
+    if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) setSlot(1-slot);
+    else if (i !== index || !fresh(grant)) req.retry();
     pendingSeek.current = 0;
     resumeOnLoad.current = true;
     setFault(""); showSheet(false);
-    if (i === index && part === 0 && audio.current) {
+    if (i === index && part === 0 && fresh(grant) && audio.current) {
       audio.current.currentTime = 0;
       void audio.current.play().catch(() => setPlaying(false));
     }
-    setTime(0); setDuration(0); setPart(0); select(i); setActive(true);
+    if (i !== index || part !== 0) { setDuration(0); setPlaying(false); }
+    setTime(0); setPart(0); select(i); setActive(true);
   }
+  useEffect(() => {
+    const element = audio.current;
+    if (!element || !src) return;
+    if (element.readyState >= 1) {
+      setDuration(Number.isFinite(element.duration) ? element.duration : 0);
+      if (pendingSeek.current) { element.currentTime = pendingSeek.current; pendingSeek.current = 0; }
+    }
+    if (!document.hidden && resumeOnLoad.current)
+      void element.play().catch(() => { if (audio.current === element) setPlaying(false); });
+    return () => { element.pause(); };
+  }, [src, index, part, grant]);
   function toggle() {
     clearTimeout(delay.current);
-    if (!active) return setActive(true);
-    if (req.error || fault || !src) { setFault(""); req.retry(); return; }
+    if (!active) { resumeOnLoad.current = true; setActive(true); return; }
+    if (req.error || fault || !src || !fresh(grant)) { setFault(""); req.retry(); return; }
     const a = audio.current;
     if (!a) return;
     if (!a.paused) a.pause();
@@ -89,12 +136,23 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
         {parts.some(p=>p.transcript?.text) ? parts.map((p,i)=><p key={i} aria-current={i===part}>{p.transcript?.text}</p>) : <p>{episode?.description}</p>}
       </article>
     </div>
-    {src && <audio ref={audio} key={index + ":" + part + ":" + src} src={src} autoPlay={resumeOnLoad.current}
+    {slots.flatMap((e,i) => {
+      if (!e) return [];
+      const selected = i === slot, items = partsOf(playback(i));
+      const start = selected ? part : 0;
+      return items.slice(start, start + (selected && foreground ? 2 : 1)).map((item,j) => {
+        const source = audioUrl(item.media?.url);
+        if (!source) return null;
+        const key = JSON.stringify([e.episodeKey,e.publishedVersion,start+j,source]);
+        if (!selected || j > 0) return <audio key={key} src={source} preload="auto" />;
+        return <audio key={key} ref={audio} src={source} preload="auto"
       onLoadedMetadata={e=>{const a=e.currentTarget;setDuration(Number.isFinite(a.duration)?a.duration:0);if(pendingSeek.current){a.currentTime=pendingSeek.current;pendingSeek.current=0;}}}
       onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}
-      onPlaying={()=>{resumeOnLoad.current=true;setPlaying(true);remember(index);if(music.current){music.current.volume=Math.max(0,Math.min(1,Number(media?.musicVolume)||0));void music.current.play().catch(()=>{});}}}
+      onPlaying={e=>{if(document.hidden){e.currentTarget.pause();return;}resumeOnLoad.current=true;setPlaying(true);remember(index);if(music.current){music.current.volume=Math.max(0,Math.min(1,Number(media?.musicVolume)||0));void music.current.play().catch(()=>{});}}}
       onPause={()=>{setPlaying(false);music.current?.pause();}} onError={()=>{setPlaying(false);setFault("Unable to play this episode.");}}
-      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.min(10000,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1);}} />}
+      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.min(10000,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1);}} />;
+      });
+    })}
     {media?.backgroundMusic && <audio ref={music} loop src={audioUrl(media.backgroundMusic.url)} />}
     <footer><button aria-pressed={autoplay} onClick={()=>autoplay ? setConfirmManual(true) : setAutoplay(true)}>Autoplay</button>
       <button disabled={index+1>=episodes.length} onClick={()=>choose(index+1)}>Next</button></footer>

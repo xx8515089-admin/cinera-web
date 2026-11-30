@@ -102,12 +102,14 @@ function Shell({
   login,
   scope,
   onStartupError,
+  loginThen,
   stage,
   setStage,
 }: {
   stage: string;
   setStage: (stage: string) => void;
   path: string[];
+  loginThen:(path:string)=>void;
   onStartupError: (message: string) => void;
   login: () => void;
   scope: string;
@@ -126,6 +128,9 @@ function Shell({
     info = user.data || {};
   const valid = records(fresh.data?.init).length > 0;
   const data = valid ? fresh.data : cached;
+  const hasChannel = !!localStorage.getItem("channelId")?.trim();
+  const configuredStyle = data?.mobile?.paymentPageType ?? 0;
+  const validStyle = Number.isInteger(configuredStyle) && configuredStyle >= 0 && configuredStyle <= 3;
   const home = data ? { ...fresh, data, loading: false, error: undefined } : fresh;
   useEffect(() => {
     if (!valid) return;
@@ -182,9 +187,9 @@ function Shell({
             more={page === "more" ? a : undefined}
           />
         ) : page === "search" ? (
-          <Search />
+          <Search genres={records(home.data?.genre)} />
         ) : page === "characters" ? (
-          <Characters work={a} scope={scope} character={b} />
+          <Characters work={a} scope={scope} character={b} loginThen={loginThen}/>
         ) : page === "detail" ? (
           <Detail
             type={a}
@@ -196,12 +201,14 @@ function Shell({
           />
         ) : page === "me" ? (
           a ? (
-            <ProfilePage id={a} info={info} login={login} />
+            <ProfilePage id={a} info={info} infoLoading={user.loading} login={login} />
           ) : (
-            <Me info={info} login={login} />
+            <Me info={info} login={login} loginThen={loginThen} />
           )
         ) : page === "store" ? (
-          <Store key={JSON.stringify([a,scope])} type={a} styleId={localStorage.getItem("channelId") ? Number(data?.mobile?.paymentPageType ?? 0) : 4} login={login} info={info} />
+          a !== "sparks" && hasChannel && (!data || !validStyle)
+            ? <Notice state={{loading:fresh.loading, error:"Unable to load payment options.", retry:fresh.retry}} />
+            : <Store key={JSON.stringify([a,scope])} type={a} styleId={hasChannel ? configuredStyle : 4} login={login} info={info} />
         ) : page === "my-list" ? (
           <MyList scope={scope} login={login} />
         ) : page === "for-you" ? (
@@ -257,6 +264,7 @@ export default function App() {
     [stage, setStage] = useState("splash"),
     [startupError, setStartupError] = useState(""),
     [auth, setAuth] = useState(false),
+    [afterLogin, setAfterLogin] = useState(""),
     [revision, bump] = useState(0),
     [scope, setScope] = useState("guest");
   useEffect(() => {
@@ -326,10 +334,11 @@ export default function App() {
           key={revision}
           path={route.split("/").filter(Boolean)}
           scope={scope}
-          login={() => setAuth(true)}
+          loginThen={path=>{setAfterLogin(path);setAuth(true);}}
+          login={()=>{setAfterLogin("");setAuth(true);}}
         />
       ) : null}
-      {auth && <Login close={() => setAuth(false)} />}
+      {auth && <Login close={() => setAuth(false)} success={()=>{setAuth(false);if(afterLogin) go(afterLogin);}} />}
     </div>
   );
 }

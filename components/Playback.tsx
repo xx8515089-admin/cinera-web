@@ -606,44 +606,11 @@ export function Detail({
           <div className="storyMenuActions">
             <button onClick={() => play(0)}>
               <span aria-hidden="true">▶</span>
-              {localStorage.getItem(storyKey) ? "Continue" : Number(d.style) === 1 ? "Begin" : "Start Game"}
+              {Number(d.style) === 1 ? (localStorage.getItem(storyKey) ? "CONTINUE  ›" : "BEGIN  ›") : (localStorage.getItem(storyKey) ? "Continue" : "Start Game")}
             </button>
-            <button onClick={() => show(true)}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 5c-3-2-7-2-10-1v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Zm0 0v15" /></svg>
-              Chapters
-            </button>
+
           </div>
         </article></div>
-        {sheet && (
-          <Sheet variant="chapters" title="Chapters" close={() => show(false)}>
-            {eps.map((c, i) => (
-              <div key={c.id} className="row">
-                <span>
-                  Chapter {c.number ?? i + 1}　{c.title}
-                </span>
-                {i === 0 ||
-                localStorage.getItem(storyKey + ":chapter:" + c.id) ? (
-                  <button
-                    onClick={() => {
-                      show(false);
-                      go("/detail/4/" + id + "/watch/chapter-" + c.id);
-                    }}
-                  >
-                    Play chapter
-                  </button>
-                ) : (
-                  <small>🔒</small>
-                )}
-              </div>
-            ))}
-            <h2>Story Tree</h2>
-            {records(
-              JSON.parse(localStorage.getItem(storyKey + ":journal") || "[]"),
-            ).map((node) => (
-              <p key={node.id}>{node.title || node.id}</p>
-            ))}
-          </Sheet>
-        )}
       </div>}
       </>
     );
@@ -691,7 +658,7 @@ export function Detail({
   if (type === "3") {
     const last = readHistory(scope).find(row => String(row.itemType) === type && String(row.itemKey) === id);
     const initial = episode === undefined ? Number(last?.episode || 0) : n;
-    return <RadioDetail key={id + ":" + episode} detail={d} episodes={eps}
+    return <RadioDetail key={scope + ":" + id + ":" + episode} detail={d} episodes={eps}
       initial={eps[initial] ? initial : 0} startPlaying={episode !== undefined}
       saved={saved} busy={busy} collect={collect} error={error} remember={i => remember(scope, d, i)} />;
   }

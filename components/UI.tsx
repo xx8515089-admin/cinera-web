@@ -192,13 +192,29 @@ function closeSheet(dialog: HTMLDialogElement) {
   window.setTimeout(remove, 350);
 }
 
-export function Sheet({ title, close, children, variant = "actions" }: {
-  title: string; close: () => void; children: React.ReactNode;
+export function Sheet({ title, close, backAction, children, variant = "actions" }: {
+  title: string; close: () => void; backAction?: () => void; children: React.ReactNode;
   variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "confirmation" | "more" | "report" | "subscription";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; height: number } | null>(null);
   const titleId = useId();
+  useLayoutEffect(() => {
+    const view = window.visualViewport;
+    const el = dialog.current;
+    if (variant !== "login" || !view || !el) return;
+    const keyboard = () => {
+      el.style.setProperty("--keyboard-inset", Math.max(0, innerHeight - view.height - view.offsetTop) + "px");
+      el.style.setProperty("--login-viewport", view.height + "px");
+    };
+    keyboard();
+    view.addEventListener("resize", keyboard);
+    view.addEventListener("scroll", keyboard);
+    return () => {
+      view.removeEventListener("resize", keyboard);
+      view.removeEventListener("scroll", keyboard);
+    };
+  }, [variant]);
   useLayoutEffect(() => {
     const d = dialog.current;
     if (!d) return;
@@ -225,8 +241,9 @@ export function Sheet({ title, close, children, variant = "actions" }: {
             if (drag.current) dialog.current?.style.setProperty("--radio-height", (drag.current.height + drag.current.y - event.clientY) + "px");
           }}
           onLostPointerCapture={() => { drag.current = null; }}>
+          {backAction && <button className="loginBack" aria-label="Back" onClick={backAction}>←</button>}
           <h2 id={titleId}>{title}</h2>
-          {variant !== "confirmation" && <button aria-label="Close" onClick={close}>×</button>}
+          {variant !== "confirmation" && <button aria-label="Close" onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : "×"}</button>}
         </div>
         <div className="sheetBody">{children}</div>
       </div>

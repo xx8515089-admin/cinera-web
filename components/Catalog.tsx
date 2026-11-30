@@ -2,6 +2,7 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { go, link, records, Row, truth, useData } from "../lib/client";
 import { Cards, Cover, Empty, Head, Notice } from "./UI";
+import PagedRecords from "./PagedRecords";
 import StoryCarousel from "./StoryCarousel";
 export function modules(tab: Row | undefined) {
   return records(tab?.module).map((m) => {
@@ -207,7 +208,7 @@ export function Catalog({
     return (
       <>
         <Head title={m?.title || "More"} />
-        <Cards items={m?.items || []} />
+        {m && +m.contentType === 2 && +m.style === 1 && m.items.length ? <Hero items={m.items}/> : <Cards items={m?.items || []} mode="wide" mixed={!!m && ![2,3,4].includes(+m.contentType)}/>}
         <Notice state={home} />
       </>
     );
@@ -307,60 +308,30 @@ export function Catalog({
     </>
   );
 }
-export function Search() {
-  const [term, set] = useState(""),
-    [keyword, search] = useState(""),
-    [page, setPage] = useState(1);
+export function Search({genres}: {genres:Row[]}) {
+  const [term,setTerm] = useState(""), [keyword,search] = useState(""), [genre,filter] = useState("");
   useEffect(() => {
-    const t = setTimeout(() => {
-      search(term.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => search(term.trim()), 500);
+    return () => clearTimeout(timer);
   }, [term]);
-  const state = useData(keyword ? "skit/search" : "skit/hotRanking", {
-    page: String(page),
-    pageSize: "20",
-    ...(keyword ? { keyword } : {}),
-  });
-  return (
-    <>
-      <Head title="Search" />
-      <input
-        className="search"
-        type="search"
-        autoFocus
-        placeholder="Search"
-        value={term}
-        onChange={(e) => set(e.target.value)}
-      />
-      <h2>{keyword ? "Search results" : "Trending Now"}</h2>
-      <Notice state={state} />
-      <Cards items={legacyCards(state.data)} mode="rank" />
-      {state.data && !records(state.data).length && <Empty>No results</Empty>}
-      <Pager page={page} set={setPage} data={state.data} />
-    </>
-  );
+  const query: Record<string,string> = {};
+  if (keyword) query.keyword = keyword;
+  if (genre) query.genreId = genre;
+  return <section className="searchPage"><div className="searchTools">
+    <Head title="Search"/>
+    <label><input type="search" aria-label="Search by title or keyword" placeholder="Search by title or keyword"
+      value={term} onChange={e => setTerm(e.target.value)} /><img src="/images/search.png" alt=""/></label>
+    <div className="genreFilters">{genres.filter(g => g.genre?.trim()).map(g =>
+      <button key={g.id} aria-pressed={genre === String(g.id)} onClick={() => { filter(genre === String(g.id) ? "" : String(g.id)); search(term.trim()); }}>{g.genre}</button>)}</div>
+  </div>
+  <PagedRecords key={JSON.stringify(query)} path={keyword || genre ? "skit/search" : "skit/hotRanking"} query={query} empty="No results">{rows =>
+    <div className="searchResults">{legacyCards(rows).filter(r => r.itemKey && r.itemKey !== "undefined").map((r,i) =>
+      <button key={link(r)+i} onClick={() => go(link(r))}><Cover src={r.cover}/><span>
+        <strong>{r.title}</strong><small>{records(r.genres).map(g=>g.genre).filter(Boolean).join(" · ")}</small>
+        <p>{r.workIntroduction || r.description}</p></span></button>)}</div>}
+  </PagedRecords></section>;
 }
-export function Pager({
-  page,
-  set,
-  data,
-}: {
-  page: number;
-  set: (n: number) => void;
-  data: any;
-}) {
-  return (
-    <div className="pager">
-      {page > 1 && <button onClick={() => set(page - 1)}>‹ Previous</button>}
-      {(page < Number(data?.pages) || page * 20 < Number(data?.total)) && (
-        <button onClick={() => set(page + 1)}>Next ›</button>
-      )}
-    </div>
-  );
-}
-export function legacyCards(data: any) {
+export function legacyCards(data: any): Row[] {
   return records(data).map((r) => ({
     ...r,
     itemType: r.itemType ?? 2,
