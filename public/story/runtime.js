@@ -179,7 +179,7 @@ function startOfflinePlayerV1() {
         const epoch = mediaEpoch, attempt = ++videoPlayRevision, target = picture;
         void target.play().catch(failure => { if (epoch === mediaEpoch && attempt === videoPlayRevision && !paused && !buffering && failure?.name !== 'AbortError') {
             paused = true;
-            error.textContent = '无法播放，请点击播放继续';
+            if (failure?.name !== 'NotAllowedError') error.textContent = '无法播放，请点击播放继续';
         } });
     }
     /** Accept pointer/keyboard input only before the effective deadline, with no repeated-key or synthetic-click counting. */
@@ -2176,8 +2176,13 @@ function mountInteractiveV2Player(root, manifest, options) {
         void target.play().catch(failure => {
             // pause() rejects pending play() promises with AbortError. A later
             // resume owns a new attempt, so an obsolete rejection cannot stop it.
-            if (!destroyed && ticket === epoch && suspensionRevision === pauseRevision && attempt === videoPlayRevision && !paused && !buffering && !controller.ready)
-                fail(failure);
+            if (destroyed || ticket !== epoch || suspensionRevision !== pauseRevision || attempt !== videoPlayRevision || paused || buffering || controller.ready || failure?.name === 'AbortError') return;
+            if (failure?.name === 'NotAllowedError') {
+                paused = true;
+                updateRunning();
+                return;
+            }
+            fail(failure);
         });
     }
     function fail(failure) { paused = true; controller.setRunning(now(), false); video.pause(); const message = failure instanceof Error ? failure.message : '互动播放失败'; if (options.onError)

@@ -12,13 +12,28 @@ export function Head({ title }: { title: string }) {
     </header>
   );
 }
+export function Spinner() {
+  return <div className="loadingCenter" role="status" aria-label="Loading"><span className="spinner" /></div>;
+}
+
+export function PlaybackButton({ paused, onClick }: { paused: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="centerPlayback" aria-label={paused ? "Resume" : "Pause"} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+        {paused ? <path d="M8 5.8a1.2 1.2 0 0 1 1.85-1l9.1 6.2a1.2 1.2 0 0 1 0 2l-9.1 6.2a1.2 1.2 0 0 1-1.85-1z" />
+          : <path d="M6 5h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm9 0h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />}
+      </svg>
+    </button>
+  );
+}
+
 export function Notice({
   state,
 }: {
   state: { loading?: boolean; error?: string; retry: () => void };
 }) {
   return state.loading ? (
-    <div role="status" aria-label="Loading" className="spinner" />
+    <Spinner />
   ) : state.error ? (
     <div className="empty" role="alert">
       <p>{state.error}</p>

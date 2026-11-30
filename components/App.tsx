@@ -1,7 +1,7 @@
 "use client";
 import { accountScope } from "../lib/transport";
 import Characters from "./Characters";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { go, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
 import { Login, Me, MyList, ProfilePage, Store } from "./Account";
@@ -110,24 +110,37 @@ function Shell({
   login: () => void;
   scope: string;
 }) {
-  const [minimumElapsed, setMinimumElapsed] = useState(false);
-  const home = useData("skit/v2/init"),
+  const cacheKey = JSON.stringify(["home-init-v1", scope, localStorage.getItem("language") || navigator.language, localStorage.getItem("channelId") || ""]);
+  const cached = useMemo(() => {
+    try {
+      const value = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      return records(value?.init).length ? value : undefined;
+    } catch {
+      return undefined;
+    }
+  }, [cacheKey]);
+  const fresh = useData("skit/v2/init"),
     user = useData(session() ? "user/info" : null),
     info = user.data || {};
+  const valid = records(fresh.data?.init).length > 0;
+  const data = valid ? fresh.data : cached;
+  const home = data ? { ...fresh, data, loading: false, error: undefined } : fresh;
   useEffect(() => {
-    if (stage !== "splash") return;
-    const timer = setTimeout(() => setMinimumElapsed(true), 3000);
-    return () => clearTimeout(timer);
-  }, [stage]);
-  const hasTabs = records(home.data?.init).length > 0;
-  const retryHome = home.retry;
+    if (!valid) return;
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(fresh.data));
+    } catch {
+      // A full storage quota should not block this visit.
+    }
+  }, [valid, cacheKey, fresh.data]);
+  const retryHome = fresh.retry;
   useEffect(() => {
-    if (stage !== "splash" || home.loading || hasTabs) return;
+    if (stage !== "splash" || fresh.loading || data) return;
     const timer = setTimeout(retryHome, 3000);
     return () => clearTimeout(timer);
-  }, [stage, home.loading, hasTabs, retryHome]);
+  }, [stage, fresh.loading, data, retryHome]);
   useEffect(() => {
-    if (stage !== "splash" || !minimumElapsed || !hasTabs) return;
+    if (stage !== "splash" || !data) return;
     try {
       const first = !localStorage.getItem("launched");
       if (first) localStorage.setItem("launched", "1");
@@ -137,14 +150,14 @@ function Shell({
     } catch {
       onStartupError("Allow site storage in your browser, then retry.");
     }
-  }, [stage, minimumElapsed, hasTabs, setStage, onStartupError]);
+  }, [stage, data, setStage, onStartupError]);
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
   const history =
     stage === "ready" && page === "discover"
       ? readHistory(scope)[0]
       : undefined;
-  if (stage === "splash") return <Splash retrying={minimumElapsed && !home.loading && !hasTabs} />;
+  if (stage === "splash") return data ? null : <Splash retrying={!fresh.loading} />;
   if (stage === "interests")
     return (
       <Interests
@@ -291,9 +304,7 @@ export default function App() {
           scope={scope}
           login={() => setAuth(true)}
         />
-      ) : (
-        <Splash />
-      )}
+      ) : null}
       {auth && <Login close={() => setAuth(false)} />}
     </div>
   );

@@ -261,6 +261,12 @@ export function CharacterEntry({ work }: { work: string }) {
     return () => c.abort();
   }, [work]);
   return available ? (
-    <button onClick={() => go("/characters/" + work)}>Characters</button>
+    <button className="storyChatEntry" onClick={() => go("/characters/" + work)}>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+        <path d="M20.5 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.4 0-2.8-.3-4-.9L3 20l1.2-4.4A8.5 8.5 0 1 1 20.5 11.5Z" />
+        <path d="M8 10h8m-8 4h5" />
+      </svg>
+      AI Chat
+    </button>
   ) : null;
 }

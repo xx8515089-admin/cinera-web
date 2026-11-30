@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   access,
+  back,
   unlockCost,
   coinBalance,
   episodeOwned,
@@ -16,9 +17,11 @@ import {
   truth,
   useData,
 } from "../lib/client";
-import { Cover, Empty, Head, Notice, Sheet } from "./UI";
+import { Cover, Empty, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
+import { API_BASE } from "../lib/transport";
 import Story from "./Story";
+import RadioDetail from "./RadioDetail";
 import ShortDetail from "./ShortDetail";
 import VideoControls, { useSubtitles } from "./VideoControls";
 export function readHistory(scope: string): Row[] {
@@ -69,9 +72,17 @@ function Video({
   subtitles: unknown;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
-    [err, setErr] = useState(false);
+    [err, setErr] = useState(false),
+    [paused, setPaused] = useState(false),
+    [buffering, setBuffering] = useState(true),
+    [controlsVisible, showControls] = useState(false);
   const lastWrite = useRef(0);
   useSubtitles(ref, subtitles);
+  useEffect(() => {
+    if (!controlsVisible || paused) return;
+    const timer = setTimeout(() => showControls(false), 3000);
+    return () => clearTimeout(timer);
+  }, [controlsVisible, paused]);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -93,14 +104,19 @@ function Video({
         hls.on(Hls.Events.ERROR, (_, e) => {
           if (e.fatal) setErr(true);
         });
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          if (!disposed) video.play().catch(() => {});
-        });
         hls.loadSource(url);
         hls.attachMedia(video);
       } else video.src = url;
-      video.play().catch(() => {});
+
     }
+    const start = () => {
+      if (!document.hidden) video.play().catch(e => {
+        if (disposed || e.name === "AbortError") return;
+        if (e.name === "NotAllowedError") setPaused(true);
+        else setErr(true);
+      });
+    };
+    video.addEventListener("canplay", start, { once: true });
     attach().catch(() => setErr(true));
     const visibility = () => {
       if (document.hidden) video.pause();
@@ -108,6 +124,7 @@ function Video({
     document.addEventListener("visibilitychange", visibility);
     return () => {
       disposed = true;
+      video.removeEventListener("canplay", start);
       document.removeEventListener("visibilitychange", visibility);
       hls?.destroy();
       video.pause();
@@ -121,6 +138,12 @@ function Video({
         ref={ref}
         playsInline
         controls
+        preload="auto"
+        onClick={() => showControls(visible => !visible)}
+        onCanPlay={() => setBuffering(false)}
+        onPlaying={() => { setBuffering(false); setPaused(false); }}
+        onWaiting={() => setBuffering(true)}
+        onPause={() => setPaused(true)}
         onError={() => setErr(true)}
         onPlay={(e) => {
           lastWrite.current = Date.now();
@@ -136,6 +159,14 @@ function Video({
         }}
         onEnded={next}
       />
+      {!err && buffering && !paused && <Spinner />}
+      {!err && (paused || (controlsVisible && !buffering)) && <PlaybackButton paused={paused} onClick={() => {
+        const video = ref.current;
+        if (!video) return;
+        showControls(false);
+        if (video.paused) void video.play().catch(() => setPaused(true));
+        else video.pause();
+      }} />}
       {err && <p role="alert">Unable to play this episode.</p>}
     </>
   );
@@ -315,6 +346,7 @@ export function EpisodePlayer({
       {grant && block === "play" ? (
         <>
           <Video
+            key={grant.url}
             subtitles={episode.subtitles}
             url={grant.url}
             format={grant.format || ""}
@@ -352,7 +384,7 @@ export function EpisodePlayer({
                 Retry
               </button>
             ) : (
-              !error && <div className="spinner" />
+              !error && <Spinner />
             )}
             {error && (
               <>
@@ -366,76 +398,23 @@ export function EpisodePlayer({
     </div>
   );
 }
-function AudioPlayer({
-  detail,
-  episode,
-  played,
-  next,
-}: {
-  detail: Row;
-  episode: Row;
-  played: () => void;
-  next: () => void;
-}) {
-  const r = useData("skit/v2/detail", {
-    itemType: "3",
-    itemKey: detail.itemKey,
-    episodeKey: episode.episodeKey,
-  });
-  const p = r.data?.playback,
-    media = p?.media;
-  const parts =
-    media?.format === "segment_playlist"
-      ? records(media.items)
-      : media
-        ? [{ media }]
-        : [];
-  const [n, set] = useState(0),
-    timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
-    music = useRef<HTMLAudioElement>(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const part = parts[n];
-  if (r.loading || r.error) return <Notice state={r} />;
-  if (
-    p?.itemKey !== detail.itemKey ||
-    p?.episodeKey !== episode.episodeKey ||
-    p?.publishedVersion !== episode.publishedVersion ||
-    !p?.snapshotHash ||
-    !mediaUrl(part?.media?.url)
-  )
-    return <Empty>This published episode is unavailable.</Empty>;
-  return (
-    <div className="audioPlayer">
-      <p>{part.transcript?.text}</p>
-      {media.backgroundMusic && (
-        <audio ref={music} loop src={mediaUrl(media.backgroundMusic.url)} />
-      )}
-      <audio
-        key={n}
-        controls
-        autoPlay
-        src={mediaUrl(part.media.url)}
-        onPlay={() => {
-          played();
-          if (music.current) {
-            music.current.volume = Math.max(
-              0,
-              Math.min(1, Number(media.musicVolume) || 0),
-            );
-            music.current.play().catch(() => {});
-          }
-        }}
-        onPause={() => music.current?.pause()}
-        onEnded={() => {
-          timer.current = setTimeout(
-            () => (n + 1 < parts.length ? set(n + 1) : next()),
-            Math.min(10000, Number(part.pauseAfterMs) || 0),
-          );
-        }}
-      />
-    </div>
-  );
+function StoryMenuBackdrop({ detail }: { detail: Row }) {
+  const source = detail.presentation?.menuBackdrop;
+  const publicUrl = mediaUrl(typeof source === "string" ? source : source?.url);
+  const mediaId = source?.mediaId || (!publicUrl && typeof source === "string" && /^[^\s/?:#]+$/.test(source) ? source : "");
+  const grant = useData(mediaId ? "interactive/v1/play/media" : null, {
+    itemKey: detail.itemKey, publishedReleaseId: detail.publishedReleaseId,
+    manifestHash: detail.manifestHash, mediaId,
+  }).data;
+  let url = publicUrl || mediaUrl(detail.banner) || mediaUrl(detail.cover);
+  if (grant?.media?.url && grant.mediaId === mediaId && grant.itemKey === detail.itemKey &&
+      grant.publishedReleaseId === detail.publishedReleaseId && grant.manifestHash === detail.manifestHash) {
+    try { url = mediaUrl(new URL(grant.media.url, API_BASE).href) || url; } catch {}
+  }
+  const y = detail.presentation?.backdropAlignmentY;
+  return <div className="storyMenuArt" style={{objectPosition: "50% " + (Number.isFinite(y) && Math.abs(y) <= 1 ? (y + 1) * 50 : 0) + "%"}}><Cover src={url} /></div>;
 }
+
 export function Detail({
   type,
   id,
@@ -528,30 +507,28 @@ export function Detail({
     return <Story detail={d} scope={scope} chapter={chapter} />;
   if (type === "4")
     return (
-      <div className="storyMenu">
-        <Cover src={d.presentation?.menuBackdrop?.url || d.cover || d.banner} />
-        <Head title="" />
-        <article>
+      <div className="storyMenu" data-style={d.style}>
+        <StoryMenuBackdrop detail={d} />
+        <header className="storyMenuNav">
+          <button aria-label="Back" onClick={back}><img width="20" height="20" src="/images/CaretLeft.png" alt="" /></button>
+          <CharacterEntry key={id} work={id} />
+        </header>
+        <div className="storyMenuScroll"><article>
           <h1>{d.title}</h1>
-          <p>{d.description}</p>
-          <div className="actions">
-            <button className="primary" onClick={() => play(0)}>
-              {localStorage.getItem(
-                ["story", scope, id, d.publishedReleaseId, d.manifestHash].join(
-                  ":",
-                ),
-              )
-                ? "Continue"
-                : "Start Game"}
+          <small>INTERACTIVE STORY</small>
+          {d.description && <p>{d.description}</p>}
+          {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
+          <div className="storyMenuActions">
+            <button onClick={() => play(0)}>
+              <span aria-hidden="true">▶</span>
+              {localStorage.getItem(storyKey) ? "Continue" : Number(d.style) === 1 ? "Begin" : "Start Game"}
             </button>
-            <button onClick={() => show(true)}>Chapters</button>
-            <CharacterEntry work={id} />
+            <button onClick={() => show(true)}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 5c-3-2-7-2-10-1v15c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1Zm0 0v15" /></svg>
+              Chapters
+            </button>
           </div>
-          <button disabled={busy} onClick={collect}>
-            {saved ? "✓ Collected" : "+ Collect"}
-          </button>
-          {error && <p role="alert">{error}</p>}
-        </article>
+        </article></div>
         {sheet && (
           <Sheet title="Chapters" close={() => show(false)}>
             {eps.map((c, i) => (
@@ -590,6 +567,7 @@ export function Detail({
           (row) => String(row.itemKey) === id && String(row.itemType) === type,
         )?.episode,
       ) || 0;
+    const previewUrl = mediaUrl(d.previewVideo || d.trailerUrl);
     return (
       <ShortDetail
         detail={d}
@@ -601,7 +579,11 @@ export function Detail({
         watch={(i) => play(i ?? Math.min(last, eps.length - 1))}
         locked={(e) => access(e, !!session(), isMember(info)) !== "play"}
         preview={
-          eps[0] && (
+          previewUrl ? (
+            <div className="videoStage">
+              <Video url={previewUrl} format="" subtitles={[]} next={() => {}} played={() => {}} />
+            </div>
+          ) : eps[0] && (
             <EpisodePlayer
               detail={d}
               episode={eps[0]}
@@ -618,6 +600,13 @@ export function Detail({
         }
       />
     );
+  }
+  if (type === "3") {
+    const last = readHistory(scope).find(row => String(row.itemType) === type && String(row.itemKey) === id);
+    const initial = episode === undefined ? Number(last?.episode || 0) : n;
+    return <RadioDetail key={id + ":" + episode} detail={d} episodes={eps}
+      initial={eps[initial] ? initial : 0} startPlaying={episode !== undefined}
+      saved={saved} busy={busy} collect={collect} error={error} remember={i => remember(scope, d, i)} />;
   }
   const buttons = (
     <div className="episodeGrid">
@@ -641,7 +630,6 @@ export function Detail({
       {episode !== undefined && current ? (
         <>
           <div className="playback">
-            {type === "2" ? (
               <EpisodePlayer
                 key={id + ":" + n}
                 detail={d}
@@ -657,21 +645,6 @@ export function Detail({
                   if (n + 1 < eps.length) play(n + 1);
                 }}
               />
-            ) : (
-              <>
-                <Cover src={d.cover} />
-                <h1>{current.title}</h1>
-                <AudioPlayer
-                  key={n}
-                  detail={d}
-                  episode={current}
-                  played={() => remember(scope, d, n)}
-                  next={() => {
-                    if (n + 1 < eps.length) play(n + 1);
-                  }}
-                />
-              </>
-            )}
           </div>
           <button className="row" onClick={() => show(true)}>
             Episodes · {n + 1} / {eps.length}　⌃

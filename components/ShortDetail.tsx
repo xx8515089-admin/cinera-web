@@ -54,7 +54,9 @@ export default function ShortDetail({
   }, []);
   const top = offset ?? (expanded ? bounds.min : bounds.max),
     pinned = top <= 88;
-  const genres = (detail.genres || []).join(" / ");
+  const genres = (detail.genres || [])
+    .map((genre: string | Row) => typeof genre === "string" ? genre : genre?.genre)
+    .filter(Boolean).join(" / ");
   return (
     <div
       ref={root}
@@ -80,7 +82,7 @@ export default function ShortDetail({
       <button
         className="previewPlay"
         aria-label="Preview"
-        disabled={!episodes.length}
+        disabled={!preview}
         onClick={() => showPreview(true)}
       >
         ▶
@@ -139,6 +141,7 @@ export default function ShortDetail({
       </div>
       <button
         className={"collectBadge" + (pinned ? " pinned" : "")}
+        aria-label="Collect"
         aria-pressed={saved}
         disabled={busy}
         onClick={collect}
@@ -151,8 +154,8 @@ export default function ShortDetail({
             alt=""
           />
         </b>
-        Collect
-        {detail.collectCount > 0 && (
+        {!pinned && "Collect"}
+        {!pinned && detail.collectCount > 0 && (
           <small>
             {Intl.NumberFormat("en", { notation: "compact" }).format(
               detail.collectCount,
