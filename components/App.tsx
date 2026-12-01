@@ -7,6 +7,7 @@ import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { go, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
+import PaymentSkeleton from "./PaymentSkeleton";
 import Store from "./Store";
 import { Login, Me, MyList, ProfilePage } from "./Account";
 import { Detail, EpisodePlayer } from "./Playback";
@@ -233,7 +234,8 @@ function Shell({
           )
         ) : page === "store" ? (
           a !== "sparks" && hasChannel && (!data || !validStyle)
-            ? <Notice state={{loading:fresh.loading, error:"Unable to load payment options.", retry:fresh.retry}} />
+            ? (fresh.loading ? <div className="rechargeContent"><PaymentSkeleton kind={a === "coin" ? "coin" : "member"} styleId={1}/></div>
+              : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />)
             : <Store scope={scope} key={JSON.stringify([a,scope])} type={a} styleId={hasChannel ? configuredStyle : 4} login={login} info={info} />
         ) : page === "my-list" ? (
           <MyList scope={scope} login={login} />

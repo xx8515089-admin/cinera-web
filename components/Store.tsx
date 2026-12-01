@@ -1,5 +1,6 @@
 "use client";
 import { useSparksBalance } from "../lib/sparks";
+import PaymentSkeleton from "./PaymentSkeleton";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
@@ -40,8 +41,25 @@ const artwork = (name: string) => "/images/store/" + name + ".webp";
 const flame = artwork("sparks_flame_glossy");
 const available = (data: unknown) => records(data).filter(p => Number(p.status ?? 1) === 1);
 const catalogOrder = (a: Row, b: Row) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || Number(a.id) - Number(b.id);
-const cost = (p: Row, value = p.currentCost ?? p.subscriptionPrice?.cost ?? p.onetimePrice?.cost) =>
-  value == null ? "" : (p.currency || "$") + " " + value;
+const amount = (p: Row) => p.currentCost ?? p.subscriptionPrice?.cost ?? p.onetimePrice?.cost ?? p.originalCost;
+const cost = (p: Row, value = amount(p)) => {
+  if (value == null || String(value).trim() === "") return "";
+  if (p.points != null) return [p.currency, value].filter(v => v != null && v !== "").join(" ");
+  return Number.isFinite(Number(value)) ? "$" + Number(value).toFixed(2) : "";
+};
+function planFields(p: Row) {
+  const description = String(p.describe ?? "").trim();
+  const suffix = description.split("/").slice(1).join("/").trim();
+  const name = String(p.name ?? "Subscription").trim();
+  const period = (name + " " + suffix).toLowerCase();
+  const count = period.match(/\d+(?:\.\d+)?/)?.[0] ?? "1";
+  const unit = (period.includes("year") ? "Year" : period.includes("week") ? "Week" : "Month") + (count === "1" ? "" : "s");
+  const percent = Number(p.originalCost) > Number(amount(p)) ? Math.round((1 - Number(amount(p)) / Number(p.originalCost)) * 100) : 0;
+  return {name, count, unit, description, periodPrice:description.replace(/\s*\/\s*/g,"/") || cost(p),
+    discount: String(p.priceDescribe || (percent ? percent + "% off" : "")),
+    detail: p.priceDescribe || (p.immediateCoins != null && p.dailyCoins != null
+      ? p.immediateCoins + " 立即 + " + p.dailyCoins + " 每日" : suffix && "/ " + suffix)};
+}
 const locked = (p: Row) => p.locked === true || (Number(p.isMemberSpecial) === 1 && p.locked !== false);
 
 function MethodLogo({method}: {method: Row}) {
@@ -153,37 +171,66 @@ export default function Store({type, styleId, info, login, scope}: {
     else switchTab(false);
   }
   function coinGrid(products: Row[], premium: boolean) {
-    return <div className="coinTiles">{products.map((p) => <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
-      data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
-      <span className="coinBadge">{p.priceDescribe || (Number(p.isHot) === 1 ? "HOT" : "")}</span><strong>{p.coin}</strong><small>{Number(p.awardCoin) > 0 && "+" + p.awardCoin + " bonus"}</small>
-      <StoreCoinArt coins={Number(p.coin)} />
-      <b>{locked(p) && <img src="/images/lock.png" width="14" height="14" alt="" />}{cost(p)}</b></button>)}</div>;
+    const list = styleId === 1 || styleId === 2;
+    return <div className={list ? "coinTiles coinOfferRows" : "coinTiles"}>{products.map(p => {
+      const badge = Number(p.isHot) === 1 ? "HOT" : p.priceDescribe || p.describe || "";
+      const banner = p.priceDescribe || badge;
+      const bonus = Number(p.awardCoin) || 0;
+      return <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
+        data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
+        {list ? <span><strong>{p.coin ?? 0}{bonus > 0 && " + " + bonus} Coins</strong>
+          <small>{bonus > 0 ? [badge, "+" + bonus + " coins"].filter(Boolean).join(" ") : badge || "Standard coin package"}</small></span>
+          : <><span className="coinBadge">{banner}</span><strong>{p.coin ?? 0}</strong>
+            {styleId === 0 && bonus > 0 && <small>+{bonus} Bonus</small>}
+            <StoreCoinArt coins={Number(p.coin)} />
+            {styleId === 0 && p.describe && p.describe !== banner && <small>{p.describe}</small>}</>}
+        <b>{locked(p) && <img src="/images/lock.png" width="14" height="14" alt="" />}{cost(p)}</b>
+      </button>;
+    })}</div>;
   }
-  const passCards = <div className="passList">{planList.map(p => <button className="passCard" disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
-          aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
-          <span><strong>{p.name}</strong><small>{p.describe}</small></span><span>{p.originalCost != null && Number(p.originalCost) > Number(p.currentCost) && <del>{cost(p,p.originalCost)}</del>}<b>{cost(p)}</b></span></button>)}</div>;
+  const passCards = <div className="passList">{planList.map((p,index) => {
+    const fields = planFields(p);
+    const benefits = [
+      ["Instant Full Access", "No Ads. No Waiting.", "Ultra HD on Demand"],
+      ["Fresh Hits, All Yours", "Binge Without Breaks", "Crystal-Clear Streaming"],
+      ["A Full Year Unlocked", "Zero Ads, All Year", "Premium HD Anytime"],
+      ["More Stories for Less", "Watch Without Limits", "Smooth on Every Screen"],
+    ];
+    const benefitIndex = fields.unit.startsWith("Week") ? 0 : fields.unit.startsWith("Year") || Number(fields.count) >= 12 ? 2
+      : Number(fields.count) <= 1 ? 1 : index % benefits.length;
+    const original = p.originalCost != null && cost(p,p.originalCost) !== cost(p) && <del>{cost(p,p.originalCost)}</del>;
+    return <button className="passCard" disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
+      aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
+      {passStore ? <>
+        <span><strong>{fields.name}</strong>{(fields.description || p.coin != null) && <em>{fields.description || p.coin + " 點數"}</em>}
+          {fields.detail && <small>{fields.detail}</small>}</span><span>{original}<b>{cost(p)}</b></span>
+      </> : styleId === 2 ? <>
+        <span>{Number(p.isHot) === 1 && <small>Most Popular</small>}<strong>{fields.count}</strong>{fields.unit}</span>
+        <span>{cost(p)}{active(p,"member") ? benefits[benefitIndex].map(line => <small key={line}>{line}</small>) : <>{fields.discount && <small>{fields.discount}</small>}{original}</>}<b>{fields.periodPrice}</b></span>
+      </> : <><span><strong>{fields.name}</strong>{fields.discount && <small>{fields.discount}</small>}</span><span>{original}{cost(p)}<b>{fields.periodPrice}</b></span></>}
+    </button>})}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
-    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="Sparks" src={flame}/>{balance?.value ?? (balance?.unavailable ? "Unavailable" : signedIn ? "—" : 0)}</span> :
+    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span> :
       styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>
       <div className="sparkHero"><b><img src={flame} alt=""/> Sparks</b><h1>Power every conversation<br/>with AI Sparks.</h1></div>
-      <h2>Choose a Sparks pack</h2><Notice state={packs}/>
+      <h2>Choose a Sparks pack</h2>{packs.loading ? <PaymentSkeleton kind="sparks" styleId={styleId}/> : <Notice state={packs}/>}
       {sparkPacks.map(p => <button className="sparkPack" aria-pressed={active(p,"sparks")} key={p.id} onClick={() => choose({kind:"sparks",product:p})}>
-        <span><b><img src={flame} alt=""/> {p.points}</b> {Number(p.awardPoints) > 0 ? "+ " + p.awardPoints + " bonus Sparks" : "Sparks"}
+        <span><b><img src={flame} alt=""/> {Number(p.points ?? 0).toLocaleString("en-US")}</b> {Number(p.awardPoints) > 0 ? "+ " + Number(p.awardPoints).toLocaleString("en-US") + " bonus Sparks" : "Sparks"}
         {Number(p.awardPoints) > 0 && <small>+{Number(p.points) + Number(p.awardPoints)} Sparks</small>}</span>
-        <span>{p.originalCost != null && p.originalCost !== p.currentCost && <del>{cost(p,p.originalCost)}</del>}<strong>{cost(p)}</strong></span></button>)}
+        <span>{p.originalCost != null && <del>{cost(p,p.originalCost)}</del>}<strong>{cost(p)}</strong></span></button>)}
       {!signedIn ? <p>Sign in before purchasing Sparks.</p> : packs.data && !sparkPacks.length && <p>Sparks packs are currently unavailable.</p>}
       <p>Sparks are credited after payment confirmation. Check your balance when you close checkout.</p>
     </> : <>
       {!passStore && <div className="storeHero">{styleId === 2 && <img src={artwork("prime-member-gift-v3")} alt=""/>}
         <h1>{coinsTab ? "Top Up Coins" : styleId === 2 ? "Prime Member" : "Unlimited Drama Starts Here"}</h1><p>{coinsTab ? "Unlock episodes on demand with coins." : styleId === 2 ? "Unlimited Premium Access." : "Unlimited Access To Exclusive Short Dramas."}</p>
         {type === "coin" && <div className="storeTabs">{["member","coin"].map((k,i) => <button key={k} aria-pressed={coinsTab === !!i} onClick={() => switchTab(k === "coin")}>{i ? "Coins" : "Prime Member"}</button>)}</div>}</div>}
-      {(passStore || !coinsTab) && <>{passStore && <h2>Select a Subscription Plan</h2>}<Notice state={plans}/>
-        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{selected.product.describe}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}><FlutterIcon name="check_rounded" size={16} /> {line}</div>)}</div>}
+      {(passStore || !coinsTab) && <>{passStore && <h2>Select a Subscription Plan</h2>}{plans.loading ? <PaymentSkeleton kind="member" styleId={styleId}/> : <Notice state={plans}/>}
+        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{planFields(selected.product).periodPrice}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}><FlutterIcon name="check_rounded" size={16} /> {line}</div>)}</div>}
         {passCards}
         {plans.data && !planList.length && <p>Membership plans are unavailable.</p>}</>}
-      {(passStore || coinsTab) && <><h2 ref={target}>{passStore ? "Points packs" : "Top Up Coins"}</h2><Notice state={coins}/>
+      {(passStore || coinsTab) && <>{(!passStore || (!coins.loading && coinList.some(p => !Number(p.isMemberSpecial)))) && <h2 ref={target}>{passStore ? "Points packs" : "Top Up Coins"}</h2>}{coins.loading ? <PaymentSkeleton kind="coin" styleId={styleId}/> : <Notice state={coins}/>}
         {coinGrid(coinList.filter(p => !Number(p.isMemberSpecial)), false)}
         {coinList.some(p => Number(p.isMemberSpecial)) && <><h2>Special deal</h2>
           {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={showPlans}><img src="/images/lock.png" width="16" height="16" alt="" /> Get a Subscription Plan to Unlock</button>}
@@ -195,7 +242,7 @@ export default function Store({type, styleId, info, login, scope}: {
         {collapsibleMethods && <button className="methodToggle" aria-expanded={expandedMethods}
           onClick={() => setExpandedMethods(!expandedMethods)}>{expandedMethods ? "Less" : "More"} <FlutterIcon name="keyboard_arrow_down_rounded" size={16}/></button>}
       </header>
-      {ways.loading ? <div className="methodGrid" role="status" aria-label="Loading payment methods"><i/><i/></div> : <Notice state={ways}/>}
+      {ways.loading ? <PaymentSkeleton kind="methods" styleId={styleId}/> : <Notice state={ways}/>}
       <div className="methodGrid" data-horizontal={horizontalMethods}>
         {visibleMethods.map(p => <button key={p.id ?? p.name} aria-label={p.name} disabled={busy}
           aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>
@@ -207,7 +254,7 @@ export default function Store({type, styleId, info, login, scope}: {
     {hideMethodPicker && !methods.length && <p>In-app purchases are available in the iOS app.</p>}
     {error && !checkout && <p role="alert">{error}</p>}
     {!sparks && <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
-        <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>View, change, or cancel your subscriptions</button></div>
+        <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>You can view, change, or cancel your subscriptions<FlutterIcon name="caretRight" size={20}/></button></div>
     }
     </div>
     {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && (!selected || !preferredMethod) : !selected || (signedIn && !preferredMethod))} onClick={() => {
@@ -217,10 +264,10 @@ export default function Store({type, styleId, info, login, scope}: {
     }}>
       {sparks ? "Get More Sparks" + (selected ? " · " + cost(selected.product) : "") : "Continue"}</button></footer>}
     {passSheet && <Sheet variant="subscription" title="Select a Subscription Plan" close={closePassSheet}>
-      <Notice state={plans}/>{passCards}{plans.data && !planList.length && <p>Membership plans are unavailable.</p>}
+      {plans.loading ? <PaymentSkeleton kind="member" styleId={styleId}/> : <Notice state={plans}/>}{passCards}{plans.data && !planList.length && <p>Membership plans are unavailable.</p>}
     </Sheet>}
     {checkout && !hideMethodPicker && <Sheet variant="payment" title="Payment Methods" close={() => {if (!busy) showCheckout(null);}}>
-      <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} aria-pressed={preferredMethod?.name === p.name} onClick={() => pay(p.name, checkout)}>{p.name}</button>)}
+      {ways.loading ? <PaymentSkeleton kind="methods" styleId={styleId}/> : <Notice state={ways}/>}{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} aria-pressed={preferredMethod?.name === p.name} onClick={() => pay(p.name, checkout)}>{p.name}</button>)}
       {ways.data && !methods.length && <p>No web payment methods available</p>}{error && <p role="alert">{error}</p>}</Sheet>}
   </section>;
 }
