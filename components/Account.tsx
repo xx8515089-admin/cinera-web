@@ -1,4 +1,5 @@
 "use client";
+import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
 import { tokenFrom } from "../lib/sessionToken";
 import FlutterIcon from "./FlutterIcon";
@@ -45,7 +46,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
   }, [remaining]);
   const loginRequest = useRef<AbortController | null>(null);
   useEffect(() => () => loginRequest.current?.abort(), []);
-  async function googleLogin(credential: string) {
+  async function socialLogin(provider: "google" | "facebook", credential: string) {
     if (busy || loginRequest.current) return;
     const request = new AbortController();
     loginRequest.current = request;
@@ -54,14 +55,14 @@ export function Login({ close, success = close }: { close: () => void; success?:
     say("");
     try {
       const prepareId = await prepareChatLogin();
-      const response = await fetch("/api/auth/google", {
+      const response = await fetch("/api/auth/" + provider, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         signal: request.signal,
         body: JSON.stringify({credential, prepareId, language:localStorage.getItem("language") || navigator.language.split("-")[0], channelId:localStorage.getItem("channelId") || ""}),
       });
       const result = await response.json();
-      if (!response.ok || !result.token) throw Error(result.message || "Google sign-in failed.");
+      if (!response.ok || !result.token) throw Error(result.message || "Sign-in failed. Please try again.");
       if (!request.signal.aborted && session() === owner) {
         session(result.token);
         success();
@@ -173,10 +174,8 @@ export function Login({ close, success = close }: { close: () => void; success?:
       {msg && <p role="status">{msg}</p>}
       <div className="loginDivider">Or continue with</div>
       <div className="loginSocial">
-        <GoogleLoginButton disabled={busy} onCredential={googleLogin} onError={say} />
-        <button type="button" aria-label="Continue with Facebook" onClick={()=>say("Facebook sign-in is coming soon. You can continue with email.")}>
-          <img src="/images/facebook.png" width="24" height="24" alt="" />
-        </button></div>
+        <GoogleLoginButton disabled={busy} onCredential={credential=>socialLogin("google", credential)} onError={say} />
+        <FacebookLoginButton disabled={busy} onCredential={credential=>socialLogin("facebook", credential)} onError={say} /></div>
       <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
     </Sheet>, document.body
   );
