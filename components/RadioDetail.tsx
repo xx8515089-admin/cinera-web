@@ -41,13 +41,13 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const [foreground, setForeground] = useState(!document.hidden);
   const [slot, setSlot] = useState(0);
   const next = episodes[index + 1];
-  const queued = foreground && active && Number(next?.publishedVersion) > 0 ? next : undefined;
+  const queued = foreground && Number(next?.publishedVersion) > 0 ? next : undefined;
   const slots = slot === 0 ? [episode, queued] : [queued, episode];
   function query(e?: Row) {
     return {itemType:"3", itemKey:detail.itemKey, episodeKey:e?.episodeKey};
   }
-  const first = useData(active && slots[0] ? "skit/v2/detail" : null, query(slots[0]));
-  const second = useData(active && slots[1] ? "skit/v2/detail" : null, query(slots[1]));
+  const first = useData((foreground || active) && slots[0] ? "skit/v2/detail" : null, query(slots[0]));
+  const second = useData((foreground || active) && slots[1] ? "skit/v2/detail" : null, query(slots[1]));
   const requests = [first, second];
   function playback(i: number) {
     const g = requests[i].data?.playback, e = slots[i];
@@ -90,7 +90,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   }
   useEffect(() => {
     const element = audio.current;
-    if (!element || !src) return;
+    if (!active || !element || !src || !fresh(grant)) return;
     if (element.readyState >= 1) {
       setDuration(Number.isFinite(element.duration) ? element.duration : 0);
       if (pendingSeek.current) { element.currentTime = pendingSeek.current; pendingSeek.current = 0; }
@@ -98,10 +98,15 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     if (!document.hidden && resumeOnLoad.current)
       void element.play().catch(() => { if (audio.current === element) setPlaying(false); });
     return () => { element.pause(); };
-  }, [src, index, part, grant]);
+  }, [active, src, index, part, grant]);
   function toggle() {
     clearTimeout(delay.current);
-    if (!active) { resumeOnLoad.current = true; setActive(true); return; }
+    if (!active) {
+      resumeOnLoad.current = true;
+      if (req.error || (grant && !fresh(grant))) req.retry();
+      setActive(true);
+      return;
+    }
     if (req.error || fault || !src || !fresh(grant)) { setFault(""); req.retry(); return; }
     const a = audio.current;
     if (!a) return;
@@ -124,7 +129,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     <div className="radioBody">
       <div className="radioControls">
         <button onClick={() => showSheet(true)} aria-label="Episodes List">☷</button>
-        <button onClick={toggle} disabled={!episode || req.loading} aria-label={playing ? "Pause" : "Play"}>{req.loading ? <Spinner /> : playing ? "Ⅱ" : "▶"}</button>
+        <button onClick={toggle} disabled={!episode || (active && req.loading)} aria-label={playing ? "Pause" : "Play"}>{active && req.loading ? <Spinner /> : playing ? "Ⅱ" : "▶"}</button>
         <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}>{saved ? "★" : "☆"}</button>
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />

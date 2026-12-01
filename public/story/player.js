@@ -5,6 +5,7 @@
   const pending = new Map();
   let requestId = 0;
   let instance;
+  window.contentPlaybackPrepareNextDecoder = true;
   window.contentPlaybackRate = 1;
   window.contentApplyPlaybackRate = media => {
     if (!media) return;

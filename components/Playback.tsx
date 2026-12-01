@@ -48,7 +48,6 @@ function Video({
   episodeFooter,
   initialProgress = 0,
   active = true,
-  onPlaying,
   onRetry,
   poster,
 }: {
@@ -62,7 +61,6 @@ function Video({
   initialProgress?: number;
   poster?: string;
   active?: boolean;
-  onPlaying?: () => void;
   onRetry?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
@@ -166,7 +164,7 @@ function Video({
         preload="auto"
         onClick={() => showControls(visible => !visible)}
         onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
-        onPlaying={() => { setBuffering(false); setPaused(false); if (active) onPlaying?.(); }}
+        onPlaying={() => { setBuffering(false); setPaused(false); }}
         onWaiting={() => setBuffering(true)}
         onPause={e => {
           setPaused(true);
@@ -217,7 +215,6 @@ export function EpisodePlayer({
   openEpisodes,
   preview = false,
   active = true,
-  onPlaying,
   onEnded,
   rate,
   onRateChange,
@@ -233,7 +230,6 @@ export function EpisodePlayer({
   openEpisodes?: () => void;
   preview?: boolean;
   active?: boolean;
-  onPlaying?: () => void;
   onEnded?: () => void;
   rate?: number;
   onRateChange?: (value: number) => void;
@@ -390,7 +386,6 @@ export function EpisodePlayer({
         <>
           <Video
             active={active}
-            onPlaying={onPlaying}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
               retry(value => value + 1);
@@ -499,7 +494,6 @@ export function Detail({
     [collected, mark] = useState<boolean>(),
     [error, fail] = useState("");
   const [rate, setRate] = useState(1);
-  const [playingIndex, setPlayingIndex] = useState<number>();
   const [completed, setCompleted] = useState(false);
   if (!d)
     return (
@@ -669,13 +663,11 @@ export function Detail({
               </div>
               <VideoPager index={n} count={eps.length} select={play} page={i => {
                 const ep = eps[i], active = i === n;
-                if (!active && ((playingIndex !== n && playingIndex !== i) ||
-                  access(ep, !!session(), isMember(info)) !== "play")) return <Cover src={ep.cover || d.cover} />;
+                if (!active && access(ep, !!session(), isMember(info)) !== "play") return <Cover src={ep.cover || d.cover} />;
                 return <EpisodePlayer
                   key={String(ep.dramaId ?? ep.episodeId ?? ep.id ?? i)}
                   active={active}
                   rate={rate} onRateChange={setRate}
-                  onPlaying={() => setPlayingIndex(i)}
                   openEpisodes={() => show(true)}
                   detail={d} episode={ep} info={info} login={login} scope={scope} index={i}
                   next={() => { if (i + 1 < eps.length) play(i + 1); }}

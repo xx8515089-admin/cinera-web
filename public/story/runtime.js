@@ -501,6 +501,9 @@ function interactiveUpcomingClips(document, nodeId, clipIndex, limit = 3) {
     const result = [], seen = new Set(), queue = [{ id: nodeId, start: clipIndex + 1 }];
     const currentNode = nodes.get(nodeId ?? '');
     const current = currentNode?.clipIds[clipIndex];
+    if (!globalThis.contentNativeHls && !globalThis.contentPlaybackDeferDecoders &&
+        currentNode?.type === 'choice' && clipIndex + 1 >= currentNode.clipIds.length)
+        limit = Math.max(limit, Math.min(3, currentNode.options?.length ?? 0));
     if (globalThis.contentNativeHls && !globalThis.contentAndroidHls && limit === 3 &&
         !(currentNode?.type === 'choice' && currentNode.options?.length >= 3 &&
           clipIndex + 1 >= currentNode.clipIds.length)) limit = 2;
@@ -697,7 +700,7 @@ class InteractiveVideoDeck {
         if (this.active) {
             const remaining = this.remaining(this.active);
             if (!Number.isFinite(remaining) || this.active.video.readyState < 2 ||
-                this.ahead(this.active.video) + .1 < Math.min(4, remaining)) return;
+                this.ahead(this.active.video) + .1 < Math.min(1, remaining)) return;
         }
         for (const clip of this.upcoming) {
             this.ensure(clip);
@@ -773,9 +776,10 @@ class InteractiveVideoDeck {
     }
     /** A trim is part of the preparation identity, so a ready decoder never starts at a different cut. */
     key(clip) { return `${clip.id}:${clip.mediaId}:${clip.trimStartMs ?? 0}`; }
-    /** Keep at most two future decoders; retire unselected branches immediately. */
+    /** Keep a bounded set of future decoders and retire unselected branches immediately. */
     preload(clips) {
-        this.upcoming = clips.filter(clip => clip.mediaId).slice(0, globalThis.contentNativeHls && !globalThis.contentAndroidHls ? 3 : 2);
+        const browser = !globalThis.contentNativeHls && !globalThis.contentPlaybackDeferDecoders;
+        this.upcoming = clips.filter(clip => clip.mediaId).slice(0, browser || (globalThis.contentNativeHls && !globalThis.contentAndroidHls) ? 3 : 2);
         this.byteUpcoming = clips.filter(clip => clip.mediaId).slice(0, globalThis.contentNativeFilePrefetch ? 6 : globalThis.contentNativeHls && !globalThis.contentAndroidHls ? 3 : 2);
         this.byteWanted = new Set(this.byteUpcoming.map(clip => this.key(clip)));
         globalThis.contentNativeFilesWanted?.([this.active?.clip ?? this.visible?.clip, ...this.byteUpcoming].filter(Boolean));

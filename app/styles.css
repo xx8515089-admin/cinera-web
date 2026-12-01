@@ -290,6 +290,9 @@ main {
 .grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.cards.grid, .cards.shelf {
+  align-items: start;
+}
 .card {
   min-width: 0;
   padding: 0;
@@ -1223,12 +1226,11 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
   flex-direction: column;
   padding: 0 24px 48px;
 }
-.storyMenu article { flex: none; margin-top: auto; width: min(100%,360px); padding: 0; }
+.storyMenu article { flex: none; margin-top: auto; width: 100%; padding: 0; }
 .storyMenu h1 { margin: 0; font-size: 42px; line-height: 1.15; letter-spacing: -1.5px; font-weight: 500; }
 .storyMenu article > small { display: block; margin-top: 8px; color: #f5f5f28f; font-size: 9px; letter-spacing: 2px; }
-.storyMenu article p { max-width: 320px; margin: 12px 0 0; color: #f5f5f2b3; font-size: 13px; line-height: 1.5; letter-spacing: .1px; }
-.storyMenuActions { display: grid; grid-template-columns: 3fr 1px 2fr; align-items: center; gap: 16px; margin-top: 28px; }
-.storyMenuActions::before { content: ""; grid-column: 2; grid-row: 1; height: 28px; background: #f5f5f238; }
+.storyMenu article p { margin: 12px 0 0; color: #f5f5f2b3; font-size: 13px; line-height: 1.5; letter-spacing: .1px; }
+.storyMenuActions { display: flex; flex-direction: column; margin-top: 28px; }
 .storyMenuActions button { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 10px 8px; font-size: 13px; letter-spacing: .3px; border: 1px solid #686b5d; clip-path: polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px); }
 .storyMenuActions button:first-child { grid-column: 1; grid-row: 1; background: #595344; border-color: transparent; }
 .storyMenu[data-style="1"] .storyMenuScroll { padding: 0 30px 34px; }
@@ -1245,7 +1247,7 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
 @media (orientation: landscape) {
   .storyMenuArt { bottom: 0; }
   .storyMenu::before { background: linear-gradient(to left,transparent,#0006 50%,#000e 72%,black 90%); }
-  .storyMenuScroll { padding: 0 48px 24px; }
+  .storyMenuScroll { padding-bottom: 24px; }
   .storyMenu h1 { font-size: 32px; }
   .storyMenuActions { margin-top: 20px; }
 }
