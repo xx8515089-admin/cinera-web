@@ -837,12 +837,44 @@ article h2 {
 .storyChoices strong { display: block; font: 500 15px/1.35 Commissioner,sans-serif; margin: 5px 0; }
 .storyChoices time { position: absolute; right: 12px; top: 50%; translate: 0 -50%; }
 .storyChoices button { display: flex; align-items: center; text-align: left; gap: 16px; min-height: 58px; padding: 12px 14px; border: 1px solid #f5f5f238; background: #060606b8; backdrop-filter: blur(14px); font: 500 13px/1.2 Commissioner,sans-serif; letter-spacing: 1.1px; border-radius: 0; }
-.storyChoices button span { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #f5f5f238; border-radius: 50%; font-size: 10px; }
-.story[data-style="1"] .storyChoices { left: 10px; right: 10px; }
-.story[data-style="1"] .storyChoices header { background: linear-gradient(120deg,#e1e4df,#bbc9c9); color: #273335; text-transform: uppercase; }
-.story[data-style="1"] .storyChoices small { color: #3b4c50; }
-.story[data-style="1"] .storyChoices button { background: linear-gradient(120deg,#152a30,#0b1d22); color: #e4e7e1; border-color: #77949766; }
-.story[data-style="1"] .storyChoices button:active { background: #675537; border-color: #eed18a; }
+.storyChoices button .choiceBadge { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #f5f5f238; border-radius: 50%; font-size: 10px; }
+.storyChoiceList { display: contents; }
+.story[data-style="1"] .storyChoices {
+  left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
+  margin-inline: auto; max-width: 600px; max-height: 72%; overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.story[data-style="1"] .storyChoiceList { display: grid; gap: 8px; overflow-y: auto; min-height: 0; }
+.story[data-style="1"] .storyChoices header {
+  flex: none; display: flex; align-items: flex-start; gap: 8px; min-height: 64px; padding: 13px 16px 12px 20px;
+  clip-path: polygon(0 0,100% 0,100% 100%,8px 100%,0 calc(100% - 8px));
+  border: 1px solid #e8eae388; background: linear-gradient(to right,#e1e4df,#bbc9c9); color: #273335;
+}
+.story[data-style="1"] .storyChoices header::before { content: ""; flex: 0 0 12px; height: 12px; background: currentColor; clip-path: polygon(0 30%,100% 30%,50% 80%); }
+.story[data-style="1"] .storyChoices header strong { flex: 1; min-width: 0; max-height: clamp(36px,calc(72cqh - 140px),140px); overflow: auto; margin: 0; font: 700 13px/1.25 Commissioner,sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
+.story[data-style="1"] .storyChoices time { position: static; translate: none; display: grid; place-items: center; flex: 0 0 36px; height: 36px; margin-left: 4px; border: 1px solid #8b7b55; border-radius: 50%; color: #5c512d; font-size: 14px; font-weight: 700; }
+.story[data-style="1"] .storyChoices button {
+  --shield-edge: linear-gradient(135deg,#8da4a3,#334b50,#15282d); --shield-face: linear-gradient(#163038,#07171b);
+  --stripe: #cfd9d366; --etch: #9bb1ad1a; --mark: #90a9a9; --caption: #86a3a9;
+  position: relative; min-height: 78px; gap: 14px; padding: 12px 16px 12px 20px;
+  clip-path: polygon(8px 0,100% 0,100% 100%,8px 100%,0 calc(100% - 8px),0 8px);
+  background: linear-gradient(to right,var(--stripe) 4px,transparent 4px),linear-gradient(to right,#152a30,#102329,#0b1d22);
+  color: #e4e7e1; border-color: #77949766; letter-spacing: normal;
+}
+.story[data-style="1"] .storyChoices button .choiceBadge {
+  position: relative; isolation: isolate; width: 40.8px; height: 48px; border: 0; border-radius: 0; font: 700 12.5px/1 Commissioner,sans-serif;
+  --shield: polygon(50% 0,91% 14%,100% 69%,50% 100%,0 69%,9% 14%);
+  clip-path: var(--shield); background: var(--shield-edge);
+}
+.story[data-style="1"] .choiceBadge::before { content: ""; position: absolute; inset: 1.5px; z-index: -1; clip-path: var(--shield); background: var(--shield-face); }
+.branchChoiceCopy { flex: 1; min-width: 0; display: grid; gap: 11px; }
+.branchChoiceCopy em { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; transform: skewX(-9deg); transform-origin: left center; color: var(--caption); font: 600 11px/1.1 Commissioner,sans-serif; letter-spacing: 1.1px; }
+.branchChoiceCopy b { display: flex; align-items: center; gap: 11px; overflow-wrap: anywhere; text-transform: uppercase; font: 700 14px/1.1 Commissioner,sans-serif; }
+.branchChoiceCopy b::after { content: ""; flex: 0 0 18px; height: 1px; background: linear-gradient(to right,#d3b36c99,transparent); }
+.story[data-style="1"] .storyChoices button::after { content: ""; flex: 0 0 11px; height: 11px; background: var(--mark); clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); }
+.branchEtching { position: absolute; right: 0; top: 50%; translate: 0 -50%; fill: none; stroke: var(--etch); pointer-events: none; }
+.story[data-style="1"] .storyChoices button::before { content: ""; position: absolute; inset: 3px 102px 3px auto; width: 1px; background: var(--etch); pointer-events: none; }
+
 .storyOutcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: auto; padding: 28px; gap: 12px; background: #000b; text-align: center; }
 .storyOutcome button { padding: 12px 24px; border: 1px solid #fff5; border-radius: 22px; background: #141414dc; }
 .search,
@@ -2235,7 +2267,12 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 .storyChoices[data-accepted="true"] { pointer-events: none; }
 .storyChoices[data-accepted="true"] button { opacity: 1; }
 .storyChoices button[data-selected="true"] { background: #f5f5f2; color: #050505; border-color: #f5f5f2; }
-.story[data-style="1"] .storyChoices button[data-selected="true"] { background: #675537; color: #fff; border-color: #eed18a; }
+.story[data-style="1"] .storyChoices button[data-selected="true"] {
+  --shield-edge: linear-gradient(135deg,#f0d58d,#a17e3f,#49391f); --shield-face: linear-gradient(#80683d,#261d12);
+  --stripe: #f1d58a; --etch: #ffe3a03b; --mark: #ffe6a2; --caption: #e8d6a4;
+  background: linear-gradient(to right,var(--stripe) 4px,transparent 4px),linear-gradient(to right,#8a7041,#675537,#3b3428);
+  color: #fff3ce; border-color: #ddbd6c;
+}
 @media (prefers-reduced-motion: no-preference) {
   .storyCountdown .tickIn { animation: choiceTick 140ms ease-out both; }
   .storyCountdown .tickOut { animation: choiceTick 140ms ease-in reverse both; }

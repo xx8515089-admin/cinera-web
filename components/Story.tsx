@@ -495,16 +495,20 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
         <section key={panel.visitId} className="storyChoices" data-accepted={!!displayedFeedback} aria-label="Story choices">
           <header>
             {!branchCut && <small>CHOOSE YOUR FATE</small>}
-            <strong>{panel.title}</strong>
-            {branchCut && <small>{displayedFeedback?.chapterLabel ?? chapterLabel}</small>}
-            {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(state.remainingMs / 1000)}s</time>}
+            <strong>{panel.title?.trim() || (branchCut ? "CHOOSE YOUR PATH" : "")}</strong>
+            {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(Math.max(0, state.remainingMs) / 1000)}{branchCut ? "" : "s"}</time>}
           </header>
-          {records(panel.choices).map((c, i) => <button key={c.id} data-selected={displayedFeedback?.id === c.id}
+          <div className="storyChoiceList">{records(panel.choices).map((c, i) => <button aria-label={branchCut ? c.label : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
             style={branchCut ? { animationDelay: Math.min(i * 50, 248) + "ms", animationDuration: (620 - Math.min(i * 50, 248)) + "ms" } : undefined}
             disabled={!!displayedFeedback || state.paused || state.buffering} onClick={() => choose(c.id)}>
-            <span>{branchCut ? String(i + 1).padStart(2, "0") : i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
-            {c.label}
-          </button>)}
+            <span className="choiceBadge">{i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
+            {branchCut ? <>
+              <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{c.label}</b></span>
+              <svg className="branchEtching" width="168" height="76" viewBox="0 0 168 76" aria-hidden="true">
+                <path d="M120 8l21.6 30-21.6 30-21.6-30z M120 21l12.24 17-12.24 17-12.24-17z M120 2v72 M90 38h60 M15 5l12 12-12 12L3 17z M15 47l12 12-12 12L3 59z M38 3l12 12-12 12 12 12-12 12 12 12-12 12"/>
+              </svg>
+            </> : c.label}
+          </button>)}</div>
         </section>
       </>}
       {(problem || ending) && <div className="storyOutcome">
