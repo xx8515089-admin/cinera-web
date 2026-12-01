@@ -5,18 +5,18 @@ import { googleClientId } from "../lib/googleClientId";
 
 type Identity = {
   initialize(options: { client_id: string; callback(result: {credential?: string}): void }): void;
-  renderButton(target: HTMLElement, options: Record<string, string>): void;
+  renderButton(target: HTMLElement, options: Record<string, string | (() => void)>): void;
 };
 
-export default function GoogleLoginButton({ disabled, onCredential, onError }: {
-  disabled: boolean; onCredential: (credential: string) => void; onError: (message: string) => void;
+export default function GoogleLoginButton({ disabled, onStart, onCredential, onError }: {
+  disabled: boolean; onStart: () => void; onCredential: (credential: string) => void; onError: (message: string) => void;
 }) {
   const target = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [rendered, setRendered] = useState(false);
   const [failed, setFailed] = useState(false);
-  const handlers = useRef({disabled, onCredential, onError});
-  useEffect(() => { handlers.current = {disabled, onCredential, onError}; }, [disabled, onCredential, onError]);
+  const handlers = useRef({disabled, onStart, onCredential, onError});
+  useEffect(() => { handlers.current = {disabled, onStart, onCredential, onError}; }, [disabled, onStart, onCredential, onError]);
   useEffect(() => {
     const id = (window as Window & {google?: {accounts?: {id?: Identity}}}).google?.accounts?.id;
     const container = target.current;
@@ -27,7 +27,8 @@ export default function GoogleLoginButton({ disabled, onCredential, onError }: {
       if (result.credential) handlers.current.onCredential(result.credential);
       else handlers.current.onError("Google did not return a sign-in credential.");
     }});
-    id.renderButton(container, {type:"icon", theme:"filled_black", size:"large", shape:"circle"});
+    id.renderButton(container, {type:"icon", theme:"outline_dark", size:"large", shape:"circle",
+      click_listener: () => { if (active && !handlers.current.disabled) handlers.current.onStart(); }});
     setRendered(true);
     return () => { active = false; container.replaceChildren(); };
   }, [ready]);

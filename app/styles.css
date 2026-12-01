@@ -2451,7 +2451,7 @@ dialog[data-sheet=login] .sheetBody > p:first-child { text-align:center; font-si
 .loginDivider::after { transform:rotate(180deg); }
 .loginSocial > button,.googleLoginSlot { position:relative; flex:0 0 48px; width:48px; height:48px; border:.5px solid #ffffff14; background:#ffffff0a; border-radius:50%; display:grid; place-items:center; }
 .googleLoginSlot > button { position:absolute; inset:0; width:100%; padding:0; display:grid; place-items:center; border-radius:inherit; }
-.googleLoginControl { width:40px; height:40px; display:grid; place-content:center; overflow:hidden; border-radius:50%; color-scheme:light; }
+.googleLoginControl { width:40px; height:40px; display:grid; place-content:center; overflow:hidden; border-radius:50%; color-scheme:dark; background:#131314; }
 .googleLoginSlot:focus-within { outline:2px solid white; outline-offset:2px; }
 .loginTerms { text-align:center; color:#ffffff4d; font-size:12px; line-height:1.5; margin:28px 0 0; text-wrap:pretty; }
 .loginTerms a { color:white; text-decoration:underline; }
@@ -2730,3 +2730,60 @@ dialog.chatImageViewer { inset:0; margin:0; width:100%; height:100dvh; max-heigh
 .passSectionTitle::before,.passSectionTitle::after { content:""; height:1px; flex:1; background:#29272e; }
 .recharge .passSectionTitle.special { margin-bottom:8px; }
 .sparksStore .sparkPaymentNote { margin:0 8px 24px; color:#b4ada8; text-align:center; font:400 12px/1.5 Commissioner,sans-serif; }
+
+dialog[data-sheet=segment] { max-width:720px; }
+dialog[data-sheet=segment]::backdrop { background:#0008; backdrop-filter:blur(4px); }
+dialog[data-sheet=segment] .sheet { background:#19191d; border-radius:30px 30px 0 0; }
+dialog[data-sheet=segment] .sheetHead { padding:10px 20px 2px; row-gap:8px; }
+dialog[data-sheet=segment] .sheetHead::before { width:36px; height:4px; background:#ffffff3d; }
+dialog[data-sheet=segment] .sheetHead h2 { font-size:21px; font-weight:700; padding-block:10px; }
+dialog[data-sheet=segment] .sheetBody { padding:0 20px calc(16px + var(--safe)); }
+dialog[data-sheet=segment] p { color:#d0d0d5; font:400 16px/1.35 Commissioner,sans-serif; margin:2px 0 0; }
+.segmentPrice { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; margin-top:16px; padding:14px 16px; border-radius:16px; background:#29292f; color:#ffffffb3; }
+.segmentPrice strong { display:flex; align-items:center; gap:6px; color:white; font-size:16px; }
+.segmentAction { width:100%; margin-top:20px; min-height:50px; border-radius:28px; background:#3a3a42; font-size:16px; font-weight:700; }
+.segmentAction[data-primary=true] { background:var(--red); }
+
+dialog[data-sheet=coinStore], dialog[data-sheet=coinStore] > .sheet { height:92dvh; max-height:92dvh; }
+dialog[data-sheet=coinStore]::backdrop { background:rgb(0 0 0 / 65%); }
+dialog[data-sheet=coinStore] > .sheet { border-radius:30px 30px 0 0; background:#09090b; }
+dialog[data-sheet=coinStore] > .sheet > .sheetBody { flex:1; padding:0; }
+dialog[data-sheet=coinStore] .recharge { height:100%; min-height:0; }
+dialog[data-sheet=coinStore] .recharge > .bar { flex:none; height:56px; }
+dialog[data-sheet=coinStore] .recharge > .bar > button { display:grid; place-items:center; width:56px; height:100%; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) > .bar > button img { width:22px; height:22px; }
+dialog[data-sheet=coinStore] .style0 > .bar { padding-inline:20px; }
+dialog[data-sheet=coinStore] .style0 > .bar > button { width:32px; min-width:32px; }
+dialog[data-sheet=coinStore] .style1 > .bar { height:64px; padding-inline:12px; }
+dialog[data-sheet=coinStore] .style1 > .bar > button { width:48px; }
+dialog[data-sheet=coinStore] .style1 > .bar > button img { width:28px; height:28px; }
+dialog[data-sheet=coinStore] .style2 > .bar { padding-inline:10px; }
+dialog[data-sheet=coinStore] .style2 > .bar > button { width:48px; }
+dialog[data-sheet=coinStore] .rechargeContent { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .rechargeContent { container-type:inline-size; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .passSectionTitle { scroll-margin-top:0; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles { grid-template-columns:repeat(3,minmax(0,1fr)); }
+@container (width < 300px) {
+  dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles { gap:12px; }
+}
+@container (width < 270px) {
+  dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button {
+  position:relative; display:grid; justify-items:center; grid-template-rows:20px auto minmax(0,1fr) 40px;
+  width:100%; aspect-ratio:1 / 1.61; min-height:175px; max-height:260px; padding:0; outline:0;
+  color:#f4f3f5; background-color:#18181c; border-color:#303036;
+}
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinBadge { width:100%; font-size:11px; font-weight:700; line-height:20px; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles strong { margin:14px 8px 4px; font:800 24px/1.1 Commissioner,sans-serif; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button > img { align-self:center; width:56%; max-width:84px; max-height:calc(100% - 12px); margin-bottom:12px; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button > img[src*="pile-"] { width:64%; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles b {
+  display:grid; place-items:center; width:100%; height:40px; padding:0 9px; border-radius:11px;
+  background:white; color:black; font-size:16px; font-weight:800;
+}
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles b img { display:none; }
+dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button[data-locked=true]::after { content:""; position:absolute; inset:0; background:#0006; }
+
+.loginPending { display:grid; place-items:center; }
+.loginPending .spinner { width:22px; height:22px; border-color:#ffffff4d; border-top-color:white; }

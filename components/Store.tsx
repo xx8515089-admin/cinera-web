@@ -70,9 +70,12 @@ function MethodLogo({method}: {method: Row}) {
     : <span>{method.name}</span>;
 }
 
-export default function Store({type, styleId, info, login, scope}: {
+export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack}: {
+  beforeCheckout?: () => void; onBack?: () => void;
   type: string; styleId: number; info: Row; login: () => void; scope: string;
 }) {
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const sparks = type === "sparks";
   const [coinsTab, setCoinsTab] = useState(type === "coin");
   const [passSheet, showPassSheet] = useState(false);
@@ -139,13 +142,15 @@ export default function Store({type, styleId, info, login, scope}: {
       const result = await api(kind === "sparks" ? digital + "points/purchase" : "payment/" + kind, {}, {
         [kind === "coin" ? "coinId" : kind === "member" ? "memberId" : "pointConfigId"]: product.id,
         ...(kind === "sparks" ? {} : {skitId:""}), payName:method,
-        targetUrl:location.origin + (kind === "sparks" ? "/store/sparks" : "/me/orders"), cancelUrl:location.href,
+        targetUrl:beforeCheckout ? location.href : location.origin + (kind === "sparks" ? "/store/sparks" : "/me/orders"), cancelUrl:location.href,
       });
       if (kind === "sparks" && (result.pay_name && result.pay_name !== method ||
         result.next_action !== "CONTINUE_PAYMENT" || !result.order_id || result.creation_status === "UNKNOWN"))
         throw Error("Payment is unconfirmed. Check your balance before retrying.");
       const url = new URL(result.url || result.payUrl || result.paymentUrl || result.checkoutUrl || result.redirectUrl || result.paymentLink || result.payLink);
       if (url.protocol !== "https:") throw Error("Payment link unavailable");
+      if (!mounted.current) return;
+      beforeCheckout?.();
       location.assign(url.href);
     } catch (e) { fail((e as Error).message); }
     finally { submitting.current = false; lock(false); }
@@ -177,7 +182,7 @@ export default function Store({type, styleId, info, login, scope}: {
       const banner = p.priceDescribe || badge;
       const bonus = Number(p.awardCoin) || 0;
       return <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
-        data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
+        data-premium={premium} data-locked={locked(p)} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
         {list ? <span><strong>{p.coin ?? 0}{bonus > 0 && " + " + bonus} Coins</strong>
           <small>{bonus > 0 ? [badge, "+" + bonus + " coins"].filter(Boolean).join(" ") : badge || "Standard coin package"}</small></span>
           : <><span className="coinBadge">{banner}</span><strong>{p.coin ?? 0}</strong>
@@ -213,7 +218,7 @@ export default function Store({type, styleId, info, login, scope}: {
       </> : <><span><strong>{fields.name}</strong>{fields.discount && <small>{fields.discount}</small>}</span><span>{original}{cost(p)}<b>{fields.periodPrice}</b></span></>}
     </button>})}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
-    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></span> :
+    <Head onBack={onBack} title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></span> :
       styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>

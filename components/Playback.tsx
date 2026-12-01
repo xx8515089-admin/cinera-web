@@ -275,7 +275,7 @@ export function EpisodePlayer({
       }
       const url = mediaUrl(episode.dramaSerie);
       const endpoint = url && /\/skit\/(media\/play|play)\/?$/.test(new URL(url).pathname);
-      if (!attempt && gate === "play" && episode.playbackFormat === "hls" && url && !endpoint)
+      if (!attempt && access(episode, false, false) === "play" && episode.playbackFormat === "hls" && url && !endpoint)
         return {url,format:"hls"};
       const r = await api("skit/media/play", {skitId,dramaId:id,inlineMaster:"1"}, undefined, ctl.signal);
       if (r?.format !== "hls") throw unpublishedHls(skitId,id,r?.requestId);
@@ -472,6 +472,7 @@ function StoryMenuBackdrop({ detail }: { detail: Row }) {
 }
 
 export function Detail({
+  coinStore,
   type,
   id,
   info,
@@ -479,6 +480,7 @@ export function Detail({
   scope,
   episode,
 }: {
+  coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode;
   type: string;
   id: string;
   info: Row;
@@ -573,7 +575,7 @@ export function Detail({
   if (type === "4")
     return (
       <>
-      <Story detail={d} scope={scope} chapter={chapter} playing={episode !== undefined} />
+      <Story coinStore={coinStore} login={login} detail={d} scope={scope} chapter={chapter} playing={episode !== undefined} />
       {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">

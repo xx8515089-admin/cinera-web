@@ -11,7 +11,7 @@ import PaymentSkeleton from "./PaymentSkeleton";
 import Store from "./Store";
 import { Login, Me, MyList, ProfilePage } from "./Account";
 import { Detail, EpisodePlayer } from "./Playback";
-import { Cover, Empty, Nav, Notice, Spinner } from "./UI";
+import { Cover, Empty, Head, Nav, Notice, Spinner } from "./UI";
 function Feed({
   info,
   login,
@@ -151,6 +151,10 @@ function Shell({
   const fresh = useData("skit/v2/init"),
     user = useData(scope === "guest" ? null : "user/info"),
     info = user.data || {};
+  useEffect(() => {
+    window.addEventListener("walletchange", user.retry);
+    return () => window.removeEventListener("walletchange", user.retry);
+  }, [user.retry]);
   const valid = records(fresh.data?.init).length > 0;
   const data = valid ? fresh.data : cached;
   const hasChannel = !!localStorage.getItem("channelId")?.trim();
@@ -199,6 +203,14 @@ function Shell({
         done={() => setStage("ready")}
       />
     );
+  function renderStore(type: string, beforeCheckout?: () => void, onBack?: () => void) {
+    if (type !== "sparks" && hasChannel && (!data || !validStyle))
+      return <>{onBack && <Head title="" onBack={onBack}/>} {fresh.loading ? <div className="rechargeContent"><PaymentSkeleton kind={type === "coin" ? "coin" : "member"} styleId={1}/></div>
+        : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />}</>;
+    return <Store scope={scope} key={JSON.stringify([type,scope])} type={type} styleId={hasChannel ? configuredStyle : 4}
+      login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
+  }
+  const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (page === "detail" && a === "2"));
   return (
     <>
       <main
@@ -206,7 +218,9 @@ function Shell({
         key={page === "detail" && a === "4" ? [scope, page, a, b].join("/") : page === "detail" && a === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
         className={nav ? "withNav" : ""}
       >
-        {["discover", "play", "more"].includes(page) ? (
+        {needsPlaybackAccount && (user.loading || user.error) ? (
+          <Notice state={user} />
+        ) : ["discover", "play", "more"].includes(page) ? (
           <Catalog
             home={home}
             login={login}
@@ -224,6 +238,7 @@ function Shell({
             info={info}
             login={login}
             scope={scope}
+            coinStore={(beforeCheckout, close) => renderStore("coin", beforeCheckout, close)}
             episode={ep}
           />
         ) : page === "me" ? (
@@ -233,10 +248,7 @@ function Shell({
             <Me info={info} login={login} loginThen={loginThen} />
           )
         ) : page === "store" ? (
-          a !== "sparks" && hasChannel && (!data || !validStyle)
-            ? (fresh.loading ? <div className="rechargeContent"><PaymentSkeleton kind={a === "coin" ? "coin" : "member"} styleId={1}/></div>
-              : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />)
-            : <Store scope={scope} key={JSON.stringify([a,scope])} type={a} styleId={hasChannel ? configuredStyle : 4} login={login} info={info} />
+          renderStore(a)
         ) : page === "my-list" ? (
           <MyList scope={scope} login={login} />
         ) : page === "for-you" ? (

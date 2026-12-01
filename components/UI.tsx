@@ -2,10 +2,10 @@
 import FlutterIcon from "./FlutterIcon";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { back, go, link, mediaUrl, Row } from "../lib/client";
-export function Head({ title, action }: { title: string; action?: React.ReactNode }) {
+export function Head({ title, action, onBack = back }: { title: string; action?: React.ReactNode; onBack?: () => void }) {
   return (
     <header className="bar">
-      <button aria-label="Back" onClick={back}>
+      <button aria-label="Back" onClick={onBack}>
         <img src="/images/CaretLeft.png" width="24" height="24" alt="" />
       </button>
       <strong>{title}</strong>
@@ -192,7 +192,7 @@ function closeSheet(dialog: HTMLDialogElement) {
 
 export function Sheet({ title, close, backAction, children, variant = "actions" }: {
   title: string; close: () => void; backAction?: () => void; children: React.ReactNode;
-  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment";
+  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; height: number } | null>(null);
@@ -225,11 +225,11 @@ export function Sheet({ title, close, backAction, children, variant = "actions" 
     return () => closeSheet(d);
   }, []);
   return (
-    <dialog ref={dialog} data-sheet={variant} aria-labelledby={titleId}
+    <dialog ref={dialog} data-sheet={variant} aria-label={variant === "coinStore" ? title : undefined} aria-labelledby={variant === "coinStore" ? undefined : titleId}
       onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === dialog.current) close(); }}>
       <div className="sheet">
-        <div className="sheetHead"
+        {variant !== "coinStore" && <div className="sheetHead"
           onPointerDown={event => {
             if ((variant !== "radio" && variant !== "completion") || (event.target as Element).closest("button")) return;
             drag.current = {y: event.clientY, height: dialog.current!.offsetHeight};
@@ -248,7 +248,7 @@ export function Sheet({ title, close, backAction, children, variant = "actions" 
           {backAction && <button className="loginBack" aria-label="Back" onClick={backAction}><FlutterIcon name="arrowLeft" size={18} /></button>}
           <h2 id={titleId}>{title}</h2>
           {variant !== "confirmation" && <button aria-label="Close" onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}
-        </div>
+        </div>}
         <div className="sheetBody">{children}</div>
       </div>
     </dialog>

@@ -9,8 +9,8 @@ type FacebookSDK = {
 };
 let initialized: FacebookSDK | undefined;
 
-export default function FacebookLoginButton({disabled, onCredential, onError}: {
-  disabled: boolean; onCredential: (credential: string) => void; onError: (message: string) => void;
+export default function FacebookLoginButton({disabled, onStart, onCredential, onError}: {
+  disabled: boolean; onStart: () => void; onCredential: (credential: string) => void; onError: (message: string) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const mounted = useRef(false);
@@ -24,6 +24,7 @@ export default function FacebookLoginButton({disabled, onCredential, onError}: {
         fb.init({appId:facebookAppId, version:facebookVersion, xfbml:false});
         initialized = fb;
       }
+      onStart();
       fb.login(result => {
         if (!mounted.current) return;
         const token = result.authResponse?.accessToken;

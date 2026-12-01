@@ -345,10 +345,14 @@
     lastPresentation = serialized;
     ContentBridge.postMessage(JSON.stringify({ event: 'presentation', state }));
   };
+  let chosenOption;
   window.contentPlaybackCommand = function (message) {
-    const result = instance?.command?.(message);
-    publish();
-    return result === true;
+    chosenOption = message.type === 'choose' ? message.id : undefined;
+    try {
+      const result = instance?.command?.(message);
+      publish();
+      return result === true;
+    } finally { chosenOption = undefined; }
   };
   window.contentPrefetchMedia = mediaId => window.contentMedia(mediaId, false, true, true);
   window.contentMedia = function (mediaId, force, speculative, downloadOnly) {
@@ -382,6 +386,62 @@
       } });
     }
   };
+  let pendingNode, accessGraph;
+  window.contentNodeRestricted = node => {
+    if (!node) return true;
+    if (node.isLogin !== undefined && node.isLogin !== 0 && node.isLogin !== 1) return true;
+    const free = node.needPay === 0 || (node.needPay === undefined && node.coin === undefined);
+    if (free) return node.isLogin === 1 && node.unlocked !== true;
+    return !(node.needPay === 1 && Number.isSafeInteger(node.coin) && node.coin > 0 && node.unlocked === true);
+  };
+  window.contentGateNode = (graph, nodeId, resume) => {
+    accessGraph = graph;
+    const node = graph.nodes.find(item => item.id === nodeId);
+    if (window.contentCloudLockedNode !== nodeId && !window.contentNodeRestricted(node)) {
+      if (pendingNode) {
+        pendingNode = undefined;
+        ContentBridge.postMessage(JSON.stringify({event: 'nodeGateCleared'}));
+      }
+      return false;
+    }
+    if (pendingNode?.id !== nodeId) {
+      const view = instance?.presentation();
+      pendingNode = {id: nodeId, graph, resume, choiceVisit: view?.choiceReady && !view.paused ? view.visitId : null};
+      const gate = pendingNode, optionId = chosenOption;
+      const notify = () => {
+        if (!destroyed && pendingNode === gate)
+          ContentBridge.postMessage(JSON.stringify({event: 'nodeGate', nodeId, optionId}));
+      };
+      if (!instance?.finishShotBeforeGate?.(notify)) notify();
+    }
+    return true;
+  };
+  window.contentCancelNodeDialog = id => {
+    const view = instance?.presentation();
+    if (pendingNode?.id === id && view?.choiceReady && view.paused &&
+        view.visitId === pendingNode.choiceVisit && !window.contentPlaybackSuspended && !document.hidden)
+      instance.command({type: 'toggle', visitId: view.visitId});
+    if (pendingNode?.id === id && view?.choiceReady) pendingNode = undefined;
+    publish();
+  };
+  window.contentRefreshNodeAccess = (id, fresh) => {
+    if (destroyed || !accessGraph || window.contentNodeRestricted(fresh.nodes.find(node => node.id === id))) return false;
+    if (window.contentCloudLockedNode === id) window.contentCloudLockedNode = null;
+    Object.assign(accessGraph, fresh);
+    return true;
+  };
+  window.contentGrantNode = (id, fresh) => {
+    const pending = pendingNode;
+    if (destroyed || !pending || pending.id !== id ||
+        window.contentNodeRestricted(fresh.nodes.find(node => node.id === id))) return false;
+    // Only the same release/hash reaches here. Decks retain the graph object.
+    if (window.contentCloudLockedNode === id) window.contentCloudLockedNode = null;
+    Object.assign(pending.graph, fresh);
+    pendingNode = undefined;
+    pending.resume();
+    publish();
+    return true;
+  };
   window.startContent = function (manifest, hash, saved) {
     // A menu host starts offscreen. Starting an engine while hidden would
     // correctly pause it, but inserting the view must not look like user pause.
@@ -412,6 +472,7 @@
         const history = [];
         for (const edge of saved.replayPath) {
           if (state.currentNodeId !== edge.fromNodeId) throw Error('Invalid saved scene path.');
+          if (window.contentGateNode(manifest.document, edge.fromNodeId, () => window.startContent(manifest, hash, saved))) return;
           const before = structuredClone(state);
           const result = rules.stepInteractiveState(manifest.document, state, edge.fromNodeId, edge.actionId,
             globalThis.crypto?.randomUUID?.() || 'replay-' + history.length);
@@ -422,6 +483,8 @@
           clipIndex: 0, position: 0, finished: false, ready: false, count: 0, clock: null},
           progress: {schemaVersion: 1, visit: state.visitId, stages: [], failed: null}};
       }
+      const entry = saved?.engine?.state?.currentNodeId ?? manifest.clientEntryNodeId ?? manifest.document.entryNodeId;
+      if (window.contentGateNode(manifest.document, entry, () => window.startContent(manifest, hash, saved))) return;
       selectResumePreparation(manifest, hash, saved);
       delete manifest.clientCheckpointEngine;
       if (saved) manifest.clientCheckpointEngine = saved.engine;

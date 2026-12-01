@@ -12,7 +12,7 @@ export function readStoryValue<T>(key: string, fallback: T): T {
   try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
 }
 const flushing = new Map<string, Promise<void>>();
-export function storyCloud(pub: Row, key: string) {
+export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) => void) {
   const owner = session(), language = localStorage.getItem("language") || navigator.language.split("-")[0];
   const channelId = localStorage.getItem("channelId") || "";
   const query: Record<string,string> = {language,...(channelId ? {channelId} : {})};
@@ -33,7 +33,14 @@ export function storyCloud(pub: Row, key: string) {
         ...(body ? {"Content-Type":"application/json"} : {})},body:body && JSON.stringify(body)});
     const data = await decodeResponse(await res.text());
     current();
-    if (!res.ok || data?.code !== 0) throw Error("Sync unavailable");
+    if (!res.ok || data?.code !== 0) {
+      if (onLocked && (res.status === 403 || Math.abs(Number(data?.code)) === 403)) {
+        const failure = await decodeResponse(data?.data);
+        if (failure?.reason === "NODE_LOCKED" && typeof failure.details?.nodeId === "string")
+          onLocked(failure.details.nodeId);
+      }
+      throw Error("Sync unavailable");
+    }
     return await decodeResponse(data.data);
   }
   async function wire(path:string, method:string, body?:Row) {

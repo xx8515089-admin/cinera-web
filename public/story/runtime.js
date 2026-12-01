@@ -44,6 +44,14 @@ function startOfflinePlayerV1() {
     let clipIndex = 0;
     let mediaEpoch = 0;
     let clipFinished = false;
+    let notifyAtCut;
+    function finishShotBeforeGate(notify) {
+        if (!clock?.finished || clipFinished || picture.ended) return false;
+        notifyAtCut = notify;
+        overlay.replaceChildren();
+        resumeVideo();
+        return true;
+    }
     let paused = true;
     let buffering = false;
     let history = [];
@@ -95,6 +103,7 @@ function startOfflinePlayerV1() {
     /** Stop old soundtracks and handlers when changing a node or restoring a checkpoint. */
     function resetMedia() {
         mediaEpoch++;
+        notifyAtCut = undefined;
         clipFinished = false;
         buffering = false;
         picture.pause();
@@ -115,14 +124,18 @@ function startOfflinePlayerV1() {
         try {
             const before = structuredClone(state);
             const result = (0, interactiveRuntime_1.stepInteractiveState)(document, state, state.currentNodeId, actionId, eventId,
-                clock ? { elapsedMs: Math.max(0, Math.floor(Number(document.nodes.find(n => n.id === state.currentNodeId).qte.windowMs) - clock.remaining)), count: clock.count } : {});
-            if (!result.applied)
-                return;
+                clock ? { elapsedMs: Math.max(0, Math.floor(Number(document.nodes.find(n => n.id === state.currentNodeId).qte.windowMs) - clock.remaining)), count: clock.count } : {}, commit);
+            if (!result.applied) return;
+            commit(result);
+            function commit(result) {
+            if (destroyed || state.visitId !== visitId) return;
+            hostSuspended = globalThis.contentPlaybackSuspended === true;
             history = [...history, before].slice(-100);
             state = result.state;
             clipIndex = 0;
             paused = hostSuspended || globalThis.document.hidden;
             render();
+            }
         }
         catch (failure) {
             error.textContent = failure instanceof Error ? failure.message : '互动失败';
@@ -139,6 +152,11 @@ function startOfflinePlayerV1() {
         picture.pause();
         subtitle.textContent = '';
         tracks.forEach(track => track.audio.pause());
+        if (notifyAtCut) {
+            const notify = notifyAtCut; notifyAtCut = undefined;
+            notify();
+            return;
+        }
         if (++clipIndex < node.clipIds.length)
             loadClip('Media playback failed.');
         else if (node.type === 'normal')
@@ -444,7 +462,7 @@ function startOfflinePlayerV1() {
             ready: choiceReady || node.type === 'ending' && (clipFinished || !node.clipIds.length), choiceReady,
             canPause: node.type !== 'ending' || (!clipFinished && node.clipIds.length > 0),
             qteActive: !!clock && !clock.finished,
-            choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot})) : [],
+            choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot, targetNodeId: option.targetNodeId})) : [],
             visitedNodeIds: [...state.visitedNodeIds],
             traversedEdges: history.map((before, index) => ({ from: before.currentNodeId, to: (history[index + 1] || state).currentNodeId })),
             sourceWidth: picture.videoWidth || 0, sourceHeight: picture.videoHeight || 0,
@@ -486,7 +504,7 @@ function startOfflinePlayerV1() {
         else return false;
         return true;
     }
-    return { checkpoint, restoreCheckpoint, presentation, command, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(picture); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; ++mediaEpoch; window.pauseContent(); deck.destroy(); tracks.forEach(track => { track.audio.pause(); void track.context.close(); }); } };
+    return { finishShotBeforeGate, checkpoint, restoreCheckpoint, presentation, command, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(picture); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; ++mediaEpoch; window.pauseContent(); deck.destroy(); tracks.forEach(track => { track.audio.pause(); void track.context.close(); }); } };
 }
 
 },
@@ -510,7 +528,7 @@ function interactiveUpcomingClips(document, nodeId, clipIndex, limit = 3) {
     while (queue.length && result.length < limit && seen.size < 64) {
         const next = queue.shift(), node = nodes.get(next.id ?? '');
         const visit = `${node?.id}:${next.start}`;
-        if (!node || seen.has(visit))
+        if (!node || globalThis.contentNodeRestricted(node) || seen.has(visit))
             continue;
         seen.add(visit);
         const id = node.clipIds[next.start];
@@ -1576,7 +1594,7 @@ function initialInteractiveState(document) {
     return v1.initialInteractiveState(document);
 }
 /** Dispatch anonymous, offline and creator events through the same versioned local rules. */
-function stepInteractiveState(document, state, nodeId, actionId, eventId, eventData) {
+function stepInteractiveState(document, state, nodeId, actionId, eventId, eventData, resume) {
     let result;
     if ((0, interactiveVersion_1.interactiveVersion)(document) === 2)
         result = v2.stepInteractiveStateV2(document, state, nodeId, actionId, eventId, eventData);
@@ -1584,11 +1602,17 @@ function stepInteractiveState(document, state, nodeId, actionId, eventId, eventD
         validateV1Document(document);
         result = v1.stepInteractiveState(document, state, nodeId, actionId, eventId);
     }
-    if (result.applied) {
+    if (result.applied && resume && result.state.visitId !== state.visitId &&
+        globalThis.contentGateNode(document, result.state.currentNodeId, () => {
+            capture(); resume(result);
+        })) return {applied: false, state, outcome: 'locked'};
+    capture();
+    return result;
+    function capture() {
+        if (!result.applied) return;
         try { globalThis.contentProgressCapture?.(document, state, result, actionId, eventData || {}); }
         catch (_) { globalThis.contentProgressInvalid?.(); }
     }
-    return result;
 }
 
 },
@@ -1648,6 +1672,7 @@ function validateInteractiveRulesV2(document) {
             integer(access.maxTimeScale, 1, 5, '最大时长倍数');
     }
     for (const node of document.nodes) {
+        if (globalThis.contentNodeRestricted(node)) continue;
         if (node.retry) {
             if (node.type !== 'qte')
                 throw new Error('只有 QTE 可以设置局部重试');
@@ -1667,7 +1692,7 @@ function validateInteractiveRulesV2(document) {
                 throw new Error(`QTE ${node.title || node.id} 缺少成功或失败出口`);
             windowMs(qte.windowMs, true);
             integer(qte.triggerAtMs, 0, 86400000, '触发时间');
-            if (!qte.clipId || !node.clipIds.includes(qte.clipId) || !document.clips.some(clip => clip.id === qte.clipId))
+            if (!globalThis.contentNodeRestricted(node) && (!qte.clipId || !node.clipIds.includes(qte.clipId) || !document.clips.some(clip => clip.id === qte.clipId)))
                 throw new Error('QTE 必须引用本节点的片段');
             if (qte.mode === 'sequence') {
                 if (!Array.isArray(qte.stages) || qte.stages.length < 1 || qte.stages.length > 20 || new Set(qte.stages.map(stage => stage.id)).size !== qte.stages.length || qte.stages.some(stage => !stage.id))
@@ -2151,6 +2176,7 @@ function mountInteractiveV2Player(root, manifest, options) {
     if ((0, interactiveVersion_1.validateInteractiveManifestVersion)(manifest) !== 2)
         throw new Error('此播放器需要 V2 作品');
     const controller = new interactiveV2Input_1.InteractiveV2Input(manifest.document), document = manifest.document;
+    controller.renderGrantedNode = () => { hostSuspended = globalThis.contentPlaybackSuspended === true; renderNode(); };
     const dom = globalThis.document;
     const style = dom.createElement('style');
     style.textContent = styles;
@@ -2281,6 +2307,7 @@ function mountInteractiveV2Player(root, manifest, options) {
     /** Free media sources, sounds and callbacks from the previous playback epoch. */
     function resetMedia() {
         epoch++;
+        notifyAtCut = undefined;
         video.pause();
         tracks.forEach(track => { track.audio.pause(); track.gain.disconnect(); void track.context.close(); track.revoke?.(); });
         tracks = [];
@@ -2316,6 +2343,12 @@ function mountInteractiveV2Player(root, manifest, options) {
             return;
         video.pause();
         syncSound();
+        if (notifyAtCut) {
+            atEnd = true;
+            const notify = notifyAtCut; notifyAtCut = undefined;
+            notify();
+            return;
+        }
         if (clipIndex + 1 < controller.node.clipIds.length) {
             clipIndex++;
             void renderClip();
@@ -2399,7 +2432,7 @@ function mountInteractiveV2Player(root, manifest, options) {
                 const relative = video.currentTime * 1000 - (current.trimStartMs ?? 0);
                 subtitle.textContent = (0, interactiveSubtitles_1.interactiveSubtitle)(current.subtitles, relative);
                 syncSound();
-                if (controller.node.type === 'qte' && controller.node.qte?.clipId === current.id && !controller.ready && relative >= controller.node.qte.triggerAtMs) {
+                if (!atEnd && !notifyAtCut && controller.node.type === 'qte' && controller.node.qte?.clipId === current.id && !controller.ready && relative >= controller.node.qte.triggerAtMs) {
                     video.pause();
                     syncSound();
                     controller.setReady(now(), true);
@@ -2469,7 +2502,16 @@ function mountInteractiveV2Player(root, manifest, options) {
         void renderClip(restored);
     }
     /** Ordinary choices and sorting remain unavailable while paused/backgrounded. */
-    function canInput() { return controller.running && controller.ready && controller.state.interaction.status === 'active'; }
+    let notifyAtCut;
+    function finishShotBeforeGate(notify) {
+        if (controller.node.type !== 'qte' || atEnd || video.ended) return false;
+        notifyAtCut = notify;
+        controller.setReady(now(), false);
+        overlay.replaceChildren();
+        if (!paused && !hostSuspended && !dom.hidden) playVideo();
+        return true;
+    }
+    function canInput() { return !notifyAtCut && controller.running && controller.ready && controller.state.interaction.status === 'active'; }
     /** Build stable interaction widgets once per phase/action rather than replacing them on animation frames. */
     function renderInteraction() {
         overlay.replaceChildren();
@@ -2781,7 +2823,7 @@ function mountInteractiveV2Player(root, manifest, options) {
             ...(() => { const cue = !atEnd && video.readyState >= 2 ? interactiveSubtitles_1.nodeSubtitleCue(node, document.clips, clipIndex, video.currentTime) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
             paused, buffering: buffering || (!!clip()?.mediaId && !controller.ready && video.readyState < 2), ready: controller.ready, choiceReady,
             canPause: (node.type !== 'ending' || !controller.ready) && state.interaction.status !== 'failed',
-            choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot})) : [],
+            choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot, targetNodeId: option.targetNodeId})) : [],
             choiceCountdownSeconds: choiceCountdownSeconds(node, clipIndex, clip(), video, atEnd || controller.ready),
             remainingMs, remainingFraction: deadline > 0 ? remainingMs / deadline : null,
             visitedNodeIds: [...state.visitedNodeIds], sourceWidth: video.videoWidth || 0, sourceHeight: video.videoHeight || 0,
@@ -2818,7 +2860,7 @@ function mountInteractiveV2Player(root, manifest, options) {
         else return false;
         return true;
     }
-    return { checkpoint, restoreCheckpoint, snapshot, restore, presentation, command, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(video); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; cancelAnimationFrame(frame); controller.setRunning(now(), false); resetMedia(); deck.destroy(); window.removeEventListener('blur', interrupt); window.removeEventListener('resize', resize); dom.removeEventListener('visibilitychange', visibility); root.replaceChildren(); } };
+    return { finishShotBeforeGate, checkpoint, restoreCheckpoint, snapshot, restore, presentation, command, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(video); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; cancelAnimationFrame(frame); controller.setRunning(now(), false); resetMedia(); deck.destroy(); window.removeEventListener('blur', interrupt); window.removeEventListener('resize', resize); dom.removeEventListener('visibilitychange', visibility); root.replaceChildren(); } };
 }
 
 },
@@ -2867,7 +2909,14 @@ class InteractiveV2Input {
     /** Apply one event and store history only for real node transitions, keeping local retry separate. */
     event(actionId, data, now) {
         const elapsedMs = this.sample(now), before = structuredClone(this.state);
-        const result = (0, interactiveRuntime_1.stepInteractiveState)(this.document, this.state, this.node.id, actionId, (0, interactiveStorage_1.interactiveId)(), { ...(this.node.type === 'choice' || this.node.type === 'qte' ? { elapsedMs } : {}), ...data });
+        const result = (0, interactiveRuntime_1.stepInteractiveState)(this.document, this.state, this.node.id, actionId, (0, interactiveStorage_1.interactiveId)(), { ...(this.node.type === 'choice' || this.node.type === 'qte' ? { elapsedMs } : {}), ...data }, granted => {
+            if (this.state.visitId !== before.visitId) return;
+            this.commitEvent(granted, before, actionId);
+            this.renderGrantedNode();
+        });
+        return this.commitEvent(result, before, actionId);
+    }
+    commitEvent(result, before, actionId) {
         if (!result.applied)
             return result.outcome;
         this.state = result.state;

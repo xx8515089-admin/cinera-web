@@ -8,6 +8,7 @@ import { API_BASE } from "../lib/transport";
 import { PlaybackButton, Spinner } from "./UI";
 import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
 import { storyOpening } from "../lib/storyEntry";
+import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
 import StoryTree from "./StoryTree";
 import { readStoryValue, storyCloud } from "../lib/storyProgress";
 function storyMediaUrl(value: unknown) {
@@ -32,6 +33,10 @@ type Host = Window & {
   attachStoryHls: (video: HTMLMediaElement, url: string) => void;
   detachStoryHls: typeof detachHls;
   prepareContentResume: (spec: Row) => boolean;
+  contentGrantNode: (id: string, doc: Row) => boolean;
+  contentCancelNodeDialog: (id: string) => void;
+  contentRefreshNodeAccess: (id: string, doc: Row) => boolean;
+  contentCloudLockedNode?: string;
   ContentBridge: { postMessage: (s: string) => void };
   setContentPlaybackRate: (speed: number) => void;
   startContent: (m: Row, h: string, s: Row | null) => void;
@@ -78,7 +83,7 @@ async function storySource(pub: Row, mediaId: string, signal: AbortSignal, posit
   return { url, format: m.format, expiresAtMs: Date.parse(m.expiresAt) };
 }
 
-type StoryProps = { detail: Row; scope: string; chapter?: string; playing: boolean };
+type StoryProps = { coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: () => void; detail: Row; scope: string; chapter?: string; playing: boolean };
 export default function Story(props: StoryProps) {
   const ids = {
     capabilities:"hls-fmp4",
@@ -94,7 +99,7 @@ export default function Story(props: StoryProps) {
   const [replay, setReplay] = useState<{point:Row|null;generation:number} | null>(null);
   return <StoryPlayer request={request} destination={replay?.generation === session.generation ? replay.point : null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={session.generation + ":" + (props.chapter ?? "")} {...props} />;
 }
-function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
+function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
   // Keep the server identity/hash for media and progress. Only the runtime view
   // uses the catalog opening, including during menu warm-up and scene replay.
   const publication = useMemo(() => {
@@ -109,38 +114,30 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     [treeOpen, showTree] = useState(false),
     [rate, setRate] = useState(1),
     [error, fail] = useState("");
+  const [updated, update] = useState<Row>();
+  const currentPub = updated ?? publication;
+  const updatedPub = useRef<Row | undefined>(undefined);
+  const [gate, setGate] = useState<{id:string; option?:string; cloud?:boolean} | null>(null);
+  const [sheet, showSheet] = useState(false);
+  const gateRef = useRef<typeof gate>(null);
+  const resumeChoice = useRef<Row | null>(null);
   const checkpointRejected = useRef(false);
   const discardingCheckpoint = useRef(false);
   const modalOpen = useRef(false);
   const saveBeforeLeave = useRef<() => void>(() => {});
   const host = () => ref.current?.contentWindow as Host | undefined;
-  const enteredFromMenu = useRef(!playing);
   const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null> } | null>(null);
-  // Start the checkpoint's authorization alongside the manifest, including on a direct History visit.
-  useEffect(() => {
-    if (destination || !detail.manifestHash || !detail.publishedReleaseId) return;
-    const key = ["story", scope, detail.itemKey, detail.publishedReleaseId, detail.manifestHash].join(":");
-    let saved;
-    try { saved = JSON.parse(localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) || "null"); }
-    catch { return; }
-    if (saved?.schemaVersion !== 1 || saved.manifestHash !== detail.manifestHash || typeof saved?.mediaId !== "string" ||
-        !saved.mediaId || saved.engine?.finished || saved.replayPath || !Number.isFinite(saved.engine?.position)) return;
-    const ctl = new AbortController();
-    const source = Promise.resolve().then(() => ctl.signal.aborted ? null :
-      storySource(detail, saved.mediaId, ctl.signal, saved.engine.position)).catch(() => null);
-    prepared.current = { id: saved.mediaId, source };
-    return () => { ctl.abort(); prepared.current = null; };
-  }, [detail, scope, chapter, destination]);
   useEffect(() => {
     const pub = publication, w = host();
-    if (!enteredFromMenu.current || !loaded || !pub || !w || document.hidden) return;
+    if (!loaded || !pub || !w || document.hidden) return;
     const manifest = pub.manifest, hash = pub.manifestHash, release = pub.publishedReleaseId;
     if (pub.itemType !== 4 || pub.itemKey !== detail.itemKey || release !== detail.publishedReleaseId ||
         manifest?.releaseId !== release || !/^[a-f0-9]{64}$/i.test(hash) ||
         (detail.manifestHash && hash !== detail.manifestHash)) return;
     let saved;
     try {
-      saved = JSON.parse(localStorage.getItem(["story", scope, detail.itemKey, release, hash].join(":")) || "null");
+      const key = ["story", scope, detail.itemKey, release, hash].join(":");
+      saved = destination ?? JSON.parse(localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) || "null");
     } catch { return; }
     if (saved && (saved.manifestHash !== hash || saved.runtime !== manifest.runtimeVersion ||
         !saved.engine || saved.engine.finished || saved.replayPath)) return;
@@ -149,7 +146,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     const clipIndex = engine?.clipIndex ?? 0;
     const node = records(doc?.nodes).find(n => n.id === nodeId);
     const clip = records(doc?.clips).find(c => c.id === node?.clipIds?.[clipIndex]);
-    if (!clip?.mediaId || !records(manifest.media).some(m => m.id === clip.mediaId)) return;
+    if (nodeAccess(node) !== "allowed" || !clip?.mediaId || !records(manifest.media).some(m => m.id === clip.mediaId)) return;
     const ctl = new AbortController();
     const early = prepared.current;
     const source = early && early.id === clip.mediaId ? early.source :
@@ -163,7 +160,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
       });
     });
     return () => { ctl.abort(); prepared.current = null; };
-  }, [loaded, publication, detail, scope]);
+  }, [loaded, publication, detail, scope, destination, chapter]);
   useEffect(() => {
     const w = host(),
       pub = publication;
@@ -192,7 +189,21 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     const key = ["story", scope, detail.itemKey, release, hash].join(":");
     const ctl = new AbortController();
     let latest: Row = {};
-    const cloud = storyCloud(pub,key);
+    function blockNode(id: string, option?: string, cloudOnly = false) {
+      if (ctl.signal.aborted || !id || gateRef.current?.id === id) return;
+      const blocked = {id, option, cloud:cloudOnly};
+      gateRef.current = blocked;
+      setGate(blocked);
+      setFeedback(null);
+      modalOpen.current = !!option;
+      showSheet(!!option);
+      w!.setContentPlaybackActive(false, true);
+    }
+    const cloud = storyCloud(pub,key, id => {
+      if (ctl.signal.aborted || gateRef.current) return;
+      w!.contentCloudLockedNode = id;
+      blockNode(id, undefined, true);
+    });
     let events:Row[] = [];
     let run:ReturnType<typeof cloud.run> | undefined;
     const flush = () => { if (!document.hidden) void cloud.flush().catch(()=>{}); };
@@ -218,11 +229,26 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     async function receive(raw: string) {
       if (ctl.signal.aborted) return;
       const msg = JSON.parse(raw);
+      if (msg.event === "nodeGate") blockNode(msg.nodeId, msg.optionId);
+      if (msg.event === "nodeGateCleared") {
+        gateRef.current = null;
+        setGate(null);
+        showSheet(false);
+        modalOpen.current = false;
+      }
       if (msg.event === "toggleControls" && !modalOpen.current) showControls(visible => !visible);
       if (msg.event === "presentation") {
         if (msg.state.nodeId !== latest.nodeId || msg.state.visitId !== latest.visitId)
           void loadSubtitles(msg.state.nodeId);
         latest = msg.state;
+        const choice = resumeChoice.current;
+        if (choice && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
+          c.id === choice.option && c.targetNodeId === choice.target)) {
+          resumeChoice.current = null;
+          queueMicrotask(() => {
+            if (!ctl.signal.aborted) w!.contentPlaybackCommand({type:"choose", id:choice.option, visitId:latest.visitId});
+          });
+        }
         set(latest);
         if (latest.paused) showControls(true);
       }
@@ -281,14 +307,14 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
       }
       if (msg.mediaId && msg.id) {
         try {
-          if (!records(manifest.media).some((m) => m.id === msg.mediaId))
+          if (!records((updatedPub.current ?? pub).manifest.media).some((m) => m.id === msg.mediaId && m.locked !== true))
             throw Error();
           const warm = prepared.current;
           let source = !msg.force && warm && warm.id === msg.mediaId ? await warm.source : null;
           if (!source || source.expiresAtMs <= Date.now() + 5000)
             source = await storySource(pub, msg.mediaId, ctl.signal,
               !msg.speculative && resumeMediaId === msg.mediaId ? saved?.engine?.position : undefined,
-              records(manifest.document.clips).some(clip=>clip.mediaId===msg.mediaId));
+              records((updatedPub.current ?? pub).manifest.document.clips).some(clip=>clip.mediaId===msg.mediaId));
           if (!ctl.signal.aborted) w!.contentMediaReply(msg.id, source);
         } catch {
           if (!ctl.signal.aborted)
@@ -310,6 +336,19 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
           "null",
       );
       if (saved?.engine?.finished && !destination && !chapter) saved = null;
+      const returnKey = "story-checkout:" + location.pathname;
+      const checkoutReturn = sessionStorage.getItem(returnKey);
+      sessionStorage.removeItem(returnKey);
+      const handoff = history.state?.storyAccess ?? (checkoutReturn && JSON.parse(checkoutReturn));
+      if (handoff?.item === detail.itemKey && handoff.hash === hash &&
+          (handoff.scope === scope || (handoff.scope === "guest" && scope !== "guest"))) {
+        if (scope !== "guest") window.dispatchEvent(new Event("walletchange"));
+        saved = handoff.point ?? saved;
+        resumeChoice.current = handoff;
+        const nextState = {...history.state};
+        delete nextState.storyAccess;
+        history.replaceState(nextState, "");
+      }
       const openingChapter = records(manifest.document.nodes).find(node => node.id === manifest.document.entryNodeId)?.chapterId;
       if (chapter && !saved && chapter !== openingChapter) {
         fail("Continue the story to unlock this chapter.");
@@ -321,7 +360,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     const resumeClipId = resumeNode?.clipIds?.[saved?.engine?.clipIndex];
     const resumeMediaId = records(manifest.document.clips).find(c => c.id === resumeClipId)?.mediaId;
     w.contentSubtitleLanguage = localStorage.getItem("language") || navigator.language.split("-")[0];
-    const visibility = () => { if (!modalOpen.current) w.setContentPlaybackActive(!document.hidden, true); };
+    const visibility = () => { if (!modalOpen.current && !gateRef.current) w.setContentPlaybackActive(!document.hidden, true); };
     visibility();
     events = [...records(saved?.events)];
     const startNode = events[0]?.nodeId ?? manifest.document.entryNodeId;
@@ -368,11 +407,14 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     return () => clearTimeout(timer);
   }, [controlsVisible, state.paused, state.buffering, treeOpen, rate]);
   const problem = error || request.error || state.error;
-  const loading = !problem && (!state.visitId || (state.buffering && !state.paused && !state.choiceReady));
+  const loading = !gate && !problem && (!state.visitId || (state.buffering && !state.paused && !state.choiceReady));
   const branchCut = Number(publication?.style ?? detail.style) === 1;
   const ending = state.nodeType === "ending" && state.ready;
   const choices = records(state.choices);
-  const choosing = !problem && state.choiceReady && choices.length > 0;
+  const nodes = records(currentPub?.manifest?.document?.nodes);
+  const gateNode = nodes.find(n => n.id === gate?.id);
+  const forced = gate && (!gate.option || !state.choiceReady);
+  const choosing = !problem && (forced || (state.choiceReady && choices.length > 0));
   const [feedback, setFeedback] = useState<{ view: Row; id: string; chapterLabel?: string } | null>(null);
   useEffect(() => {
     if (!feedback) return;
@@ -385,8 +427,52 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
   }, [feedback, problem, loading, treeOpen, choosing, state.visitId, branchCut]);
   const displayedFeedback = !problem && !loading && !treeOpen &&
     (!choosing || feedback?.view.visitId === state.visitId) ? feedback : null;
-  const panel = displayedFeedback?.view ?? state;
+  const panel = forced ? {visitId:"gate-" + gate.id, title:"Continue story", choices:[{id:gate.id,
+    label:gateNode?.title || "Continue", targetNodeId:gate.id}]} : displayedFeedback?.view ?? state;
+  function openGate() {
+    modalOpen.current = true;
+    host()?.setContentPlaybackActive(false, true);
+    showSheet(true);
+  }
+  function closeGate() {
+    showSheet(false);
+    modalOpen.current = false;
+    if (history.state?.storyAccess) {
+      const nextState = {...history.state};
+      delete nextState.storyAccess;
+      history.replaceState(nextState, "");
+    }
+    if (gate?.option && state.choiceReady) {
+      gateRef.current = null;
+      setGate(null);
+      host()?.setContentPlaybackActive(!document.hidden, true);
+      host()?.contentCancelNodeDialog(gate.id);
+    }
+  }
+  function handoff() {
+    saveBeforeLeave.current();
+    const key = ["story",scope,detail.itemKey,publication.publishedReleaseId,publication.manifestHash].join(":");
+    history.replaceState({...history.state, storyAccess:{item:detail.itemKey, hash:publication.manifestHash,
+      scope, from:state.nodeId, option:gate?.option, target:gate?.id, point:readStoryValue(key,null)}}, "");
+  }
+  function grantNode(fresh: Row) {
+    if (!gate) return;
+    const doc = {...fresh.manifest.document, entryNodeId:storyOpening(fresh.manifest.document)};
+    updatedPub.current = fresh;
+    update(fresh);
+    prepared.current = null;
+    modalOpen.current = false;
+    const w = host();
+    gateRef.current = null;
+    setGate(null);
+    showSheet(false);
+    w?.setContentPlaybackActive(!document.hidden, true);
+    const resumed = gate.cloud ? w?.contentRefreshNodeAccess(gate.id, doc) : w?.contentGrantNode(gate.id, doc);
+    if (!resumed) fail("This branch could not be resumed. Please retry.");
+    if (gate.cloud) window.dispatchEvent(new Event("online"));
+  }
   function choose(id: string) {
+    if (forced && id === gate.id) return openGate();
     if (displayedFeedback || !choosing || state.paused || state.buffering) return;
     if (command("choose", id) && !matchMedia("(prefers-reduced-motion: reduce)").matches)
       setFeedback({ view: state, id, chapterLabel });
@@ -408,7 +494,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
   const menu = () => { saveBeforeLeave.current(); go(menuPath, true); };
   const pendingReplay = useRef<Row|null>(null);
   function openTree() {
-    if (document.hidden || modalOpen.current || problem || !state.visitId) return;
+    if (document.hidden || modalOpen.current || gateRef.current || problem || !state.visitId) return;
     if (!history.state?.storyTree) history.pushState({...history.state,storyTree:true},"");
     modalOpen.current = true;
     host()?.setContentPlaybackActive(false, true);
@@ -432,7 +518,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
     if (!playing || !state.visitId) return;
     function navigate() {
       if (history.state?.storyTree && !modalOpen.current) openTree();
-      else if (!history.state?.storyTree && modalOpen.current) finishTree();
+      else if (!history.state?.storyTree && modalOpen.current && !gateRef.current) finishTree();
     }
     navigate();
     window.addEventListener("popstate",navigate);
@@ -519,14 +605,14 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
           </header>
           <div className="storyChoiceList">{records(panel.choices).map((c, i) => <button aria-label={branchCut ? c.label : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
             style={branchCut ? { animationDelay: Math.min(i * 50, 248) + "ms", animationDuration: (620 - Math.min(i * 50, 248)) + "ms" } : undefined}
-            disabled={!!displayedFeedback || state.paused || state.buffering} onClick={() => choose(c.id)}>
+            disabled={!!displayedFeedback || (!forced && (state.paused || state.buffering))} onClick={() => choose(c.id)}>
             <span className="choiceBadge">{i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
             {branchCut ? <>
-              <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{c.label}</b></span>
+              <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{branchLabel(c.label, nodes.find(n => n.id === c.targetNodeId))}</b></span>
               <svg className="branchEtching" width="168" height="76" viewBox="0 0 168 76" aria-hidden="true">
                 <path d="M120 8l21.6 30-21.6 30-21.6-30z M120 21l12.24 17-12.24 17-12.24-17z M120 2v72 M90 38h60 M15 5l12 12-12 12L3 17z M15 47l12 12-12 12L3 59z M38 3l12 12-12 12 12 12-12 12 12 12-12 12"/>
               </svg>
-            </> : c.label}
+            </> : branchLabel(c.label, nodes.find(n => n.id === c.targetNodeId))}
           </button>)}</div>
         </section>
       </>}
@@ -538,6 +624,13 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, r
         {!problem && <button onClick={openTree}>Explore other paths</button>}
         <button onClick={menu}>Story menu</button>
       </div>}
+      {sheet && gate && currentPub && <StoryAccessSheet key={gate.id} publication={currentPub} id={gate.id}
+        title={choices.find(c => c.id === gate.option)?.label ?? gateNode?.title ?? ""}
+        close={closeGate} grant={grantNode} changed={() => {saveBeforeLeave.current(); location.reload();}}
+        login={() => {handoff(); login();}} coinStore={close => coinStore(() => {
+          handoff();
+          sessionStorage.setItem("story-checkout:" + location.pathname, JSON.stringify(history.state.storyAccess));
+        }, close)} />}
       {treeOpen && publication && <StoryTree pub={publication} title={detail.title} current={state.nodeId}
         visited={state.visitedNodeIds ?? []} edges={records(state.traversedEdges)} source={storySource}
         storageKey={["story",scope,detail.itemKey,detail.publishedReleaseId,publication.manifestHash].join(":")}

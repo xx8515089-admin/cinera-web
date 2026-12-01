@@ -45,9 +45,33 @@ export function Login({ close, success = close }: { close: () => void; success?:
     const timer = setTimeout(() => countdown(n => Math.max(0,n - 1)), 1000);
     return () => clearTimeout(timer);
   }, [remaining]);
+  const [waitingForProvider, setWaitingForProvider] = useState(false);
+  // Closing the Google account chooser can return focus without a credential callback.
+  useEffect(() => {
+    if (!waitingForProvider) return;
+    const stopWaiting = () => setWaitingForProvider(false);
+    const visible = () => { if (!document.hidden) stopWaiting(); };
+    const timeout = window.setTimeout(stopWaiting, 60000);
+    window.addEventListener("focus", stopWaiting);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      clearTimeout(timeout);
+      window.removeEventListener("focus", stopWaiting);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [waitingForProvider]);
+  function startProvider() {
+    say("");
+    setWaitingForProvider(true);
+  }
+  function providerError(message: string) {
+    setWaitingForProvider(false);
+    say(message);
+  }
   const loginRequest = useRef<AbortController | null>(null);
   useEffect(() => () => loginRequest.current?.abort(), []);
   async function socialLogin(provider: "google" | "facebook", credential: string) {
+    setWaitingForProvider(false);
     if (busy || loginRequest.current) return;
     const request = new AbortController();
     loginRequest.current = request;
@@ -59,7 +83,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
       const response = await fetch("/api/auth/" + provider, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        signal: request.signal,
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
         body: JSON.stringify({
           credential, prepareId,
           language: localStorage.getItem("language") || navigator.language.split("-")[0],
@@ -98,6 +122,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
   };
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    setWaitingForProvider(false);
     if (busy) return;
     lock(true);
     say("");
@@ -179,14 +204,14 @@ export function Login({ close, success = close }: { close: () => void; success?:
             finally { lock(false); }
           }}>{remaining ? remaining + "s" : "Send"}</button>
         </LoginField>}
-        <button className="primary" disabled={busy || !canSubmit}>{busy ? "Please wait…" : label[step]}</button>
+        <button className="primary" disabled={busy || !canSubmit}>{busy || waitingForProvider ? <span className="loginPending" role="status" aria-label="Signing in"><span className="spinner" /></span> : label[step]}</button>
       </form>
       {msg && <p role="status">{msg}</p>}
       {step === "email" && <>
       <div className="loginDivider">or</div>
       <div className="loginSocial">
-        <GoogleLoginButton disabled={busy} onCredential={credential=>socialLogin("google", credential)} onError={say} />
-        <FacebookLoginButton disabled={busy} onCredential={credential=>socialLogin("facebook", credential)} onError={say} /></div></>}
+        <GoogleLoginButton disabled={busy} onStart={startProvider} onCredential={credential=>socialLogin("google", credential)} onError={providerError} />
+        <FacebookLoginButton disabled={busy} onStart={startProvider} onCredential={credential=>socialLogin("facebook", credential)} onError={providerError} /></div></>}
       <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
     </Sheet>, document.body
   );

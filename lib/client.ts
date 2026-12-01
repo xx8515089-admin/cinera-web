@@ -226,7 +226,7 @@ export function access(
   const purchaseNeeded = !owned && (locked || paid);
   if (playbackStatus === 401 || (!logged && login)) return "login";
   if (playbackStatus === 403) {
-    if (purchaseNeeded) return logged ? "unlock" : "login";
+    if (purchaseNeeded && !(logged && member)) return logged ? "unlock" : "login";
     return "retry";
   }
   if (logged && member) return "play";
