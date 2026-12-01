@@ -56,23 +56,38 @@ export function Login({ close, success = close }: { close: () => void; success?:
     say("");
     setProfile(null);
     try {
-      let data;
       if (provider === "google") {
-        const payload = credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        const bytes = Uint8Array.from(atob(payload), char => char.charCodeAt(0));
-        data = JSON.parse(new TextDecoder().decode(bytes));
-      } else {
-        const response = await fetch(`https://graph.facebook.com/${facebookVersion}/me?fields=name,email,picture`, {
-          headers: { Authorization: `Bearer ${credential}` },
+        const owner = session();
+        const prepareId = await prepareChatLogin();
+        const response = await fetch("/api/auth/google", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
           signal: request.signal,
-          redirect: "error",
+          body: JSON.stringify({
+            credential, prepareId,
+            language: localStorage.getItem("language") || navigator.language.split("-")[0],
+            channelId: localStorage.getItem("channelId") || "",
+          }),
         });
-        if (!response.ok) throw Error("Could not load your Facebook profile.");
-        data = await response.json();
+        const result = await response.json();
+        if (!response.ok || typeof result.token !== "string" || !result.token)
+          throw Error(result.message || "Google sign-in was not confirmed.");
+        if (!request.signal.aborted && session() === owner) {
+          session(result.token);
+          success();
+        }
+        return;
       }
+      const response = await fetch(`https://graph.facebook.com/${facebookVersion}/me?fields=name,email,picture`, {
+        headers: { Authorization: `Bearer ${credential}` },
+        signal: request.signal,
+        redirect: "error",
+      });
+      if (!response.ok) throw Error("Could not load your Facebook profile.");
+      const data = await response.json();
       if (request.signal.aborted) return;
       emailSet(typeof data.email === "string" ? data.email : "");
-      const picture = provider === "google" ? data.picture : data.picture?.data?.url;
+      const picture = data.picture?.data?.url;
       setProfile({
         name: typeof data.name === "string" ? data.name : "",
         picture: typeof picture === "string" && picture.startsWith("https://") ? picture : "",
@@ -188,7 +203,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
         {profile.picture && <img src={profile.picture} width="32" height="32" alt="" referrerPolicy="no-referrer" />}
         {profile.name}
       </p>}
-      <div className="loginDivider">Use profile details from</div>
+      <div className="loginDivider">or</div>
       <div className="loginSocial">
         <GoogleLoginButton disabled={busy} onCredential={credential=>socialLogin("google", credential)} onError={say} />
         <FacebookLoginButton disabled={busy} onCredential={credential=>socialLogin("facebook", credential)} onError={say} /></div></>}
