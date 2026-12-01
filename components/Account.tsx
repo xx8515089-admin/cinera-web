@@ -1,5 +1,4 @@
 "use client";
-import { facebookVersion } from "../lib/facebookConfig";
 import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
 import { tokenFrom } from "../lib/sessionToken";
@@ -45,7 +44,6 @@ export function Login({ close, success = close }: { close: () => void; success?:
     const timer = setTimeout(() => countdown(n => Math.max(0,n - 1)), 1000);
     return () => clearTimeout(timer);
   }, [remaining]);
-  const [profile, setProfile] = useState<{name: string; picture: string} | null>(null);
   const loginRequest = useRef<AbortController | null>(null);
   useEffect(() => () => loginRequest.current?.abort(), []);
   async function socialLogin(provider: "google" | "facebook", credential: string) {
@@ -54,44 +52,29 @@ export function Login({ close, success = close }: { close: () => void; success?:
     loginRequest.current = request;
     lock(true);
     say("");
-    setProfile(null);
     try {
-      if (provider === "google") {
-        const owner = session();
-        const prepareId = await prepareChatLogin();
-        const response = await fetch("/api/auth/google", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          signal: request.signal,
-          body: JSON.stringify({
-            credential, prepareId,
-            language: localStorage.getItem("language") || navigator.language.split("-")[0],
-            channelId: localStorage.getItem("channelId") || "",
-          }),
-        });
-        const result = await response.json();
-        if (!response.ok || typeof result.token !== "string" || !result.token)
-          throw Error(result.message || "Google sign-in was not confirmed.");
-        if (!request.signal.aborted && session() === owner) {
-          session(result.token);
-          success();
-        }
-        return;
-      }
-      const response = await fetch(`https://graph.facebook.com/${facebookVersion}/me?fields=name,email,picture`, {
-        headers: { Authorization: `Bearer ${credential}` },
+      const owner = session();
+      const prepareId = await prepareChatLogin();
+      const response = await fetch("/api/auth/" + provider, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
         signal: request.signal,
-        redirect: "error",
+        body: JSON.stringify({
+          credential, prepareId,
+          language: localStorage.getItem("language") || navigator.language.split("-")[0],
+          channelId: localStorage.getItem("channelId") || "",
+        }),
       });
-      if (!response.ok) throw Error("Could not load your Facebook profile.");
-      const data = await response.json();
-      if (request.signal.aborted) return;
-      emailSet(typeof data.email === "string" ? data.email : "");
-      const picture = data.picture?.data?.url;
-      setProfile({
-        name: typeof data.name === "string" ? data.name : "",
-        picture: typeof picture === "string" && picture.startsWith("https://") ? picture : "",
-      });
+      if (!response.headers.get("content-type")?.includes("application/json")) {
+        throw Error("The sign-in service is unavailable. Please try again later.");
+      }
+      const result = await response.json();
+      if (!response.ok || typeof result.token !== "string" || !result.token)
+        throw Error(result.message || "Sign-in was not confirmed.");
+      if (!request.signal.aborted && session() === owner) {
+        session(result.token);
+        success();
+      }
     } catch (error) {
       if (!request.signal.aborted) say((error as Error).message);
     } finally {
@@ -199,10 +182,6 @@ export function Login({ close, success = close }: { close: () => void; success?:
       </form>
       {msg && <p role="status">{msg}</p>}
       {step === "email" && <>
-      {profile && <p role="status">
-        {profile.picture && <img src={profile.picture} width="32" height="32" alt="" referrerPolicy="no-referrer" />}
-        {profile.name}
-      </p>}
       <div className="loginDivider">or</div>
       <div className="loginSocial">
         <GoogleLoginButton disabled={busy} onCredential={credential=>socialLogin("google", credential)} onError={say} />
