@@ -192,7 +192,7 @@ function closeSheet(dialog: HTMLDialogElement) {
 
 export function Sheet({ title, close, backAction, children, variant = "actions" }: {
   title: string; close: () => void; backAction?: () => void; children: React.ReactNode;
-  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "confirmation" | "more" | "report" | "subscription";
+  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "confirmation" | "more" | "report" | "subscription" | "payment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; height: number } | null>(null);

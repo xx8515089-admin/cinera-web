@@ -42,6 +42,14 @@ const cost = (p: Row, value = p.currentCost ?? p.subscriptionPrice?.cost ?? p.on
   value == null ? "" : (p.currency || "$") + " " + value;
 const locked = (p: Row) => p.locked === true || (Number(p.isMemberSpecial) === 1 && p.locked !== false);
 
+function MethodLogo({method}: {method: Row}) {
+  const src = mediaUrl(method.logo);
+  const [failed, setFailed] = useState("");
+  return src && src !== failed
+    ? <img src={src} alt="" onError={() => setFailed(src)} />
+    : <span>{method.name}</span>;
+}
+
 export default function Store({type, styleId, info, login}: {
   type: string; styleId: number; info: Row; login: () => void;
 }) {
@@ -72,6 +80,10 @@ export default function Store({type, styleId, info, login}: {
   function choose({kind,product}: Offer) {
     setChoices(previous => ({...previous, [kind]:product}));
   }
+  const [expandedMethods, setExpandedMethods] = useState(false);
+  const horizontalMethods = !sparks && styleId === 2;
+  const collapsibleMethods = !horizontalMethods && methods.length > 3;
+  const visibleMethods = collapsibleMethods && !expandedMethods ? methods.slice(0, 2) : methods;
   const [methodName, setMethod] = useState("");
   const preferredMethod = methods.find(p => p.name === methodName) ?? methods[0];
   const [checkout, showCheckout] = useState<Offer | null>(null);
@@ -178,10 +190,18 @@ export default function Store({type, styleId, info, login}: {
           {coinGrid(coinList.filter(p => Number(p.isMemberSpecial)), true)}</>}
         {coins.data && !coinList.length && <p>Coin packages are unavailable.</p>}</>}
     </>}
-    {(!sparks || signedIn) && !hideMethodPicker && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
-      {methods.map(p => <button key={p.id ?? p.name} aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>
-        {mediaUrl(p.logo) && <img src={mediaUrl(p.logo)} width="24" height="24" alt=""/>}{p.name}
-      </button>)}
+    {(!sparks || signedIn) && !hideMethodPicker && <section className="storeMethods" data-dense={sparks || styleId !== 0}>
+      <header><h2>Payment Methods</h2>
+        {collapsibleMethods && <button className="methodToggle" aria-expanded={expandedMethods}
+          onClick={() => setExpandedMethods(!expandedMethods)}>{expandedMethods ? "Less" : "More"} <FlutterIcon name="keyboard_arrow_down_rounded" size={16}/></button>}
+      </header>
+      {ways.loading ? <div className="methodGrid" role="status" aria-label="Loading payment methods"><i/><i/></div> : <Notice state={ways}/>}
+      <div className="methodGrid" data-horizontal={horizontalMethods}>
+        {visibleMethods.map(p => <button key={p.id ?? p.name} aria-label={p.name} disabled={busy}
+          aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>
+          <MethodLogo method={p}/>
+        </button>)}
+      </div>
       {ways.data && !methods.length && <p>No web payment methods available</p>}
     </section>}
     {hideMethodPicker && !methods.length && <p>In-app purchases are available in the iOS app.</p>}
@@ -198,8 +218,8 @@ export default function Store({type, styleId, info, login}: {
     {passSheet && <Sheet variant="subscription" title="Select a Subscription Plan" close={closePassSheet}>
       <Notice state={plans}/>{passCards}{plans.data && !planList.length && <p>Membership plans are unavailable.</p>}
     </Sheet>}
-    {checkout && !hideMethodPicker && <Sheet title="Payment method" close={() => {if (!busy) showCheckout(null);}}>
-      <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} aria-pressed={preferredMethod?.name === p.name} onClick={() => pay(p.name, checkout)}>{mediaUrl(p.logo) && <img src={mediaUrl(p.logo)} width="24" height="24" alt=""/>}{p.name}</button>)}
+    {checkout && !hideMethodPicker && <Sheet variant="payment" title="Payment Methods" close={() => {if (!busy) showCheckout(null);}}>
+      <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} aria-pressed={preferredMethod?.name === p.name} onClick={() => pay(p.name, checkout)}>{p.name}</button>)}
       {ways.data && !methods.length && <p>No web payment methods available</p>}{error && <p role="alert">{error}</p>}</Sheet>}
   </section>;
 }
