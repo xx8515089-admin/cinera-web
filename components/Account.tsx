@@ -80,6 +80,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
     if (step === "reset") set("login");
     else { set("email"); password(""); }
   }
+  const canSubmit = !!email.trim() && (step === "email" || !!pw.trim()) && (step !== "reset" || !!code.trim());
   const label: Record<string, string> = {
     email: "Continue",
     new: "Sign Up",
@@ -169,10 +170,10 @@ export function Login({ close, success = close }: { close: () => void; success?:
             finally { lock(false); }
           }}>{remaining ? remaining + "s" : "Send"}</button>
         </LoginField>}
-        <button className="primary" disabled={busy}>{busy ? "Please wait…" : label[step]}</button>
+        <button className="primary" disabled={busy || !canSubmit}>{busy ? "Please wait…" : label[step]}</button>
       </form>
       {msg && <p role="status">{msg}</p>}
-      <div className="loginDivider">Or continue with</div>
+      <div className="loginDivider">or</div>
       <div className="loginSocial">
         <GoogleLoginButton disabled={busy} onCredential={credential=>socialLogin("google", credential)} onError={say} />
         <FacebookLoginButton disabled={busy} onCredential={credential=>socialLogin("facebook", credential)} onError={say} /></div>

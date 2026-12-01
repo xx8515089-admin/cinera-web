@@ -2404,8 +2404,11 @@ dialog[data-sheet=login] .sheetBody > p:first-child { text-align:center; font-si
 .loginDivider { color:#fff6; font-size:13px; }
 .loginDivider::before,.loginDivider::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,transparent,#fff3); }
 .loginDivider::after { transform:rotate(180deg); }
-.loginSocial button { width:48px; height:48px; border:1px solid #ffffff14; background:#ffffff0a; border-radius:50%; display:grid; place-items:center; }
-.loginTerms { text-align:center; color:#ffffff4d; font-size:12px; line-height:1.5; margin:20px 0 0; text-wrap:pretty; }
+.loginSocial > button,.googleLoginSlot { position:relative; flex:0 0 48px; width:48px; height:48px; border:.5px solid #ffffff14; background:#ffffff0a; border-radius:50%; display:grid; place-items:center; }
+.googleLoginSlot > button { position:absolute; inset:0; width:100%; padding:0; display:grid; place-items:center; border-radius:inherit; }
+.googleLoginControl { width:40px; height:40px; display:grid; place-content:center; overflow:hidden; border-radius:50%; color-scheme:light; }
+.googleLoginSlot:focus-within { outline:2px solid white; outline-offset:2px; }
+.loginTerms { text-align:center; color:#ffffff4d; font-size:12px; line-height:1.5; margin:28px 0 0; text-wrap:pretty; }
 .loginTerms a { color:white; text-decoration:underline; }
 dialog[data-sheet=login] { bottom:var(--keyboard-inset,0px); }
 dialog[data-sheet=login],dialog[data-sheet=login] .sheet { max-height:min(90dvh,var(--login-viewport,100dvh)); }
