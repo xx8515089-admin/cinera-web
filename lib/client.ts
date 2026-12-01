@@ -29,6 +29,18 @@ export class ApiError extends Error {
     super(message);
   }
 }
+export function unpublishedHls(work: string, episode: string, requestId?: string) {
+  console.warn("Episode HLS unavailable", {skitId:work, dramaId:episode, requestId:requestId ?? "unavailable"});
+  return Error("This episode has no published HLS stream.");
+}
+export function playlistNeedsBase(body: string) {
+  return body.split(/\r?\n/).some(line => {
+    line = line.trim();
+    if (!line) return false;
+    if (!line.startsWith("#")) return !/^https?:\/\//i.test(line);
+    return Array.from(line.matchAll(/\bURI="([^"]+)"/g)).some(([, uri]) => !/^https?:\/\//i.test(uri));
+  });
+}
 export async function api(
   path: string,
   query: Record<string, string> = {},
@@ -67,17 +79,22 @@ export async function api(
     body: body ? JSON.stringify(body) : undefined,
   });
   if (owner !== session()) throw new Error("Session changed.");
-  if (path === "skit/media/play" && r.ok && r.redirected) {
-    const dest = new URL(r.url);
-    if (dest.protocol === "https:" && dest.origin !== url.origin) {
-      await r.body?.cancel();
-      return {
-        url: dest.href,
-        format: r.headers.get("content-type")?.includes("mpegurl") ? "hls" : "",
-      };
-    }
+  const play = path === "skit/media/play";
+  const requestId = r.headers.get("x-request-id") || undefined;
+  if (play && r.ok && (/video\/mp4/i.test(r.headers.get("content-type") || "") || (r.redirected && /\.mp4$/i.test(new URL(r.url).pathname)))) {
+    await r.body?.cancel();
+    throw unpublishedHls(query.skitId, query.dramaId, requestId);
   }
   const raw = await r.text();
+  if (owner !== session()) throw Error("Session changed.");
+  if (play && r.ok && raw.trimStart().startsWith("#EXTM3U")) {
+    const location = r.headers.get("content-location");
+    if (!location && !r.redirected && playlistNeedsBase(raw))
+      throw Error("Missing HLS playlist base.");
+    const base = new URL(location || r.url, r.url);
+    if (!["https:", "http:"].includes(base.protocol)) throw Error("Invalid HLS playlist base.");
+    return {format:"hls", url:base.href, playlist:raw.trimStart(), requestId};
+  }
   const v = await decodeResponse(raw);
   if (v && typeof v === "object" && "data" in v)
     v.data = await decodeResponse(v.data);
@@ -92,7 +109,9 @@ export async function api(
       code,
       String(v?.message || v?.msg || "Request failed. Please retry."),
     );
-  return v && "data" in v ? v.data : v;
+  const result = v && "data" in v ? v.data : v;
+  if ((play || path === "skit/buyDrama") && result && typeof result === "object") return {...result, requestId:result.requestId || requestId};
+  return result;
 }
 export function useData(
   path: string | null,

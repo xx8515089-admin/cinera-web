@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { attachHls } from "../lib/hlsPlayback";
 import { records, Row } from "../lib/client";
 import { readStoryValue, sceneDestination, storyCloud } from "../lib/storyProgress";
 
 type Point = {x:number;y:number};
 type Camera = Point & {scale:number};
-type SceneSource = (pub:Row,id:string,signal:AbortSignal)=>Promise<{url:string}>;
+type SceneSource = (pub:Row,id:string,signal:AbortSignal,position?:number,video?:boolean)=>Promise<{url:string}>;
 function SceneArt({pub,node,source}:{pub:Row;node:Row;source:SceneSource}) {
   const ref=useRef<HTMLSpanElement>(null), [url,setUrl]=useState("");
+  const preview=useRef<HTMLVideoElement>(null);
   const clips=records(pub.manifest.document.clips);
   const first=clips.find(c=>c.id===node.clipIds?.[0]);
   const image=node.thumbnailMediaId || node.clipIds?.map((id:string)=>clips.find(c=>c.id===id)?.imageMediaId).find(Boolean);
@@ -18,13 +20,17 @@ function SceneArt({pub,node,source}:{pub:Row;node:Row;source:SceneSource}) {
     const observer=new IntersectionObserver(entries=>{
       if (!entries.some(e=>e.isIntersecting)) return;
       observer.disconnect();
-      void source(pub,id,abort.signal).then(r=>{if (!abort.signal.aborted) setUrl(r.url);}).catch(()=>{});
+      void source(pub,id,abort.signal,undefined,!image).then(r=>{if (!abort.signal.aborted) setUrl(r.url);}).catch(()=>{});
     });
     observer.observe(ref.current);
     return ()=>{observer.disconnect();abort.abort();};
-  },[id,pub,source]);
+  },[id,pub,source,image]);
+  useEffect(()=>{
+    if (image || !url || !preview.current) return;
+    return attachHls(preview.current,{url},()=>{});
+  },[url,image]);
   return <span ref={ref} className="treeArt">{url && (image ? <img src={url} alt=""/> :
-    <video src={url+"#t="+Math.max(.01,(first?.trimStartMs || 0)/1000)} muted playsInline preload="metadata"/>)}</span>;
+    <video ref={preview} onLoadedMetadata={e=>{e.currentTarget.currentTime=Math.max(.01,(first?.trimStartMs || 0)/1000);}} muted playsInline preload="metadata"/>)}</span>;
 }
 function layout(nodes:Row[], edges:Row[], width:number,height:number) {
   const w=Math.min(154,Math.max(112,width*127/375)), h=w*176/127,gap=w*35/127;

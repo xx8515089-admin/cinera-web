@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, go, mediaUrl, records, Row, useData } from "../lib/client";
 import { writeHistory } from "../lib/history";
+import { attachHls, detachHls } from "../lib/hlsPlayback";
 import { API_BASE } from "../lib/transport";
 import { PlaybackButton, Spinner } from "./UI";
 import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
@@ -26,6 +27,8 @@ function ChoiceCountdown({ seconds }: { seconds: number }) {
 }
 
 type Host = Window & {
+  attachStoryHls: (video: HTMLMediaElement, url: string) => void;
+  detachStoryHls: typeof detachHls;
   prepareContentResume: (spec: Row) => boolean;
   ContentBridge: { postMessage: (s: string) => void };
   setContentPlaybackRate: (speed: number) => void;
@@ -38,7 +41,7 @@ type Host = Window & {
   setContentPlaybackActive: (active: boolean, lifecycle: boolean) => void;
   destroyContentPlayback: () => void;
 };
-async function storySource(pub: Row, mediaId: string, signal: AbortSignal, position?: number) {
+async function storySource(pub: Row, mediaId: string, signal: AbortSignal, position?: number, video = true) {
   const r = await api(
     "interactive/v1/play/media",
     {
@@ -46,6 +49,7 @@ async function storySource(pub: Row, mediaId: string, signal: AbortSignal, posit
       publishedReleaseId: pub.publishedReleaseId,
       manifestHash: pub.manifestHash,
       mediaId,
+      capabilities:"hls-fmp4",
       ...(position !== undefined && Number.isFinite(position) && position > 0
         ? { resumePositionMs: String(Math.floor(position * 1000)), resumeHintVersion: "1" } : {}),
     },
@@ -60,10 +64,8 @@ async function storySource(pub: Row, mediaId: string, signal: AbortSignal, posit
     r.mediaId !== mediaId
   )
     throw Error();
-  const m =
-    records(r.media.sources).find(
-      (s) => s.format === "progressive" && storyMediaUrl(s.url),
-    ) || r.media;
+  const m = r.media;
+  if (video && m?.format !== "hls") throw Error("This scene has no published HLS stream.");
   const url = storyMediaUrl(m.url);
   if (
     !url ||
@@ -85,6 +87,7 @@ export default function Story(props: StoryProps) {
 }
 function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }: StoryProps & {destination:Row|null;onReplay:(point:Row)=>void}) {
   const ids = {
+    capabilities:"hls-fmp4",
     itemKey: detail.itemKey,
     publishedReleaseId: detail.publishedReleaseId,
     ...(detail.manifestHash ? { manifestHash: detail.manifestHash } : {}),
@@ -270,7 +273,8 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
           let source = !msg.force && warm && warm.id === msg.mediaId ? await warm.source : null;
           if (!source || source.expiresAtMs <= Date.now() + 5000)
             source = await storySource(pub, msg.mediaId, ctl.signal,
-              !warm && !msg.speculative && resumeMediaId === msg.mediaId ? saved?.engine?.position : undefined);
+              !msg.speculative && resumeMediaId === msg.mediaId ? saved?.engine?.position : undefined,
+              records(manifest.document.clips).some(clip=>clip.mediaId===msg.mediaId));
           if (!ctl.signal.aborted) w!.contentMediaReply(msg.id, source);
         } catch {
           if (!ctl.signal.aborted)
@@ -448,7 +452,15 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
         src="/story/index.html"
         title={detail.title}
         allow="autoplay; fullscreen"
-        onLoad={() => ready(true)}
+        onLoad={() => {
+          const w = host();
+          if (!w) return;
+          w.attachStoryHls = (video,url) => {
+            attachHls(video,{url},()=>video.dispatchEvent(new Event("error")));
+          };
+          w.detachStoryHls = detachHls;
+          ready(true);
+        }}
       />
       <div className="storyShade" />
       {!ending && <div className="storyTop">

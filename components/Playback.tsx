@@ -4,6 +4,8 @@ import {
   access,
   back,
   unlockCost,
+  unpublishedHls,
+  playlistNeedsBase,
   coinBalance,
   episodeOwned,
   api,
@@ -20,6 +22,7 @@ import {
 import { Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
+import { attachHls } from "../lib/hlsPlayback";
 import Story from "./Story";
 import EpisodeProgress from "./EpisodeProgress";
 import VideoPager from "./VideoPager";
@@ -38,6 +41,7 @@ function remember(scope: string, d: Row, n: number, progress = 0) {
 function Video({
   url,
   format,
+  playlist,
   next,
   played,
   subtitles,
@@ -50,6 +54,7 @@ function Video({
 }: {
   url: string;
   format: string;
+  playlist?: string;
   next: () => void;
   played: (progress: number) => void;
   subtitles: unknown;
@@ -66,6 +71,12 @@ function Video({
     [buffering, setBuffering] = useState(true),
     [controlsVisible, showControls] = useState(true);
   const startFraction = useRef(initialProgress);
+  function restorePosition(video: HTMLVideoElement) {
+    const fraction = startFraction.current;
+    if (!(fraction > 0 && fraction < 1) || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    video.currentTime = video.duration * fraction;
+    startFraction.current = 0;
+  }
   const lastWrite = useRef(0);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -79,38 +90,17 @@ function Video({
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
-    let disposed = false;
-    let hls: import("hls.js").default | undefined;
-    async function attach() {
-      if (!video) return;
-      if (
-        (/hls/i.test(format) || /\.m3u8($|\?)/i.test(url)) &&
-        !video.canPlayType("application/vnd.apple.mpegurl")
-      ) {
-        const { default: Hls } = await import("hls.js");
-        if (disposed) return;
-        if (!Hls.isSupported()) {
-          setErr(true);
-          return;
-        }
-        hls = new Hls();
-        hls.on(Hls.Events.ERROR, (_, e) => {
-          if (e.fatal) setErr(true);
-        });
-        hls.loadSource(url);
-        hls.attachMedia(video);
-      } else video.src = url;
-
-    }
-    attach().catch(() => { if (!disposed) setErr(true); });
+    let detach: (() => void) | undefined;
+    if (format === "hls" || /\.m3u8($|\?)/i.test(url))
+      detach = attachHls(video,{url,playlist},()=>setErr(true));
+    else video.src = url;
     return () => {
-      disposed = true;
-      hls?.destroy();
+      detach?.();
       video.pause();
       video.removeAttribute("src");
       video.load();
     };
-  }, [url, format]);
+  }, [url, format, playlist]);
   useEffect(() => {
     const video = ref.current;
     if (!video || !active) return;
@@ -163,21 +153,19 @@ function Video({
         muted={!active}
         data-chrome={paused || controlsVisible ? "visible" : "hidden"}
         poster={poster || undefined}
-        onLoadedMetadata={e => {
-          const v = e.currentTarget;
-          if (startFraction.current > 0 && startFraction.current < 1 && Number.isFinite(v.duration))
-            v.currentTime = v.duration * startFraction.current;
-          startFraction.current = 0;
-        }}
+        onLoadedMetadata={e => restorePosition(e.currentTarget)}
         onProgress={e => {
           if (!episodeFooter) return;
           const ranges = e.currentTarget.buffered;
           setBuffered(Array.from({ length: ranges.length }, (_, i) => [ranges.start(i), ranges.end(i)]));
         }}
-        onDurationChange={e => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
+        onDurationChange={e => {
+          restorePosition(e.currentTarget);
+          setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
+        }}
         preload="auto"
         onClick={() => showControls(visible => !visible)}
-        onCanPlay={() => setBuffering(false)}
+        onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
         onPlaying={() => { setBuffering(false); setPaused(false); if (active) onPlaying?.(); }}
         onWaiting={() => setBuffering(true)}
         onPause={e => {
@@ -189,12 +177,12 @@ function Video({
         onPlay={(e) => {
           lastWrite.current = Date.now();
           const v = e.currentTarget;
-          if (active) played(v.duration ? v.currentTime / v.duration : 0);
+          if (active && Number.isFinite(v.duration) && v.duration > 0 && v.currentTime > 0) played(v.currentTime / v.duration);
         }}
         onTimeUpdate={(e) => {
           const v = e.currentTarget;
           setPosition(v.currentTime);
-          if (active && v.duration && Date.now() - lastWrite.current > 5000) {
+          if (active && Number.isFinite(v.duration) && v.duration > 0 && v.currentTime > 0 && Date.now() - lastWrite.current > 5000) {
             lastWrite.current = Date.now();
             played(v.currentTime / v.duration);
           }
@@ -227,6 +215,7 @@ export function EpisodePlayer({
   scope,
   index,
   openEpisodes,
+  preview = false,
   active = true,
   onPlaying,
   onEnded,
@@ -242,6 +231,7 @@ export function EpisodePlayer({
   scope: string;
   index: number;
   openEpisodes?: () => void;
+  preview?: boolean;
   active?: boolean;
   onPlaying?: () => void;
   onEnded?: () => void;
@@ -266,6 +256,8 @@ export function EpisodePlayer({
     [grant, setGrant] = useState<Row>(),
     [attempt, retry] = useState(0),
     [busy, lock] = useState(false);
+  const purchase = useRef<{owner:string; work:string; episode:string; source?:Row} | null>(null);
+  const unlocking = useRef(false);
   useEffect(() => {
     setBlock(gate);
   }, [gate]);
@@ -277,46 +269,18 @@ export function EpisodePlayer({
     const ctl = new AbortController();
     fail("");
     setGrant(undefined);
-    const inline = gate === "play" && mediaUrl(episode.dramaSerie);
-    const direct =
-      inline &&
-      !new URL(inline).pathname.includes("/skit/media/play") &&
-      !new URL(inline).pathname.endsWith("/skit/play");
     async function fetchGrant() {
-      if (direct && !attempt && gate === "play")
-        return { url: inline, format: episode.playbackFormat };
-      // Refresh the authorized detail when the CDN redirect cannot be followed with API headers.
-      const fresh = await api(
-        "skit/v2/detail",
-        { itemType: "2", itemKey: skitId },
-        undefined,
-        ctl.signal,
-      );
-      if (fresh.itemType !== 2 || String(fresh.itemKey) !== skitId)
-        throw Error("Invalid playback identity.");
-      const row = records(fresh.dramas).find(
-        (e) => String(e.dramaId ?? e.id) === id,
-      );
-      if (!row) throw Error("Episode unavailable.");
-      const state = access(row, !!session(), isMember(info));
-      if (state !== "play")
-        throw new ApiError(
-          state === "login" ? 401 : 403,
-          "Playback authorization required.",
-        );
-      const src = mediaUrl(row.dramaSerie);
-      if (
-        src &&
-        !new URL(src).pathname.includes("/skit/media/play") &&
-        !new URL(src).pathname.endsWith("/skit/play")
-      )
-        return { url: src, format: row.playbackFormat };
-      return api(
-        "skit/media/play",
-        { skitId, dramaId: id },
-        undefined,
-        ctl.signal,
-      );
+      const bought = purchase.current;
+      if (bought?.source && bought.owner===session() && bought.work===skitId && bought.episode===id) {
+        return bought.source;
+      }
+      const url = mediaUrl(episode.dramaSerie);
+      const endpoint = url && /\/skit\/(media\/play|play)\/?$/.test(new URL(url).pathname);
+      if (!attempt && gate === "play" && episode.playbackFormat === "hls" && url && !endpoint)
+        return {url,format:"hls"};
+      const r = await api("skit/media/play", {skitId,dramaId:id,inlineMaster:"1"}, undefined, ctl.signal);
+      if (r?.format !== "hls") throw unpublishedHls(skitId,id,r?.requestId);
+      return r;
     }
     const source = fetchGrant();
     source
@@ -328,7 +292,8 @@ export function EpisodePlayer({
       })
       .catch((e) => {
         if (ctl.signal.aborted) return;
-        if (e instanceof ApiError && Math.abs(e.code) === 403)
+        if (e instanceof ApiError && Math.abs(e.code) === 403 &&
+            !(purchase.current?.owner === session() && purchase.current.work === skitId && purchase.current.episode === id))
           setBlock(access(episode, logged, member, 403));
         else if (e instanceof ApiError && Math.abs(e.code) === 401)
           setBlock("login");
@@ -348,7 +313,8 @@ export function EpisodePlayer({
     episode,
   ]);
   async function unlock() {
-    if (busy) return;
+    if (unlocking.current) return;
+    unlocking.current = true;
     lock(true);
     fail("");
     try {
@@ -366,14 +332,20 @@ export function EpisodePlayer({
         const r = await api(
           "skit/buyDrama",
           {},
-          { skitId: Number(skitId), dramaId: Number(id) },
+          { skitId: Number(skitId), dramaId: Number(id), includePlayback:true },
         );
-        confirmed =
-          r == null ||
-          typeof r === "string" ||
-          (typeof r === "object" &&
-            String(r.skitId) === skitId &&
-            String(r.dramaId) === id);
+        confirmed = (r?.skitId == null || String(r.skitId) === skitId) &&
+          (r?.dramaId == null || String(r.dramaId) === id);
+        const playback = r?.playback;
+        if (confirmed && owner === session() && playback) {
+          if (playback.format === "hls") {
+            const playlist = typeof playback.playlist === "string" &&
+              playback.playlist.trimStart().startsWith("#EXTM3U") ? playback.playlist.trimStart() : undefined;
+            const base = mediaUrl(playback.contentLocation || playback.baseUrl || playback.url);
+            const url = base || (playlist && !playlistNeedsBase(playlist) ? API_BASE : "");
+            if (url) purchase.current = {owner, work:skitId, episode:id, source:{url, format:"hls", playlist}};
+          } else if (playback.format) unpublishedHls(skitId, id, r.requestId);
+        }
       } catch (e) {
         if (
           e instanceof ApiError &&
@@ -397,11 +369,13 @@ export function EpisodePlayer({
           throw Error("Episode unlock has not been confirmed.");
       }
       if (owner !== session()) return;
+      purchase.current ??= {owner, work:skitId, episode:id};
       retry((v) => v + 1);
       setBlock("play");
     } catch (e) {
       fail((e as Error).message);
     } finally {
+      unlocking.current = false;
       lock(false);
     }
   }
@@ -417,7 +391,10 @@ export function EpisodePlayer({
           <Video
             active={active}
             onPlaying={onPlaying}
-            onRetry={() => retry(value => value + 1)}
+            onRetry={() => {
+              if (purchase.current) purchase.current.source = undefined;
+              retry(value => value + 1);
+            }}
             key={grant.url}
             poster={mediaUrl(episode.cover || detail.cover)}
             initialProgress={initialProgress}
@@ -425,8 +402,9 @@ export function EpisodePlayer({
             subtitles={episode.subtitles}
             url={grant.url}
             format={grant.format || ""}
+            playlist={grant.playlist}
             next={onEnded ?? next}
-            played={(progress) => remember(scope, detail, index, progress)}
+            played={(progress) => { if (!preview) remember(scope, detail, index, progress); }}
           />
           {active && <VideoControls
             stage={stage}
@@ -484,7 +462,7 @@ function StoryMenuBackdrop({ detail }: { detail: Row }) {
   const mediaId = source?.mediaId || (!publicUrl && typeof source === "string" && /^[^\s/?:#]+$/.test(source) ? source : "");
   const grant = useData(mediaId ? "interactive/v1/play/media" : null, {
     itemKey: detail.itemKey, publishedReleaseId: detail.publishedReleaseId,
-    manifestHash: detail.manifestHash, mediaId,
+    manifestHash: detail.manifestHash, mediaId, capabilities:"hls-fmp4",
   }).data;
   let url = publicUrl || mediaUrl(detail.banner) || mediaUrl(detail.cover);
   if (grant?.media?.url && grant.mediaId === mediaId && grant.itemKey === detail.itemKey &&
@@ -640,6 +618,7 @@ export function Detail({
           ) : eps[0] && (
             <EpisodePlayer
               detail={d}
+              preview
               episode={eps[0]}
               info={info}
               login={login}

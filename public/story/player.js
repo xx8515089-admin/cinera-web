@@ -58,7 +58,7 @@
     document.removeEventListener('visibilitychange', entry.visibility);
     entry.video.removeEventListener('loadedmetadata', entry.metadata);
     entry.video.removeEventListener('error', entry.error);
-    entry.video.pause(); entry.video.removeAttribute('src'); entry.video.load(); entry.video.remove();
+    entry.video.pause(); window.detachStoryHls?.(entry.video); entry.video.removeAttribute('src'); entry.video.load(); entry.video.remove();
   };
   window.clearContentResumePreparation = disposeResumePreparation;
   window.prepareContentResume = spec => {
@@ -97,7 +97,7 @@
     video.addEventListener('loadedmetadata', entry.metadata);
     video.addEventListener('error', entry.error);
     entry.timer = setTimeout(disposeResumePreparation, Math.min(30000, spec.expiresAtMs - Date.now()));
-    document.body.append(video); video.src = spec.url; video.load();
+    document.body.append(video); window.attachStoryHls(video, spec.url);
     // A paused preload is only a hint on mobile WebViews. Ask the muted decoder
     // for one frame now, then stop it before the story engine is ever mounted.
     const finishDecode = () => {
@@ -174,7 +174,7 @@
     clearTimeout(entry.timer); entry.video.removeEventListener('loadedmetadata', entry.metadata);
     if (entry.video.readyState < 1 && entry.spec.position > 0) {
       entry.video.addEventListener('loadedmetadata', () => {
-        if (entry.video.src === entry.spec.url) seekToMenuPosition(entry);
+        if (claimedResumeVideos.get(entry.video) === entry.spec.url || entry.video.dataset.clipId === entry.spec.clipId) seekToMenuPosition(entry);
       }, {once:true});
     }
     entry.video.removeEventListener('error', entry.error);

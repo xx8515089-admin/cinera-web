@@ -47,14 +47,14 @@ function startOfflinePlayerV1() {
     let paused = true;
     let buffering = false;
     let history = [];
-    let checkpointRestore, checkpointVisit, checkpointLoading = false;
+    let checkpointRestore, loadingRestore, checkpointVisit, checkpointLoading = false;
     function checkpoint(entry = false) {
         if (!entry && checkpointLoading) return null;
         if (clock && !clock.finished) interactiveClock_1.advanceInteractiveClock(clock, performance.now(), !paused && !globalThis.document.hidden && !buffering);
         const node = document.nodes.find(node => node.id === state.currentNodeId);
         return structuredClone({ version: 1, releaseId: manifest.releaseId, state, history,
             clipIndex: entry ? 0 : Math.min(clipIndex, Math.max(0, node.clipIds.length - 1)),
-            position: entry || !node.clipIds.length ? 0 : picture.currentTime || 0,
+            position: entry || !node.clipIds.length ? 0 : deck.position(picture),
             finished: !entry && clipFinished,
             clock: !entry && clock && !clock.finished ? {remaining: clock.remaining, count: clock.count, eventId: clock.eventId} : null });
     }
@@ -201,7 +201,7 @@ function startOfflinePlayerV1() {
     }
     /** Load a clip and synchronize audio using actual cropped media time; QTE freezes video independently of its clock. */
     async function renderClip() {
-        const restored = checkpointRestore; checkpointRestore = undefined;
+        const restored = checkpointRestore; checkpointRestore = undefined; loadingRestore = restored;
         resetMedia();
         const node = document.nodes.find(item => item.id === state.currentNodeId);
         const clip = document.clips.find(item => item.id === node.clipIds[clipIndex]);
@@ -259,7 +259,7 @@ function startOfflinePlayerV1() {
                     return;
                 }
                 mediaRenewed = true;
-                const video = picture, offset = picture.currentTime, wasPaused = paused, suspensionRevision = pauseRevision;
+                const video = picture, offset = deck.position(picture), wasPaused = paused, suspensionRevision = pauseRevision;
                 paused = true;
                 void window.contentMedia(clip.mediaId, true).then((source) => {
                     if (destroyed || epoch !== mediaEpoch) {
@@ -476,7 +476,13 @@ function startOfflinePlayerV1() {
             else { error.textContent = ''; resumeVideo(); }
         }
         else if (message.type === 'restart') { hostSuspended = false; state = interactiveRuntime_1.initialInteractiveState(document); history = []; clipIndex = 0; paused = hostSuspended || globalThis.document.hidden; render(); }
-        else if (message.type === 'retry') { hostSuspended = false; clipIndex = 0; paused = hostSuspended || globalThis.document.hidden; render(); }
+        else if (message.type === 'retry') {
+            hostSuspended = false;
+            checkpointRestore = checkpoint() ?? loadingRestore;
+            paused = globalThis.document.hidden;
+            error.textContent = '';
+            render();
+        }
         else return false;
         return true;
     }
@@ -574,6 +580,7 @@ class InteractiveVideoDeck {
         slot.frameReady = false;
         slot.metadataDelivered = false;
         slot.video.pause();
+        globalThis.detachStoryHls?.(slot.video);
         slot.video.removeAttribute('src');
         slot.video.load();
         Promise.resolve(this.source(slot.clip.mediaId, true, false)).then(source => {
@@ -1031,6 +1038,12 @@ class InteractiveVideoDeck {
             }
         }
     }
+    position(video) {
+        const slot = this.active;
+        if (slot?.video === video && video.readyState === 0)
+            return slot.restorePosition ?? video.currentTime ?? 0;
+        return video.currentTime || 0;
+    }
     /** Renew only the decoder that requested the source; retain its cleanup ownership. */
     replaceSource(video, source) {
         const slot = this.active;
@@ -1038,6 +1051,8 @@ class InteractiveVideoDeck {
             source.revoke?.();
             return false;
         }
+        slot.restorePosition = this.position(video);
+        slot.displayStartTime = slot.restorePosition;
         slot.source?.revoke?.();
         slot.failure = undefined;
         slot.recoverySeconds = 0;
@@ -1062,8 +1077,12 @@ class InteractiveVideoDeck {
             this.ready(slot); return;
         }
         slot.menuPrepared = false;
-        slot.video.src = source.url;
-        slot.video.load();
+        if (source.format === 'hls' && globalThis.attachStoryHls) {
+            globalThis.attachStoryHls(slot.video, source.url);
+        } else {
+            slot.video.src = source.url;
+            slot.video.load();
+        }
     }
     /** Decode the first frame while paused; preloaded branches never emit audio or advance the story. */
     primeCandidate(slot) {
@@ -1243,7 +1262,7 @@ class InteractiveVideoDeck {
     }
     /** Speculative failures are deferred until that branch is actually selected. */
     fail(slot, message) {
-        if (slot.removed || this.destroyed)
+        if (slot.removed || this.destroyed || slot.failure)
             return;
         slot.failure = message;
         if (slot === this.active)
@@ -1270,6 +1289,7 @@ class InteractiveVideoDeck {
         if (typeof cancelAnimationFrame === 'function')
             slot.paintFrames.forEach(cancelAnimationFrame);
         slot.video.pause();
+        globalThis.detachStoryHls?.(slot.video);
         slot.video.removeAttribute('src');
         if (!globalThis.contentPlaybackPrepareNextDecoder) slot.video.load();
         slot.video.remove();
@@ -2148,12 +2168,12 @@ function mountInteractiveV2Player(root, manifest, options) {
     let keyboardPoint = { x: .5, y: .5 }, cursor, dragPointer;
     let tracks = [];
     const now = () => performance.now();
-    let checkpointRestore, checkpointVisit, checkpointLoading = false;
+    let checkpointRestore, loadingRestore, checkpointVisit, checkpointLoading = false;
     function checkpoint(entry = false) {
         if (!entry && checkpointLoading) return null;
         return structuredClone({version: 2, releaseId: manifest.releaseId,
             state: controller.snapshot(now()), history: controller.history,
-            clipIndex: entry ? 0 : clipIndex, position: entry ? 0 : video.currentTime || 0,
+            clipIndex: entry ? 0 : clipIndex, position: entry ? 0 : deck.position(video),
             finished: !entry && atEnd, ready: !entry && controller.ready,
             count: entry ? 0 : controller.count});
     }
@@ -2410,7 +2430,7 @@ function mountInteractiveV2Player(root, manifest, options) {
     }
     /** Rebuild the node view only on transitions/restores, keeping frame updates from flashing the page. */
     function renderNode() {
-        const restored = checkpointRestore; checkpointRestore = undefined;
+        const restored = checkpointRestore; checkpointRestore = undefined; loadingRestore = restored;
         clipIndex = restored?.clipIndex ?? 0;
         atEnd = false;
         paused = hostSuspended || globalThis.document.hidden;
@@ -2678,7 +2698,7 @@ function mountInteractiveV2Player(root, manifest, options) {
                 return;
             }
             renewedEpoch = epoch;
-            const ticket = epoch, target = video, offset = video.currentTime, wasPaused = paused, suspensionRevision = pauseRevision;
+            const ticket = epoch, target = video, offset = deck.position(video), wasPaused = paused, suspensionRevision = pauseRevision;
             interrupt();
             void options.media(clip().mediaId, true).then(source => {
                 if (destroyed || ticket !== epoch) {
@@ -2769,7 +2789,12 @@ function mountInteractiveV2Player(root, manifest, options) {
             renderControls();
         }
         else if (message.type === 'restart') { hostSuspended = false; const fresh = new interactiveV2Input_1.InteractiveV2Input(document); controller.restore(fresh.state, [], now()); renderNode(); }
-        else if (message.type === 'retry') { hostSuspended = false; error.textContent = ''; renderNode(); }
+        else if (message.type === 'retry') {
+            hostSuspended = false;
+            error.textContent = '';
+            checkpointRestore = checkpoint() ?? loadingRestore ?? {clipIndex, position: 0, count: controller.count};
+            renderNode();
+        }
         else return false;
         return true;
     }
