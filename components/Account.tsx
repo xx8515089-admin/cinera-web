@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { prepareChatLogin } from "../lib/chat";
 import Subscriptions from "./Subscriptions";
 import AccountRecords, {FeedbackSheet} from "./AccountRecords";
@@ -66,7 +67,6 @@ export function Login({ close, success = close }: { close: () => void; success?:
     if (step === "reset") set("login");
     else { set("email"); password(""); }
   }
-  const canSubmit = !!email.trim() && (step === "email" || !!pw.trim()) && (step !== "reset" || !!code.trim());
   const label: Record<string, string> = {
     email: "Continue",
     new: "Sign Up",
@@ -116,7 +116,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
       lock(false);
     }
   }
-  return (
+  return createPortal(
     <Sheet variant="login" backAction={step !== "email" ? previousStep : undefined}
       title={
         {
@@ -156,16 +156,17 @@ export function Login({ close, success = close }: { close: () => void; success?:
             finally { lock(false); }
           }}>{remaining ? remaining + "s" : "Send"}</button>
         </LoginField>}
-        <button className="primary" disabled={busy || !canSubmit}>{label[step]}</button>
+        <button className="primary" disabled={busy}>{busy ? "Please wait…" : label[step]}</button>
       </form>
       {msg && <p role="status">{msg}</p>}
-      <div className="loginDivider">In-app sign-in</div>
-      <div className="loginSocial">{["Google","Apple"].map(provider =>
-        <button key={provider} disabled aria-label={provider + " sign-in is available in the mobile app"}>
+      <div className="loginDivider">Or continue with</div>
+      <div className="loginSocial">{["Google","Facebook"].map(provider =>
+        <button key={provider} type="button" aria-label={"Continue with " + provider}
+          onClick={() => say(provider + " sign-in is coming soon. You can continue with email.")}>
           <img src={"/images/" + provider.toLowerCase() + ".png"} width="24" height="24" alt="" />
         </button>)}</div>
       <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
-    </Sheet>
+    </Sheet>, document.body
   );
 }
 const menu = [

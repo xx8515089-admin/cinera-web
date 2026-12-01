@@ -144,6 +144,7 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
       return {scale,x:to.x-(from.x-c.x)*scale/c.scale,y:to.y-(from.y-c.y)*scale/c.scale};});
   }
   function local(e:{clientX:number;clientY:number}){const rect=viewport.current!.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
+  const topShadow=Math.min(1,Math.max(0,(20-camera.y-20*camera.scale)/56));
   return <dialog className="storyTree" ref={dialog} aria-label="Story tree" onCancel={e=>{e.preventDefault();if(inspect)setInspect(null);else close();}}>
     <div className="treeViewport" ref={viewport}
       onPointerDown={e=>{if(!fingers.current.size){dragged.current=false;travel.current=0;}fingers.current.set(e.pointerId,local(e));
@@ -172,8 +173,12 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
             <span className="treeCaption">{chapter>=0 && <span>Episode {String(doc.chapters[chapter].number || chapter+1).padStart(2,"0")}{branch>=0 && branch<26 ? " · "+String.fromCharCode(65+branch) : ""}</span>}{n.title}</span></button>;})}
       </div>
     </div>
-    <header><nav><button onClick={close} aria-label={ending?"Back to ending":"Back to player"}>❮</button><button onClick={fit} aria-label="View whole tree">⛶</button><button onClick={focus} aria-label="Locate current scene">◎</button></nav>
-      <small>STORY TREE</small><h2>{title}</h2><p>{scenes.length}/{nodes.length} Scenes Discovered. · {sync}</p></header>
+    <div className="treeTopShadow" aria-hidden="true" style={{opacity:topShadow}}/>
+    <header><div className="treeToolbar" role="group" aria-label="Story tree controls">
+      <button onClick={close} aria-label={ending?"Back to ending":"Back to player"}><svg viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button>
+      <button onClick={fit} disabled={!scenes.length} aria-label="View whole tree"><svg viewBox="0 0 24 24"><path d="M5 10V5h5m4 0h5v5m0 4v5h-5m-4 0H5v-5M5 5l5 5m9-5-5 5m5 9-5-5m-9 5 5-5"/></svg></button>
+      <button onClick={focus} disabled={!point} aria-label="Locate current scene"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+    </div><small>STORY TREE</small><h2>{title}</h2><p>{scenes.length}/{nodes.length} Scenes Discovered. {sync}</p></header>
     <footer>Your Explored Paths<br/>Drag · Pinch to Explore</footer>
     {inspect && <div className="treeInspect"><article><h3>{inspect.title}</h3><p>Play again from the beginning to explore a different path.</p><button onClick={()=>setInspect(null)}>Back to tree</button></article></div>}
   </dialog>;

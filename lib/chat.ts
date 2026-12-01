@@ -31,6 +31,7 @@ async function request(
     headers: {
       "X-Package-Name": "com.cinera",
       "R-18": "0",
+      ...(path === "coins/balance" ? { device: "web" } : {}),
       ...(token ? { Authorization: token } : {}),
       ...(body ? { "content-type": "application/json" } : {}),
       ...(guestToken ? { "X-Guest-Token": guestToken } : {}),

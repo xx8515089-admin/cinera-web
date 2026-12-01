@@ -24,7 +24,37 @@ export default function Characters({
     [busy, lock] = useState(false);
   const [castIndex,setCastIndex] = useState(0), [historyPage,setHistoryPage] = useState(1), [hasOlder,setOlder] = useState(false);
   const castTrack = useRef<HTMLDivElement>(null);
-  const balance = useData(session() ? "api/v2/digital-human/coins/balance" : null, {device:"web"});
+  const story = useData(character ? null : "skit/v2/detail", {itemKey:work,itemType:"4"});
+  const [coins,setCoins] = useState<number>();
+  const [balanceRevision,refreshBalance] = useState(0);
+  const [expanded,expand] = useState(false);
+  const [hideArt,setHideArt] = useState(false);
+  const chatPage = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [editingOption,setEditingOption] = useState(false);
+  useEffect(() => {
+    const viewport = window.visualViewport, page = chatPage.current;
+    if (!viewport || !page) return;
+    const resize = () => page.style.setProperty("--chat-height", viewport.height + "px");
+    resize(); viewport.addEventListener("resize",resize);
+    return () => viewport.removeEventListener("resize",resize);
+  }, [character]);
+  useEffect(() => {
+    let request: AbortController | undefined;
+    function refresh() {
+      if (document.hidden) return;
+      request?.abort();
+      request = new AbortController();
+      const signal = request.signal;
+      chat("coins/balance", signal).then(result => {
+        const value = result?.remainingCoins;
+        if (!signal.aborted && value != null && Number.isFinite(Number(value))) setCoins(Number(value));
+      }).catch(()=>{});
+    }
+    refresh();
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{ request?.abort(); document.removeEventListener("visibilitychange",refresh); };
+  },[scope,work,character,balanceRevision]);
   const sparks = () => session() ? go("/store/sparks") : loginThen("/store/sparks");
   const ctl = useRef<AbortController>(null);
   useEffect(() => {
@@ -65,6 +95,7 @@ export default function Characters({
           ? { conversationId: p.conversationId }
           : { characterId: character },
       );
+      setHideArt(entry.characterAvatarHidden === true);
       if (!entry.id) throw Error("Conversation unavailable.");
       const history = records(
         await chat("conversations/messages", c.signal, {
@@ -118,6 +149,7 @@ export default function Characters({
     const requestId = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
     lock(true);
     write("");
+    setEditingOption(false);
     fail("");
     setMessages((m) => [...m, { id: requestId, role: 2, content: text }]);
     let reply = "";
@@ -155,28 +187,31 @@ export default function Characters({
     } catch (e) {
       if (!c.signal.aborted) fail((e as Error).message);
     } finally {
-      if (!c.signal.aborted) lock(false);
+      if (!c.signal.aborted) {lock(false); refreshBalance(n=>n+1);}
     }
   }
+  function selectCast(i:number) { setCastIndex(Math.max(0,Math.min(i,people.length-1))); expand(false); }
   const current = people[Math.min(castIndex,people.length-1)];
-  const balanceButton = <button className="sparkEntry" aria-label="Recharge Sparks" onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> {balance.data?.remainingCoins ?? "—"}</button>;
+  const balanceButton = <button className="sparkEntry" aria-label="Recharge Sparks" onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> <span>{coins?.toLocaleString("en-US") ?? "—"} Sparks</span></button>;
   if (!character && !loading && !error && current) return <section className="castPage">
-    <div className="castTrack" ref={castTrack} onScroll={e=>setCastIndex(Math.round(e.currentTarget.scrollLeft/e.currentTarget.clientWidth))}>
+    <div className="castTrack" ref={castTrack} onScroll={e=>{const i=Math.round(e.currentTarget.scrollLeft/e.currentTarget.clientWidth); if(i!==castIndex){selectCast(i);}}}>
       {people.map((p,i)=><div key={p.id ?? p.characterId}><Cover src={p.cover || p.characterCover}/>
         {i === castIndex && mediaUrl(p.videoCover) && <video aria-hidden="true" muted loop autoPlay playsInline src={mediaUrl(p.videoCover)} poster={mediaUrl(p.cover || p.characterCover)}/>}</div>)}
     </div>
-    <Head title="Characters" action={balanceButton}/>
-    <section className="castInfo"><small>{castIndex+1} / {people.length}　 Characters</small><h1>{current.name || current.characterName}</h1>
-      {Array.isArray(current.tags) && <p>{current.tags.filter((tag:unknown)=>typeof tag==="string").join(" · ")}</p>}
-      <strong>{current.role || current.characterRole}</strong><p>{current.description}</p>
+    <header className="castHeader"><button aria-label="Back" onClick={back}>‹</button><div><small>Characters</small><strong>{story.data?.title}</strong></div>{balanceButton}</header>
+    <section className="castInfo"><div className="castCount">{castIndex+1} / {people.length}<i/>Characters</div><h1>{current.name || current.characterName}</h1>
+      {Array.isArray(current.tags) && <div className="castTags">{current.tags.filter((tag:unknown)=>typeof tag==="string").map((tag:string,i:number)=><span key={i}>{tag}</span>)}</div>}
+      {(current.role || current.characterRole) && <p>{current.role || current.characterRole}</p>}
+      {current.description && <button className="castDescription" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{current.description}</button>}
       <div className="castPortraits">{people.map((p,i)=><button key={p.id ?? p.characterId} aria-label={p.name || p.characterName} aria-pressed={castIndex===i}
         onClick={()=>castTrack.current?.scrollTo({left:i*castTrack.current.clientWidth,behavior:"smooth"})}><Cover src={p.cover || p.characterCover}/></button>)}</div>
-      <button className="primary" onClick={()=>go("/characters/"+work+"/"+(current.id ?? current.characterId))}>Chat with {current.name || current.characterName}</button>
+      <button className="castChatAction" onClick={()=>go("/characters/"+work+"/"+(current.id ?? current.characterId))}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M21 11.5a8.5 8.5 0 0 1-12.5 7.6L3 21l1.4-4.8A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 10h8m-8 4h5"/></svg><b>Chat with {current.name || current.characterName}</b><span aria-hidden="true">›</span></button>
     </section>
   </section>;
   return (
-    <>
-      <Head action={balanceButton} title={person?.name || person?.characterName || "Characters"} />
+    <div className={character ? "conversationPage" : undefined} ref={chatPage}>
+      {character && !hideArt && <div className="conversationArt" aria-hidden="true"><Cover src={person?.chatBackground || person?.cover || person?.characterCover}/></div>}
+      {character ? <header className="castHeader"><button onClick={back} aria-label="Back">‹</button><button className="switchCharacter" onClick={()=>go("/characters/"+work)} aria-label="Switch character"><strong>{person?.name || person?.characterName || "Characters"}</strong>⌄</button>{balanceButton}</header> : <Head action={balanceButton} title={person?.name || person?.characterName || "Characters"} />}
       <Notice state={{ loading, error, retry: () => reload((n) => n + 1) }} />
       {!loading && !error && !character && <Empty>No characters available yet.</Empty>}
       {profile && <Sheet variant="login" title="Before we begin" close={back}>
@@ -222,24 +257,22 @@ export default function Characters({
       </Sheet>}
       {conversation && (
         <>
-          <article className="messages">
+          <article className="messages"><div className="messageStack">
             {hasOlder && <button disabled={busy} onClick={earlier}>Earlier messages</button>}
-            {messages.map((m, i) => (
+            {messages.filter(m=>Number(m.role)!==1).map((m, i) => (
               <div className={+m.role === 2 ? "sent" : ""} key={m.id || i}>
                 {m.narration && <small>{m.narration}</small>}
                 <p>{m.content}</p>
                 {!m.locked && m.mediaUrl && <Cover src={m.mediaUrl} />}
               </div>
             ))}
-            {messages.at(-1)?.options?.map((v: string) => (
-              <button
-                disabled={busy || !!error}
-                key={v}
-                onClick={() => send(v)}
-              >
-                {v}
-              </button>
+            {!editingOption && messages.at(-1)?.options?.map((v: string,i:number) => (
+              <div className="replySuggestion" key={i}>
+                <button disabled={busy || !!error} onClick={()=>{write(v);setEditingOption(true);input.current?.focus();}}>{v}</button>
+                <button aria-label={"Send suggestion "+(i+1)} disabled={busy || !!error} onClick={()=>send(v)}>↑</button>
+              </div>
             ))}
+            </div>
           </article>
           <form
             className="composer"
@@ -249,20 +282,21 @@ export default function Characters({
             }}
           >
             <input
+              ref={input}
               value={draft}
-              onChange={(e) => write(e.target.value)}
-              placeholder="Message"
+              onChange={(e) => {write(e.target.value);if(!e.target.value)setEditingOption(false);}}
+              placeholder={"Message "+(person?.name || person?.characterName || "")+"…"}
             />
             <button
               disabled={busy || !!error || !draft.trim()}
-              className="primary"
+              aria-label="Send"
             >
-              Send
+              ↑
             </button>
           </form>
         </>
       )}
-    </>
+    </div>
   );
 }
 export function CharacterEntry({ work }: { work: string }) {
