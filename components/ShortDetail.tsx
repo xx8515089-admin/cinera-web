@@ -5,7 +5,7 @@ import { back, type Row } from "../lib/client";
 import { Cover, EpisodeSheet } from "./UI";
 export default function ShortDetail({
   detail,
-  episodes,
+  episodes, currentEpisode,
   saved,
   busy,
   collect,
@@ -15,7 +15,7 @@ export default function ShortDetail({
   error,
 }: {
   detail: Row;
-  episodes: Row[];
+  episodes: Row[]; currentEpisode: number;
   saved: boolean;
   busy: boolean;
   collect: () => void;
@@ -170,7 +170,7 @@ export default function ShortDetail({
         <button onClick={() => showSheet(true)}>Episodes</button>
       </div>
       {sheet && (
-        <EpisodeSheet episodes={episodes} current={0} locked={locked} close={() => showSheet(false)} play={watch} />
+        <EpisodeSheet episodes={episodes} current={currentEpisode} locked={locked} close={() => showSheet(false)} play={watch} />
       )}
     </div>
   );

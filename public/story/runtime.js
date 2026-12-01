@@ -949,7 +949,23 @@ class InteractiveVideoDeck {
                         this.prepareUpcoming();
                 }
             });
-        video.addEventListener('error', () => this.fail(slot, '视频读取或解码失败，请检查媒体或重试播放'));
+        video.addEventListener('error', () => {
+            if (slot.removed || this.destroyed || slot.renewing) return;
+            // A partial MP4 transfer can fail after metadata and seconds of
+            // successful playback. Reopen at the last position before renewing.
+            if (video.error?.code === 2 && slot === this.active && slot.metadataDelivered &&
+                slot.source?.format !== 'hls' && slot.source && !slot.networkReloaded && !video.contentNativeDecoded) {
+                slot.networkReloaded = true;
+                slot.restorePosition = Math.max(video.currentTime || 0, (clip.trimStartMs ?? 0) / 1000);
+                slot.displayStartTime = slot.restorePosition;
+                slot.frameReady = false;
+                this.events.waiting?.(video);
+                this.diagnostic('network-reload', slot);
+                video.load();
+                return;
+            }
+            this.fail(slot, '视频读取或解码失败，请检查媒体或重试播放');
+        });
         try {
             const result = this.takePreparedBytes(clip, speculative);
             if ('then' in result)

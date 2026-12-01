@@ -2,6 +2,7 @@
 import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
 import { tokenFrom } from "../lib/sessionToken";
+import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
 import { createPortal } from "react-dom";
 import { prepareChatLogin } from "../lib/chat";
@@ -204,6 +205,8 @@ const menu = [
 export const protectedPages = ["account", "coins", "orders", "subscriptions"];
 export function Me({ info, login, loginThen }: { info: Row; login: () => void; loginThen:(path:string)=>void }) {
   const [confirm, set] = useState(false), [feedback,showFeedback] = useState(false);
+  const avatar = mediaUrl(info.profile);
+  const [failedAvatar, setFailedAvatar] = useState("");
   const expiry = String(info.memberDate ?? info.memberExpireTime ?? info.memberExpireAt ?? info.vipExpireTime ?? info.vipExpireAt ?? info.subscriptionExpireTime ?? info.subscriptionExpireAt ?? "").trim();
   const date = new Date(expiry);
   const until = expiry && (Number.isNaN(+date) ? expiry : date.toLocaleDateString("en-US", {month:"long",day:"numeric",year:"numeric"}));
@@ -213,18 +216,16 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
       <div className="profile">
         {session() ? (
           <>
-            <div className="avatar">
-              {mediaUrl(info?.profile) ? (
-                <img src={info.profile} alt="" />
-              ) : (
-                (info?.nickname || "U")[0]
-              )}
+            <div className="avatar" data-member={isMember(info)}>
+              {avatar && failedAvatar !== avatar
+                ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)}/>
+                : (info.nickname || "User")[0].toUpperCase()}
             </div>
-            <b>{info?.nickname || "User"}</b>
-            <button onClick={() => go("/store/coin")}>
-              <img src="/images/coin.png" width="22" alt="Coins" />{" "}
-              {info?.balance ?? 0}{" "}
-              <img src="/images/add.png" width="20" alt="Add" />
+            <b className="meNickname">{info.nickname || "User"}</b>
+            <button className="meCoinBalance" aria-label={"Recharge coins, balance " + (info.balance ?? 0)} onClick={() => go("/store/coin")}>
+              <StoreCoinArt size={22}/>
+              <span>{info.balance ?? 0}</span>
+              <img src="/images/add.png" width="24" height="24" alt=""/>
             </button>
           </>
         ) : (
@@ -262,12 +263,8 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
               <img width="16" src="/images/arrow-right2.png" alt="" />
             </button>
           ))}
+        {session() && <button className="meSignOut" onClick={() => set(true)}>Sign Out</button>}
       </div>
-      {session() && (
-        <button className="row" onClick={() => set(true)}>
-          Sign Out
-        </button>
-      )}
       {feedback && <FeedbackSheet info={info} close={()=>showFeedback(false)}/>}
       {confirm && (
         <Sheet variant="confirmation" title="Sign Out" close={() => set(false)}>
@@ -590,6 +587,7 @@ function LibraryPanel({
               return (
                 <button
                   key={k}
+                  disabled={busy}
                   aria-label={i.title}
                   aria-pressed={editing ? checked : undefined}
                   onClick={() => {
@@ -638,14 +636,18 @@ function LibraryPanel({
               );
             })}
           </div>
+          {loadMore}
           {editing && (
-            <button
-              className="libraryRemove"
-              disabled={busy || !selected.length}
-              onClick={remove}
-            >
-              Remove ({selected.length})
-            </button>
+            <div className="libraryEditBar">
+              <button type="button" aria-pressed={selected.length === items.length} disabled={busy}
+                onClick={() => choose(selected.length === items.length ? [] : items.map(i=>i.itemType + ":" + i.itemKey))}>
+                <span aria-hidden="true">{selected.length === items.length && <FlutterIcon name="check_rounded" size={14}/>}</span>Select All
+              </button>
+              <button className="libraryRemove" disabled={busy || !selected.length} onClick={remove}>
+                {busy ? <span className="deleteSpinner" aria-hidden="true" /> : <FlutterIcon name="delete_outline_rounded" size={16} />}
+                {busy ? "Deleting..." : selected.length ? "Delete (" + selected.length + ")" : "Delete"}
+              </button>
+            </div>
           )}
           {error && <p role="alert">{error}</p>}
         </>
@@ -672,7 +674,6 @@ function LibraryPanel({
           </button>
         </div>
       )}
-      {loadMore}
     </div>
   );
 }

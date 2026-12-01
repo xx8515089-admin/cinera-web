@@ -9,6 +9,8 @@ const phosphor = {
   arrowUp: 0xe08e,
   arrowLeft: 0xe058,
   treeStructure: 0xe67c,
+  imageSquare: 0xe2cc,
+  lockKey: 0xe2fe,
   arrowsOutSimple: 0xe0a6,
   crosshairSimple: 0xe1d8,
   sparkle: 0xe6a2,
@@ -26,6 +28,8 @@ const material = {
   star_border_rounded: 0xf01cf,
   check_rounded: 0xf636,
   add_rounded: 0xf537,
+  delete_outline_rounded: 0xf696,
+  thumb_down_rounded: 0xf022f,
   share_rounded: 0xf016a,
 } as const;
 

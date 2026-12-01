@@ -1,4 +1,6 @@
 "use client";
+import { useSparksBalance } from "../lib/sparks";
+import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, go, mediaUrl, records, Row, session, useData } from "../lib/client";
@@ -50,8 +52,8 @@ function MethodLogo({method}: {method: Row}) {
     : <span>{method.name}</span>;
 }
 
-export default function Store({type, styleId, info, login}: {
-  type: string; styleId: number; info: Row; login: () => void;
+export default function Store({type, styleId, info, login, scope}: {
+  type: string; styleId: number; info: Row; login: () => void; scope: string;
 }) {
   const sparks = type === "sparks";
   const [coinsTab, setCoinsTab] = useState(type === "coin");
@@ -61,7 +63,7 @@ export default function Store({type, styleId, info, login}: {
   const plans = useData(!sparks ? "payment/subscription/price/list" : null);
   const coins = useData(!sparks ? "payment/coin/price/list" : null);
   const packs = useData(sparks && signedIn ? digital + "points/config/list" : null, {device:"web"});
-  const balance = useData(sparks && signedIn ? digital + "coins/balance" : null, {device:"web"});
+  const balance = useSparksBalance(sparks && signedIn ? scope : null);
   const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
     sparks ? {device:"web"} : {});
   const webMethods = available(ways.data).filter(p =>
@@ -133,12 +135,10 @@ export default function Store({type, styleId, info, login}: {
   const active = (p: Row, kind: Kind) => selected?.kind === kind && selected.product.id === p.id;
   function pick(kind: Kind, product: Row) {
     const offer = {kind,product};
-    if (passStore) {
-      if (passSheet) closePassSheet();
-      open(offer);
-    } else {
-      choose(offer); fail("");
-    }
+    choose(offer); fail("");
+    if (!passStore) return;
+    if (passSheet) closePassSheet();
+    if (preferredMethod) void pay(preferredMethod.name, offer);
   }
   function closePassSheet() {
     showPassSheet(false);
@@ -153,18 +153,18 @@ export default function Store({type, styleId, info, login}: {
     else switchTab(false);
   }
   function coinGrid(products: Row[], premium: boolean) {
-    return <div className="coinTiles">{products.map((p,i) => <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
+    return <div className="coinTiles">{products.map((p) => <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
       data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
       <span className="coinBadge">{p.priceDescribe || (Number(p.isHot) === 1 ? "HOT" : "")}</span><strong>{p.coin}</strong><small>{Number(p.awardCoin) > 0 && "+" + p.awardCoin + " bonus"}</small>
-      <img alt="" src={artwork(i === 0 ? "store-choice-silver-c-v1" : i < 3 ? "store-choice-silver-c-pile-small" : "store-choice-silver-c-pile-large")} />
+      <StoreCoinArt coins={Number(p.coin)} />
       <b>{locked(p) && <img src="/images/lock.png" width="14" height="14" alt="" />}{cost(p)}</b></button>)}</div>;
   }
   const passCards = <div className="passList">{planList.map(p => <button className="passCard" disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
           aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
           <span><strong>{p.name}</strong><small>{p.describe}</small></span><span>{p.originalCost != null && Number(p.originalCost) > Number(p.currentCost) && <del>{cost(p,p.originalCost)}</del>}<b>{cost(p)}</b></span></button>)}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
-    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="Sparks" src={flame}/>{balance.data?.remainingCoins ?? (signedIn ? "—" : 0)}</span> :
-      styleId === 3 ? <span>{info.balance ?? 0}</span> : undefined}/>
+    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="Sparks" src={flame}/>{balance?.value ?? (balance?.unavailable ? "Unavailable" : signedIn ? "—" : 0)}</span> :
+      styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>
       <div className="sparkHero"><b><img src={flame} alt=""/> Sparks</b><h1>Power every conversation<br/>with AI Sparks.</h1></div>
@@ -212,6 +212,7 @@ export default function Store({type, styleId, info, login}: {
     </div>
     {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && (!selected || !preferredMethod) : !selected || (signedIn && !preferredMethod))} onClick={() => {
       if (!signedIn) login();
+      else if (sparks && selected) open(selected);
       else if (preferredMethod) void pay(preferredMethod.name);
     }}>
       {sparks ? "Get More Sparks" + (selected ? " · " + cost(selected.product) : "") : "Continue"}</button></footer>}

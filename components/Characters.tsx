@@ -1,7 +1,9 @@
 "use client";
+import ChatImageCard from "./ChatImageCard";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
-import { chat, claimChat, streamReply } from "../lib/chat";
+import { checkSparks, refreshSparks, settled, trackSparks, useSparksBalance } from "../lib/sparks";
+import { chat, ChatBillingError, claimChat, sparksOwner, streamReply } from "../lib/chat";
 import { back, go, mediaUrl, records, Row, session, useData } from "../lib/client";
 import { Cover, Notice, Empty, Sheet } from "./UI";
 export default function Characters({
@@ -26,19 +28,26 @@ export default function Characters({
   const [castIndex,setCastIndex] = useState(0), [historyPage,setHistoryPage] = useState(1), [hasOlder,setOlder] = useState(false);
   const castTrack = useRef<HTMLDivElement>(null);
   const story = useData(character ? null : "skit/v2/detail", {itemKey:work,itemType:"4"});
-  const [coins,setCoins] = useState<number>();
-  const [balanceRevision,refreshBalance] = useState(0);
+  const wallet = useSparksBalance(scope);
+  const [sendError, setSendError] = useState("");
+  const [needsSparks, setNeedsSparks] = useState(false);
+  function reportSendError(e: unknown) {
+    setNeedsSparks(e instanceof ChatBillingError && e.code === "INSUFFICIENT_BALANCE");
+    setSendError((e as Error).message);
+  }
   const [expanded,expand] = useState(false);
   const [hideArt,setHideArt] = useState(false);
   const chatPage = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [imageHint, showImageHint] = useState(false);
+  const [mode, setMode] = useState<"CHAT" | "IMAGE">("CHAT");
   const [picker, showPicker] = useState(false);
+  const sending = useRef(false);
+  const unlocking = useRef(false);
   useEffect(() => {
-    if (!imageHint) return;
-    const timer = window.setTimeout(() => showImageHint(false), 3500);
-    return () => window.clearTimeout(timer);
-  }, [imageHint]);
+    if (!sendError || needsSparks) return;
+    const timer = window.setTimeout(() => setSendError(""), 5000);
+    return () => clearTimeout(timer);
+  }, [sendError, needsSparks]);
   useEffect(() => {
     const field = input.current;
     if (field) {
@@ -54,22 +63,6 @@ export default function Characters({
     resize(); viewport.addEventListener("resize",resize);
     return () => viewport.removeEventListener("resize",resize);
   }, [character]);
-  useEffect(() => {
-    let request: AbortController | undefined;
-    function refresh() {
-      if (document.hidden) return;
-      request?.abort();
-      request = new AbortController();
-      const signal = request.signal;
-      chat("coins/balance", signal).then(result => {
-        const value = result?.remainingCoins;
-        if (!signal.aborted && value != null && Number.isFinite(Number(value))) setCoins(Number(value));
-      }).catch(()=>{});
-    }
-    refresh();
-    document.addEventListener("visibilitychange",refresh);
-    return ()=>{ request?.abort(); document.removeEventListener("visibilitychange",refresh); };
-  },[scope,work,character,balanceRevision]);
   const sparks = () => session() ? go("/store/sparks") : loginThen("/store/sparks");
   const ctl = useRef<AbortController>(null);
   useEffect(() => {
@@ -154,9 +147,28 @@ export default function Characters({
     } catch(e) { if(!c.signal.aborted) fail((e as Error).message); }
     finally { if(!c.signal.aborted) lock(false); }
   }
-  async function send(text: string) {
+  async function unlockImage(message: Row) {
+    const imageId = message.generatedImageId ?? message.imageId;
     const c = ctl.current;
-    if (!text.trim() || busy || !conversation || !c) return;
+    if (!c || !imageId || unlocking.current) return;
+    unlocking.current = true;
+    setSendError("");
+    try {
+      const owner = await sparksOwner();
+      const result = await chat("generatedImages/unlock", c.signal, undefined, {imageId});
+      if (c.signal.aborted) return;
+      if (typeof result?.locked !== "boolean" || !mediaUrl(result.mediaUrl)) throw Error("Unable to confirm image unlock.");
+      setMessages(rows => rows.map(row => (row.generatedImageId ?? row.imageId) === imageId
+        ? {...row, mediaUrl: result.mediaUrl, locked: result.locked} : row));
+      refreshSparks(owner);
+    } catch (e) {
+      if (!c.signal.aborted) reportSendError(e);
+    } finally { unlocking.current = false; }
+  }
+  async function send(text: string, generationType = mode) {
+    const c = ctl.current;
+    if (!text.trim() || text.length > 4000 || sending.current || busy || !conversation || !c) return;
+    sending.current = true;
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     bytes[6] = bytes[6] & 15 | 64;
     bytes[8] = bytes[8] & 63 | 128;
@@ -167,20 +179,31 @@ export default function Characters({
     setEditingOption(false);
     fail("");
     setMessages((m) => [...m, { id: requestId, role: 2, content: text }]);
-    let reply = "";
+    setSendError("");
+    let reply = "", owner = "";
+    let confirmed = false;
     try {
+      owner = await sparksOwner();
+      if (c.signal.aborted) return;
+      trackSparks(owner, requestId);
       await streamReply(
         {
           conversationId: conversation,
           clientRequestId: requestId,
           content: text,
-          generationType: "CHAT",
+          generationType,
         },
         c.signal,
         (event, data) => {
+          if ((event === "usage" || event === "done") && settled(data, requestId)) confirmed = true;
           if (event === "start") {
             reply = String(data.messageId);
-            setMessages((m) => [...m, { id: reply, role: 3, content: "" }]);
+            setMessages((m) => [...m, { id: reply, role: 3, content: "", generatingImage: generationType === "IMAGE" }]);
+          }
+          if (event === "image" && reply) {
+            const {imageId, mediaUrl, locked, unlockCoins} = data;
+            setMessages(rows => rows.map(row => row.id === reply
+              ? {...row, generatedImageId: imageId, mediaUrl, locked, unlockCoins, generatingImage:false} : row));
           }
           if (reply && (event === "delta" || event === "done"))
             setMessages((m) =>
@@ -193,16 +216,36 @@ export default function Characters({
                         event === "delta"
                           ? v.content + (data.content || "")
                           : (data.content ?? v.content),
-                      options: data.options,
+                      generatingImage: false, options: data.options,
                     },
               ),
             );
         },
       );
+      if (generationType === "IMAGE" && !confirmed) refreshSparks(owner);
+      checkSparks(owner, requestId, confirmed ? "settled" : "done");
     } catch (e) {
-      if (!c.signal.aborted) fail((e as Error).message);
+      const rejected = e instanceof ChatBillingError;
+      if (owner) checkSparks(owner, requestId, rejected ? "rejected" : "interrupted");
+      if (!c.signal.aborted) {
+        reportSendError(e);
+        if (rejected) {
+          setMessages(rows => rows.filter(m => m.id !== requestId && !(m.id === reply && !m.content)));
+          write(current => current || text);
+        } else {
+          setMessages(rows => rows.filter(row => row.id !== reply || row.content || row.mediaUrl));
+          const history = await chat("conversations/messages", c.signal, {conversationId:conversation,page:"1",pageSize:"20"}).catch(() => null);
+          if (history && !c.signal.aborted) {
+            const restored = records(history).reverse();
+            const ids = new Set(restored.map(row => String(row.id)));
+            const hasPrompt = restored.some(row => row.clientRequestId === requestId && Number(row.role) === 2);
+            setMessages(rows => [...rows.filter(row => !ids.has(String(row.id)) && !(hasPrompt && row.id === requestId)), ...restored]);
+          }
+        }
+      }
     } finally {
-      if (!c.signal.aborted) {lock(false); refreshBalance(n=>n+1);}
+      sending.current = false;
+      if (!c.signal.aborted) lock(false);
     }
   }
   function selectCast(i:number) { setCastIndex(Math.max(0,Math.min(i,people.length-1))); expand(false); }
@@ -212,7 +255,7 @@ export default function Characters({
     ? (messageDay.toDateString() === new Date().toDateString() ? "Today" : stamp.slice(0, 10))
     : "";
   const current = people[Math.min(castIndex,people.length-1)];
-  const balanceButton = <button className="sparkEntry" aria-label="Recharge Sparks" onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> <span>{coins?.toLocaleString("en-US") ?? "—"} Sparks</span></button>;
+  const balanceButton = <button className="sparkEntry" aria-label={wallet?.unavailable ? "Sparks balance unavailable. Open recharge." : "Recharge Sparks"} onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> <span>{wallet?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></button>;
   const castHeader = <header className="castHeader"><button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button><div><small>Characters</small><strong>{story.data?.title}</strong></div>{balanceButton}</header>;
   if (!character && !loading && !error && current) return <section className="castPage">
     <div className="castTrack" ref={castTrack} onScroll={e=>{const i=Math.round(e.currentTarget.scrollLeft/e.currentTarget.clientWidth); if(i!==castIndex){selectCast(i);}}}>
@@ -289,16 +332,20 @@ export default function Characters({
               <div className={+m.role === 2 ? "chatMessage sent" : "chatMessage received"} key={m.id || i}>
                 {m.narration && <small>{m.narration}</small>}
                 {m.content && <p>{m.content}</p>}
-                {!m.locked && m.mediaUrl && <Cover src={m.mediaUrl} />}
+                {(m.generatingImage || m.mediaUrl || Number(m.contentType) === 2) &&
+                  <ChatImageCard message={m} unlock={() => unlockImage(m)}/>}
               </div>
             ))}
-            {!editingOption && messages.at(-1)?.options?.map((v: string,i:number) => (
+            {mode === "CHAT" && !editingOption && messages.at(-1)?.options?.map((v: string,i:number) => (
               <div className="replySuggestion" key={i}>
                 <button aria-label={"Edit suggestion "+(i+1)} disabled={busy || !!error} onClick={()=>{write(v);setEditingOption(true);input.current?.focus();}}><FlutterIcon name="pencilSimple" size={18} /></button>
                 <button disabled={busy || !!error} onClick={()=>send(v)}>{v}</button>
                 <button aria-label={"Send suggestion "+(i+1)} disabled={busy || !!error} onClick={()=>send(v)}><FlutterIcon name="arrowUp" size={18} /></button>
               </div>
             ))}
+            {sendError && <div className="chatStatus" role="status">{sendError}
+              {needsSparks && <button onClick={sparks}>{session() ? "Get Sparks" : "Sign in"}</button>}
+            </div>}
             </div>
           </article>
           <form
@@ -309,21 +356,21 @@ export default function Characters({
             }}
           >
             <div className="composerModes" aria-label="Message mode">
-              <button type="button" aria-pressed="true" onClick={()=>showImageHint(false)}>Chat</button>
-              <button type="button" aria-pressed="false" onClick={()=>showImageHint(true)}>Image</button>
+              <button type="button" aria-pressed={mode === "CHAT"} onClick={()=>setMode("CHAT")}>Chat</button>
+              <button type="button" aria-pressed={mode === "IMAGE"} onClick={()=>setMode("IMAGE")}>Image</button>
             </div>
-            {imageHint && <div className="chatHint" role="status">Image generation is not available yet.</div>}
+
             <div className="composerLine"><textarea
               rows={1}
               maxLength={4000}
               ref={input}
               value={draft}
               onChange={(e) => {write(e.target.value);if(!e.target.value)setEditingOption(false);}}
-              placeholder={"Message "+(person?.name || person?.characterName || "")+"…"}
+              placeholder={mode === "IMAGE" ? "Describe a scene…" : "Message "+(person?.name || person?.characterName || "")+"…"}
             />
             <button
               disabled={busy || !!error || !draft.trim()}
-              aria-label="Send"
+              aria-label={mode === "IMAGE" ? "Generate image" : "Send"}
             >
               <FlutterIcon name="paperPlaneTilt" size={20} />
             </button></div>

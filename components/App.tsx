@@ -1,17 +1,16 @@
 "use client";
-import FlutterIcon from "./FlutterIcon";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
 import VideoPager from "./VideoPager";
 import Characters from "./Characters";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { go, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
 import Store from "./Store";
 import { Login, Me, MyList, ProfilePage } from "./Account";
 import { Detail, EpisodePlayer } from "./Playback";
-import { Cover, Empty, Nav, Notice } from "./UI";
+import { Cover, Empty, Nav, Notice, Spinner } from "./UI";
 function Feed({
   info,
   login,
@@ -46,10 +45,35 @@ function Feed({
     if (tab >= tabs.length) { select(0); set(0); }
     else if (index >= eps.length) set(Math.max(0, eps.length - 1));
   }, [tab, index, tabs.length, eps.length]);
+  const tabPositions = useRef<Record<string, number>>(history.state?.feedPositions ?? {});
+  const tabKey = (i: number) => String(tabs[i]?.id ?? tabs[i]?.tabName ?? i);
+  useEffect(() => {
+    if (!eps[index]) return;
+    tabPositions.current[tabKey(tab)] = index;
+    history.replaceState({...history.state, feedTab:tab, feedIndex:index, feedPositions:{...tabPositions.current}}, "");
+  }, [tab, index, req.data]);
+  function selectCategory(i: number) {
+    if (i === tab || !tabs[i]) return;
+    select(i);
+    set(tabPositions.current[tabKey(i)] ?? 0);
+  }
+  const swipe = useRef<{x:number; y:number; time:number} | null>(null);
   const e = eps[index];
   const move = (n: number) => set(Math.min(Math.max(n, 0), eps.length - 1));
   return (
-    <div className="feed">
+    <div className="feed" onTouchStart={event=>{
+      const touch = event.touches[0];
+      swipe.current = event.touches.length === 1 && !(event.target as Element).closest("button,input,dialog,.feedHeader")
+        ? {x:touch.clientX, y:touch.clientY, time:performance.now()} : null;
+    }} onTouchCancel={()=>{swipe.current=null;}} onTouchEnd={event=>{
+      const start = swipe.current;
+      swipe.current = null;
+      if (!start || event.currentTarget.querySelector(".fastForwardHint,dialog[open]")) return;
+      const touch = event.changedTouches[0], dx = touch.clientX - start.x;
+      const speed = Math.abs(dx) / Math.max(1,performance.now()-start.time);
+      if (Math.abs(dx) > Math.abs(touch.clientY-start.y)*1.5 && (Math.abs(dx)>=56 || (Math.abs(dx)>16 && speed>=.65)))
+        selectCategory(tab + (dx<0 ? 1 : -1));
+    }}>
       {tabs.length > 0 && <header className="feedHeader">
         <div className="feedHeading">
           <h1>For you</h1>
@@ -65,11 +89,7 @@ function Feed({
           <button
             key={i}
             aria-pressed={tab === i}
-            onClick={() => {
-              if (i === tab) return;
-              select(i);
-              set(0);
-            }}
+            onClick={() => selectCategory(i)}
           >
             {v.tabName || v.name || v.title}
           </button>
@@ -80,17 +100,20 @@ function Feed({
       {e ? (
         <VideoPager key={tab} index={index} count={eps.length} select={move} page={i => {
           const item = eps[i];
-          return <>
-            <EpisodePlayer active={i === index}
-              detail={{ itemType: 2, itemKey: String(item.skitId ?? item.seriesId ?? item.id),
-                title: item.skitName ?? item.title, cover: item.cover }}
-              episode={item} info={info} login={login} scope={scope} index={i}
-              next={() => move(i + 1)} />
-            <div className="feedTitle">
-              <b>{item.skitName || item.title}</b>
-              <button onClick={() => go("/detail/2/" + (item.skitId ?? item.seriesId ?? item.id))}>Episodes <FlutterIcon name="caretRight" size={14} /></button>
-            </div>
-          </>;
+          const work = String(item.skitId ?? item.seriesId ?? item.id);
+          const title = item.skitName || item.seriesName || item.title;
+          const genreList = item.skitGenres ?? item.genres;
+          const genres = Array.isArray(genreList) ? genreList.map(g=>typeof g === "string" ? g : g?.genre || g?.name).filter(Boolean) : [];
+          const description = item.skitDescription ?? item.description ?? item.workIntroduction;
+          return <EpisodePlayer active={i === index}
+            detail={{itemType:2, itemKey:work, title, cover:item.cover, genres}}
+            episode={item} info={info} login={login} scope={scope}
+            index={Math.max(0, Number(item.episodeNumber ?? item.episodeNo ?? item.number ?? 1)-1)}
+            feedFooter={<div className="feedTitle"><b>{title}</b>
+              {genres.length > 0 && <small>{genres.join(" / ")}</small>}
+              {description && <p>{description}</p>}
+              <button onClick={()=>go("/detail/2/"+work)}>Watch now</button></div>}
+            next={() => move(i + 1)} />;
         }} />
       ) : (
         !req.loading && !req.error && <Empty>No episodes available</Empty>
@@ -143,29 +166,31 @@ function Shell({
   }, [valid, cacheKey, fresh.data]);
   const retryHome = fresh.retry;
   useEffect(() => {
-    if (stage !== "splash" || fresh.loading || data) return;
+    if (fresh.loading || data) return;
     const timer = setTimeout(retryHome, 3000);
     return () => clearTimeout(timer);
-  }, [stage, fresh.loading, data, retryHome]);
+  }, [fresh.loading, data, retryHome]);
   useEffect(() => {
-    if (stage !== "splash" || !data) return;
+    if (stage !== "initial") return;
     try {
       const first = !localStorage.getItem("launched");
-      if (first) localStorage.setItem("launched", "1");
       const deepLink = location.pathname.split("/").filter(Boolean).join("/");
-      setStage(first && (!deepLink || deepLink === "discover") && !localStorage.getItem("channelId")
-        ? "interests" : "ready");
+      const showInterests = first && (!deepLink || deepLink === "discover") && !hasChannel;
+      if (showInterests && !data) return;
+      if (first) localStorage.setItem("launched", "1");
+      setStage(showInterests ? "interests" : "ready");
     } catch {
       onStartupError("Allow site storage in your browser, then retry.");
     }
-  }, [stage, data, setStage, onStartupError]);
+  }, [stage, data, hasChannel, setStage, onStartupError, path]);
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
   const history =
     stage === "ready" && page === "discover"
       ? readHistory(scope)[0]
       : undefined;
-  if (stage === "splash") return data ? null : <Splash retrying={!fresh.loading} />;
+  if (stage === "initial" && page === "discover" && !hasChannel && !localStorage.getItem("launched"))
+    return fresh.error && !data ? <Notice state={fresh}/> : <Spinner/>;
   if (stage === "interests")
     return (
       <Interests
@@ -209,7 +234,7 @@ function Shell({
         ) : page === "store" ? (
           a !== "sparks" && hasChannel && (!data || !validStyle)
             ? <Notice state={{loading:fresh.loading, error:"Unable to load payment options.", retry:fresh.retry}} />
-            : <Store key={JSON.stringify([a,scope])} type={a} styleId={hasChannel ? configuredStyle : 4} login={login} info={info} />
+            : <Store scope={scope} key={JSON.stringify([a,scope])} type={a} styleId={hasChannel ? configuredStyle : 4} login={login} info={info} />
         ) : page === "my-list" ? (
           <MyList scope={scope} login={login} />
         ) : page === "for-you" ? (
@@ -251,18 +276,10 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
     }}><img src="/images/close.png" width="14" height="14" alt="" /></button>}
   </div>;
 }
-function Splash({ retrying = false }: { retrying?: boolean }) {
-  return (
-    <div className="splash">
-      <span>Choice TV</span>
-      {retrying && <p role="status">Reconnecting…</p>}
-    </div>
-  );
-}
 export default function App() {
   const route = usePathname();
   const [mounted, init] = useState(false),
-    [stage, setStage] = useState("splash"),
+    [stage, setStage] = useState("initial"),
     [startupError, setStartupError] = useState(""),
     [auth, setAuth] = useState(false),
     [afterLogin, setAfterLogin] = useState(""),
@@ -338,7 +355,7 @@ export default function App() {
           loginThen={path=>{setAfterLogin(path);setAuth(true);}}
           login={()=>{setAfterLogin("");setAuth(true);}}
         />
-      ) : null}
+      ) : <Spinner/>}
       {auth && <Login close={() => setAuth(false)} success={()=>{setAuth(false);if(afterLogin) go(afterLogin);}} />}
     </div>
   );

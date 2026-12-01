@@ -1,4 +1,4 @@
-import { API_BASE } from "./transport";
+import { API_BASE, accountScope } from "./transport";
 import { Row, session, ApiError } from "./client";
 const key = "digital.com.cinera.guest";
 function guest(): Row {
@@ -16,14 +16,14 @@ async function request(
   query?: Record<string, string>,
   guestToken?: string,
 ) {
-  const profile = path.startsWith("userProfile/");
+  const aiService = path.startsWith("userProfile/") || ["coins/balance", "generations/coins", "generations/status", "conversations/messages", "generatedImages/unlock"].includes(path);
   const url = new URL(
-    profile ? "api/v1/" + path : "api/v2/digital-human/" + path,
-    profile ? new URL("/ai-chat/", API_BASE) : API_BASE,
+    aiService ? "api/v1/" + path : "api/v2/digital-human/" + path,
+    aiService ? new URL("/ai-chat/", API_BASE) : API_BASE,
   );
   if (query) url.search = new URLSearchParams(query).toString();
   const r = await fetch(url, {
-    signal: signal || AbortSignal.timeout(15000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
     cache: "no-store",
     redirect: "error",
     credentials: "omit",
@@ -39,7 +39,8 @@ async function request(
     body: body ? JSON.stringify(body) : undefined,
   });
   const v = await r.json();
-  if (!r.ok || Number(v.code) !== 0)
+  if (path === "generatedImages/unlock" && (Number(v.code) === -102 || v.action === "RECHARGE")) throw new ChatBillingError("INSUFFICIENT_BALANCE");
+  if (!r.ok || (v.code !== 0 && v.code !== "0"))
     throw new ApiError(
       Number(v.code ?? r.status),
       v.message || "Unable to load chat.",
@@ -72,6 +73,19 @@ async function identity() {
     pending = undefined;
   });
   return String((await pending).guestToken);
+}
+export async function sparksOwner() {
+  const owner = session();
+  const token = await identity();
+  if (session() !== owner) throw Error("Session changed.");
+  return "sparks.com.cinera." + await accountScope(token);
+}
+export class ChatBillingError extends Error {
+  constructor(readonly code: string) {
+    super(code === "INSUFFICIENT_BALANCE"
+      ? "Not enough Sparks. Recharge Sparks to continue."
+      : "Billing is temporarily unavailable. Please try again later.");
+  }
 }
 export async function prepareChatLogin() {
   const g = guest();
@@ -124,8 +138,14 @@ export async function chat(
     token = await identity();
   if (owner !== session()) throw Error("Session changed.");
   const data = await request(path, token, body, signal, query);
-  if (owner !== session()) throw Error("Session changed.");
+  if (owner !== session() || (!owner && guest().guestToken !== token)) throw Error("Session changed.");
   return data;
+}
+function streamError(value: Row) {
+  if (Number(value.code) === -102 || value.action === "RECHARGE" || value.code === "INSUFFICIENT_BALANCE")
+    return new ChatBillingError("INSUFFICIENT_BALANCE");
+  if (value.code === "BILLING_RESERVE_FAILED") return new ChatBillingError(value.code);
+  return Error(value.message || "Reply interrupted.");
 }
 export async function streamReply(
   body: Row,
@@ -136,7 +156,7 @@ export async function streamReply(
     token = await identity();
   if (owner !== session()) throw Error("Session changed.");
   const r = await fetch(
-    new URL("api/v2/digital-human/conversations/messages/stream", API_BASE),
+    new URL("/ai-chat/api/v1/conversations/messages/stream", API_BASE),
     {
       method: "POST",
       headers: {
@@ -149,12 +169,12 @@ export async function streamReply(
       body: JSON.stringify(body),
       redirect: "error",
       credentials: "omit",
-      signal,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]),
     },
   );
   if (!r.ok || !r.headers.get("content-type")?.includes("text/event-stream")) {
     const v = await r.json();
-    throw Error(v.message || "Chat unavailable.");
+    throw streamError(v);
   }
   const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
   let pending = "",
@@ -181,10 +201,12 @@ export async function streamReply(
         const v = JSON.parse(payload);
         if (
           owner !== session() ||
-          (v.requestId && v.requestId !== body.clientRequestId)
+          (v.clientRequestId ?? v.requestId) != null && (v.clientRequestId ?? v.requestId) !== body.clientRequestId
         )
           throw Error("Conversation changed.");
-        if (event === "error") throw Error(v.message || "Reply interrupted.");
+        if (event === "error") {
+          throw streamError(v);
+        }
         receive(event, v);
         if (event === "done") done = true;
       }

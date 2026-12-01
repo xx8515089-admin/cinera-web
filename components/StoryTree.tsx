@@ -145,20 +145,23 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
       return {scale,x:to.x-(from.x-c.x)*scale/c.scale,y:to.y-(from.y-c.y)*scale/c.scale};});
   }
   function local(e:{clientX:number;clientY:number}){const rect=viewport.current!.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function cancelHold() {clearTimeout(hold.current);}
+  useEffect(()=>cancelHold,[]);
   const topShadow=Math.min(1,Math.max(0,(20-camera.y-20*camera.scale)/56));
   return <dialog className="storyTree" ref={dialog} aria-label="Story tree" onCancel={e=>{e.preventDefault();if(inspect)setInspect(null);else close();}}>
     <div className="treeViewport" ref={viewport}
       onPointerDown={e=>{if(!fingers.current.size){dragged.current=false;travel.current=0;}fingers.current.set(e.pointerId,local(e));
-        (e.target as Element).setPointerCapture(e.pointerId);if(fingers.current.size>1)dragged.current=true;}}
+        (e.target as Element).setPointerCapture(e.pointerId);if(fingers.current.size>1){dragged.current=true;cancelHold();}}}
       onPointerMove={e=>{if(!fingers.current.has(e.pointerId))return;
         const before=[...fingers.current.values()];fingers.current.set(e.pointerId,local(e));const after=[...fingers.current.values()];
-        const a=center(before),b=center(after);travel.current+=Math.hypot(b.x-a.x,b.y-a.y);if(travel.current>4)dragged.current=true;
+        const a=center(before),b=center(after);travel.current+=Math.hypot(b.x-a.x,b.y-a.y);if(travel.current>4){dragged.current=true;cancelHold();}
         transform(a,b,before.length>1 && distance(before)>0 ? distance(after)/distance(before) : 1);}}
-      onPointerUp={e=>fingers.current.delete(e.pointerId)} onPointerCancel={e=>fingers.current.delete(e.pointerId)}
+      onPointerUp={e=>{cancelHold();fingers.current.delete(e.pointerId);}} onPointerCancel={e=>{cancelHold();fingers.current.delete(e.pointerId);}}
       onWheel={e=>transform(local(e),local(e),Math.exp(-e.deltaY*.002))}>
       <div className="treeCanvas" style={{width:map.width,height:map.height,transform:`translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`}}>
         <svg width={map.width} height={map.height} aria-hidden="true">{paths.map((edge,i)=><path key={edge.id}
-          d={connection(edge,i,paths,map)} fill="none" stroke={edge.toNodeId===current?"#dfcea8":"#a69a86"}
+          d={connection(edge,i,paths,map)} fill="none" stroke="#7e725c" strokeOpacity=".47"
           strokeWidth=".9" strokeDasharray="1.3 2.7" strokeLinecap="round"/>)}</svg>
         {scenes.map(n=>{
           const p=map.points.get(n.id)!, chapter=records(doc.chapters).findIndex(c=>c.id===n.chapterId);
@@ -166,12 +169,17 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
           const letters=new Set(incoming.map(e=>records(nodes.find(n=>n.id===e.fromNodeId)?.options).findIndex(o=>o.id===e.optionId)));
           const branch=letters.size===1 ? [...letters][0] : -1;
           return <button className="treeScene" key={n.id} aria-current={n.id===current?"step":undefined}
+            onPointerDown={e=>{if(e.button!==0 || fingers.current.size)return;cancelHold();
+              hold.current=setTimeout(()=>{dragged.current=true;setInspect(n);},500);}}
+            onContextMenu={e=>{e.preventDefault();cancelHold();dragged.current=true;setInspect(n);}}
             style={{left:p.x,top:p.y,width:map.w,height:map.h}} onClick={e=>{
               if(e.detail && dragged.current)return;
               const dest=sceneDestination(doc,n.id,storageKey,allEdges,pub);
               if(dest)replay(dest);else setInspect(n);
             }}><SceneArt node={n} pub={pub} source={source}/>{n.type==="ending" && <small>ENDING</small>}
-            <span className="treeCaption">{chapter>=0 && <span>Episode {String(doc.chapters[chapter].number || chapter+1).padStart(2,"0")}{branch>=0 && branch<26 ? " · "+String.fromCharCode(65+branch) : ""}</span>}{n.title}</span></button>;})}
+            <span className="treeCaption">{(chapter>=0 || branch>=0) && <span>{branch>=0 && branch<26
+              ? String.fromCharCode(65+branch) : "Episode "+String(doc.chapters[chapter]?.number || chapter+1).padStart(2,"0")}</span>}
+              <b>{n.title}</b></span></button>;})}
       </div>
     </div>
     <div className="treeTopShadow" aria-hidden="true" style={{opacity:topShadow}}/>
@@ -180,7 +188,13 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
       <button onClick={fit} disabled={!scenes.length} aria-label="View whole tree"><FlutterIcon name="arrowsOutSimple" size={21} /></button>
       <button onClick={focus} disabled={!point} aria-label="Locate current scene"><FlutterIcon name="crosshairSimple" size={21} /></button>
     </div><small>STORY TREE</small><h2>{title}</h2><p>{scenes.length}/{nodes.length} Scenes Discovered. {sync}</p></header>
-    <footer>Your Explored Paths<br/>Drag · Pinch to Explore</footer>
-    {inspect && <div className="treeInspect"><article><h3>{inspect.title}</h3><p>Play again from the beginning to explore a different path.</p><button onClick={()=>setInspect(null)}>Back to tree</button></article></div>}
+    <footer><span>Your Explored Paths<br/></span>Drag · Pinch to Explore</footer>
+    {inspect && <div className="treeInspect" role="dialog" aria-label={inspect.title}><article>
+      <div className="treeInspectArt"><SceneArt node={inspect} pub={pub} source={source}/></div>
+      <div><small>{inspect.id===current ? "CURRENT" : "DISCOVERED"} {inspect.type==="ending" ? "ENDING" : "SCENE"}</small>
+        <h3>{inspect.title}</h3>
+        {!sceneDestination(doc,inspect.id,storageKey,allEdges,pub) && <p>Play again from the beginning to explore a different path.</p>}
+        <button autoFocus onClick={()=>setInspect(null)}>Back to tree</button>
+      </div></article></div>}
   </dialog>;
 }

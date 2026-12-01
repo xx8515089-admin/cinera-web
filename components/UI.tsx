@@ -192,7 +192,7 @@ function closeSheet(dialog: HTMLDialogElement) {
 
 export function Sheet({ title, close, backAction, children, variant = "actions" }: {
   title: string; close: () => void; backAction?: () => void; children: React.ReactNode;
-  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "confirmation" | "more" | "report" | "subscription" | "payment";
+  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; height: number } | null>(null);
@@ -231,14 +231,20 @@ export function Sheet({ title, close, backAction, children, variant = "actions" 
       <div className="sheet">
         <div className="sheetHead"
           onPointerDown={event => {
-            if (variant !== "radio" || (event.target as Element).closest("button")) return;
+            if ((variant !== "radio" && variant !== "completion") || (event.target as Element).closest("button")) return;
             drag.current = {y: event.clientY, height: dialog.current!.offsetHeight};
             event.currentTarget.setPointerCapture(event.pointerId);
           }}
           onPointerMove={event => {
-            if (drag.current) dialog.current?.style.setProperty("--radio-height", (drag.current.height + drag.current.y - event.clientY) + "px");
+            if (!drag.current) return;
+            const dy = event.clientY - drag.current.y;
+            if (variant === "completion") dialog.current?.style.setProperty("--completion-drag", Math.max(0, dy) + "px");
+            else dialog.current?.style.setProperty("--radio-height", (drag.current.height - dy) + "px");
           }}
-          onLostPointerCapture={() => { drag.current = null; }}>
+          onPointerUp={event => {
+            if (variant === "completion" && drag.current && event.clientY - drag.current.y > drag.current.height / 3) close();
+          }}
+          onLostPointerCapture={() => { drag.current = null; dialog.current?.style.removeProperty("--completion-drag"); }}>
           {backAction && <button className="loginBack" aria-label="Back" onClick={backAction}><FlutterIcon name="arrowLeft" size={18} /></button>}
           <h2 id={titleId}>{title}</h2>
           {variant !== "confirmation" && <button aria-label="Close" onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}

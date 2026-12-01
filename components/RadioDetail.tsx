@@ -33,6 +33,8 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const [active, setActive] = useState(startPlaying), [playing, setPlaying] = useState(false);
   const [currentTime, setTime] = useState(0), [duration, setDuration] = useState(0);
   const [confirmManual, setConfirmManual] = useState(false);
+  const [previewPart, previewSegment] = useState<number | null>(null);
+  const transcript = useRef<HTMLElement>(null);
   const [fault, setFault] = useState("");
   const audio = useRef<HTMLAudioElement>(null), music = useRef<HTMLAudioElement>(null);
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -79,6 +81,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     clearTimeout(delay.current);
     if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) setSlot(1-slot);
     else if (i !== index || !fresh(grant)) req.retry();
+    previewSegment(null);
     pendingSeek.current = 0;
     resumeOnLoad.current = true;
     setFault(""); showSheet(false);
@@ -122,6 +125,23 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     else if (audio.current) audio.current.currentTime = target;
     setTime(target);
   }
+  useEffect(() => {
+    if (playing && previewPart === null)
+      transcript.current?.querySelector(".radioParagraph [aria-current=true]")?.scrollIntoView({block:"nearest"});
+  }, [part, playing, previewPart]);
+  function startSegment(i: number) {
+    clearTimeout(delay.current);
+    previewSegment(null);
+    resumeOnLoad.current = true;
+    pendingSeek.current = 0;
+    setFault(""); setTime(0);
+    if (part === i && audio.current && fresh(grant) && !req.error) {
+      audio.current.currentTime = 0;
+      if (active) void audio.current.play().catch(()=>setFault("Unable to play this episode."));
+    }
+    if (!fresh(grant) || req.error) req.retry();
+    setPart(i); setActive(true);
+  }
   const problem = error || fault || req.error || (active && req.data && !src ? "This published episode is unavailable." : "");
   return <div className="radioDetail">
     <div className="radioArt" aria-hidden="true"><Cover src={detail.cover || detail.banner} /><Cover src={detail.cover || detail.banner} /></div>
@@ -135,11 +155,18 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>
-      <article><h1>{detail.title}</h1>{problem && <p role="alert">{problem}</p>}
+      <article ref={transcript}><h1>{detail.title}</h1>{problem && <p role="alert">{problem}</p>}
         <small>{(detail.tags || []).join(" · ")}</small>
         {!parts.some(p=>p.transcript?.text) && <p>{detail.description}</p>}
         {episode && <h2>{episode.title}</h2>}
-        {parts.some(p=>p.transcript?.text) ? parts.map((p,i)=><p key={i} aria-current={i===part}>{p.transcript?.text}</p>) : <p>{episode?.description}</p>}
+        {parts.some(p=>p.transcript?.text) ? parts.map((p,i)=>p.transcript?.text && <div className="radioParagraph" key={i}>
+          <button aria-current={i===part} aria-pressed={previewPart===i} onClick={()=>previewSegment(i)}>{p.transcript.text}</button>
+
+        </div>) : <p>{episode?.description}</p>}
+        {previewPart !== null && <div className="radioParagraphActions"><button onClick={()=>{
+          previewSegment(null);
+          transcript.current?.querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest"});
+        }}>Return</button><button onClick={()=>startSegment(previewPart)}>Start Here</button></div>}
       </article>
     </div>
     {slots.flatMap((e,i) => {

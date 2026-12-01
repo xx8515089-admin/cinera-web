@@ -115,7 +115,8 @@ export function sceneDestination(doc:Row, target:string, key:string, edges:Row[]
   if (point?.engine?.state?.currentNodeId === target && point.manifestHash === pub.manifestHash) return point;
   const nodes = records(doc.nodes);
   if (records(doc.variables).length || records(doc.flags).length || nodes.some(n=>!["normal","choice","ending"].includes(n.type))) return null;
-  const root = doc.entryNodeId || doc.chapters?.[0]?.entryNodeId;
+  const root = doc.entryNodeId;
+  if (!root) return null;
   const pending:{id:string; path:Row[];events:Row[]}[]=[{id:root,path:[],events:[{type:"ENTER",nodeId:root}]}];
   const seen=new Set([root]);
   for (const {id,path,events} of pending) {

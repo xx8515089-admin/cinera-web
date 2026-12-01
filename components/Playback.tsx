@@ -28,6 +28,7 @@ import Story from "./Story";
 import EpisodeProgress from "./EpisodeProgress";
 import VideoPager from "./VideoPager";
 import RadioDetail from "./RadioDetail";
+import CompletionSheet from "./CompletionSheet";
 import ShortDetail from "./ShortDetail";
 import VideoControls, { useSubtitles } from "./VideoControls";
 import { readHistory, writeHistory } from "../lib/history";
@@ -213,7 +214,7 @@ export function EpisodePlayer({
   previous,
   scope,
   index,
-  openEpisodes,
+  openEpisodes, feedFooter,
   preview = false,
   active = true,
   onEnded,
@@ -229,6 +230,7 @@ export function EpisodePlayer({
   scope: string;
   index: number;
   openEpisodes?: () => void;
+  feedFooter?: React.ReactNode;
   preview?: boolean;
   active?: boolean;
   onEnded?: () => void;
@@ -376,11 +378,11 @@ export function EpisodePlayer({
       lock(false);
     }
   }
-  const footer = openEpisodes && <>
+  const footer = feedFooter ?? (openEpisodes && <>
               <strong>{detail.title}</strong>
               {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
               <button onClick={openEpisodes}>Episodes {String(index + 1).padStart(2, "0")}</button>
-            </>;
+            </>);
   return (
     <div className="videoStage" ref={stage} data-active={active}>
       {grant && block === "play" ? (
@@ -558,6 +560,13 @@ export function Detail({
     d.publishedReleaseId,
     d.manifestHash,
   ].join(":");
+  let canContinue = false;
+  if (type === "4" && episode === undefined) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storyKey) || "null");
+      canContinue = !!saved?.engine?.state?.currentNodeId && saved.manifestHash === d.manifestHash && !saved.engine.finished && !saved.replayPath;
+    } catch { /* An unreadable checkpoint cannot be resumed. */ }
+  }
   const chapter = episode?.startsWith("chapter-")
     ? episode.slice(8)
     : undefined;
@@ -572,14 +581,14 @@ export function Detail({
           <CharacterEntry key={id} work={id} />
         </header>
         <div className="storyMenuScroll"><article>
-          <h1>{d.title}</h1>
+          <h1 data-long={d.title?.length > 20}>{d.title}</h1>
           <small>INTERACTIVE STORY</small>
           {d.description && <p>{d.description}</p>}
           {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
           <div className="storyMenuActions">
             <button onClick={() => play(0)}>
               {Number(d.style) !== 1 && <FlutterIcon name="play" size={18} />}
-              {Number(d.style) === 1 ? (localStorage.getItem(storyKey) ? "CONTINUE  ›" : "BEGIN  ›") : (localStorage.getItem(storyKey) ? "Continue" : "Start Game")}
+              {Number(d.style) === 1 ? (canContinue ? "CONTINUE  ›" : "BEGIN  ›") : (canContinue ? "Continue" : "Start Game")}
             </button>
 
           </div>
@@ -594,16 +603,18 @@ export function Detail({
           (row) => String(row.itemKey) === id && String(row.itemType) === type,
         )?.episode,
       ) || 0;
+    const currentEpisode = Math.max(0, Math.min(last, eps.length - 1));
     const previewUrl = mediaUrl(d.previewVideo || d.trailerUrl);
     return (
       <ShortDetail
         detail={d}
         episodes={eps}
+        currentEpisode={currentEpisode}
         saved={saved}
         busy={busy}
         collect={collect}
         error={error}
-        watch={(i) => play(i ?? Math.min(last, eps.length - 1))}
+        watch={(i) => play(i ?? currentEpisode)}
         locked={(e) => access(e, !!session(), isMember(info)) !== "play"}
         preview={
           previewUrl ? (
@@ -678,9 +689,9 @@ export function Detail({
                   }}
                 />;
               }} />
-              {completed && <Sheet title="Series completed" variant="confirmation" close={() => setCompleted(false)}>
-                <button className="primary" onClick={() => setCompleted(false)}>Done</button>
-              </Sheet>}
+              {completed && <CompletionSheet skitId={id}
+                dramaId={current.dramaId ?? current.episodeId ?? current.id ?? current.episodeNumber ?? n + 1}
+                close={() => setCompleted(false)} />}
           </div>
 
         </>

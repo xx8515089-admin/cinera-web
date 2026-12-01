@@ -1,12 +1,13 @@
 "use client";
 import FlutterIcon from "./FlutterIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, go, mediaUrl, records, Row, useData } from "../lib/client";
 import { writeHistory } from "../lib/history";
 import { attachHls, detachHls } from "../lib/hlsPlayback";
 import { API_BASE } from "../lib/transport";
 import { PlaybackButton, Spinner } from "./UI";
 import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
+import { storyOpening } from "../lib/storyEntry";
 import StoryTree from "./StoryTree";
 import { readStoryValue, storyCloud } from "../lib/storyProgress";
 function storyMediaUrl(value: unknown) {
@@ -79,21 +80,28 @@ async function storySource(pub: Row, mediaId: string, signal: AbortSignal, posit
 
 type StoryProps = { detail: Row; scope: string; chapter?: string; playing: boolean };
 export default function Story(props: StoryProps) {
+  const ids = {
+    capabilities:"hls-fmp4",
+    itemKey: props.detail.itemKey,
+    publishedReleaseId: props.detail.publishedReleaseId,
+    ...(props.detail.manifestHash ? { manifestHash: props.detail.manifestHash } : {}),
+  };
+  const request = useData("interactive/v1/play/manifest", ids);
   // Going back to the menu needs a fresh engine; going forward adopts its prepared iframe.
   const [session, setSession] = useState({ playing: props.playing, generation: 0 });
   if (session.playing !== props.playing)
     setSession({ playing: props.playing, generation: session.generation + (props.playing ? 0 : 1) });
-  const [replay, setReplay] = useState<{point:Row;generation:number} | null>(null);
-  return <StoryPlayer destination={replay?.generation === session.generation ? replay.point : null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={session.generation + ":" + (props.chapter ?? "")} {...props} />;
+  const [replay, setReplay] = useState<{point:Row|null;generation:number} | null>(null);
+  return <StoryPlayer request={request} destination={replay?.generation === session.generation ? replay.point : null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={session.generation + ":" + (props.chapter ?? "")} {...props} />;
 }
-function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }: StoryProps & {destination:Row|null;onReplay:(point:Row)=>void}) {
-  const ids = {
-    capabilities:"hls-fmp4",
-    itemKey: detail.itemKey,
-    publishedReleaseId: detail.publishedReleaseId,
-    ...(detail.manifestHash ? { manifestHash: detail.manifestHash } : {}),
-  };
-  const request = useData("interactive/v1/play/manifest", ids);
+function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
+  // Keep the server identity/hash for media and progress. Only the runtime view
+  // uses the catalog opening, including during menu warm-up and scene replay.
+  const publication = useMemo(() => {
+    const pub = request.data, doc = pub?.manifest?.document;
+    if (!doc) return pub;
+    return {...pub, manifest:{...pub.manifest, document:{...doc, entryNodeId:storyOpening(doc)}}};
+  }, [request.data]);
   const ref = useRef<HTMLIFrameElement>(null),
     [loaded, ready] = useState(false),
     [state, set] = useState<Row>({}),
@@ -102,6 +110,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
     [rate, setRate] = useState(1),
     [error, fail] = useState("");
   const checkpointRejected = useRef(false);
+  const discardingCheckpoint = useRef(false);
   const modalOpen = useRef(false);
   const saveBeforeLeave = useRef<() => void>(() => {});
   const host = () => ref.current?.contentWindow as Host | undefined;
@@ -123,7 +132,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
     return () => { ctl.abort(); prepared.current = null; };
   }, [detail, scope, chapter, destination]);
   useEffect(() => {
-    const pub = request.data, w = host();
+    const pub = publication, w = host();
     if (!enteredFromMenu.current || !loaded || !pub || !w || document.hidden) return;
     const manifest = pub.manifest, hash = pub.manifestHash, release = pub.publishedReleaseId;
     if (pub.itemType !== 4 || pub.itemKey !== detail.itemKey || release !== detail.publishedReleaseId ||
@@ -154,10 +163,10 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
       });
     });
     return () => { ctl.abort(); prepared.current = null; };
-  }, [loaded, request.data, detail, scope]);
+  }, [loaded, publication, detail, scope]);
   useEffect(() => {
     const w = host(),
-      pub = request.data;
+      pub = publication;
     if (!playing || !loaded || !pub || !w) return;
     const manifest = pub.manifest,
       hash = pub.manifestHash,
@@ -174,6 +183,10 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
       )
     ) {
       fail("The published story has changed.");
+      return;
+    }
+    if (!manifest.document?.entryNodeId) {
+      fail("The opening scene of this story is unavailable.");
       return;
     }
     const key = ["story", scope, detail.itemKey, release, hash].join(":");
@@ -229,7 +242,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
       if (msg.event === "checkpointRejected") checkpointRejected.current = true;
       if (["failed", "playbackError", "checkpointRejected"].includes(msg.event))
         fail("Unable to play this scene.");
-      if (msg.event === "checkpoint") {
+      if (msg.event === "checkpoint" && !discardingCheckpoint.current) {
         const engine = msg.checkpoint.engine;
         const node = records(manifest.document.nodes).find(n => n.id === engine?.state?.currentNodeId);
         const clipId = node?.clipIds?.[engine?.clipIndex];
@@ -296,7 +309,9 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
         localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) ||
           "null",
       );
-      if (chapter && !saved && chapter !== detail.chapters?.[0]?.id) {
+      if (saved?.engine?.finished && !destination && !chapter) saved = null;
+      const openingChapter = records(manifest.document.nodes).find(node => node.id === manifest.document.entryNodeId)?.chapterId;
+      if (chapter && !saved && chapter !== openingChapter) {
         fail("Continue the story to unlock this chapter.");
         return;
       }
@@ -309,7 +324,9 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
     const visibility = () => { if (!modalOpen.current) w.setContentPlaybackActive(!document.hidden, true); };
     visibility();
     events = [...records(saved?.events)];
-    run = cloud.run(events, chapter);
+    const startNode = events[0]?.nodeId ?? manifest.document.entryNodeId;
+    const startChapter = records(manifest.document.nodes).find(node => node.id === startNode)?.chapterId;
+    run = cloud.run(events, startChapter ?? chapter);
     window.addEventListener("online",flush);
     document.addEventListener("visibilitychange",flush);
     flush();
@@ -340,7 +357,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
       // The bridge publishes the final checkpoint synchronously during teardown.
       try { w.destroyContentPlayback(); } finally { ctl.abort(); }
     };
-  }, [playing, loaded, request.data, detail, scope, chapter, destination]);
+  }, [playing, loaded, publication, detail, scope, chapter, destination]);
   const command = (type: string, id?: string) => {
     if (document.hidden || modalOpen.current) return false;
     return host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
@@ -352,7 +369,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
   }, [controlsVisible, state.paused, state.buffering, treeOpen, rate]);
   const problem = error || request.error || state.error;
   const loading = !problem && (!state.visitId || (state.buffering && !state.paused && !state.choiceReady));
-  const branchCut = Number(request.data?.style ?? detail.style) === 1;
+  const branchCut = Number(publication?.style ?? detail.style) === 1;
   const ending = state.nodeType === "ending" && state.ready;
   const choices = records(state.choices);
   const choosing = !problem && state.choiceReady && choices.length > 0;
@@ -383,7 +400,7 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
     const animation = ref.current?.animate(frames, 320);
     return () => animation?.cancel();
   }, [choosing, state.visitId]);
-  const chapters = records(request.data?.manifest?.document?.chapters ?? detail.chapters);
+  const chapters = records(publication?.manifest?.document?.chapters ?? detail.chapters);
   const current = chapters.find(c => c.id === state.chapterId);
   const chapterLabel = current?.number ? "Chapter " + current.number : current?.title;
   const toolsVisible = controlsVisible || state.paused;
@@ -431,23 +448,24 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
     if (checkpointRejected.current) return restart();
     if (state.visitId && command("retry")) { fail(""); return; }
     if (chapter && state.visitId) go(menuPath + "/watch/0");
-    else location.reload();
+    else onReplay(null);
   }
   function restart() {
+    discardingCheckpoint.current = true;
     localStorage.removeItem(
       [
         "story",
         scope,
         detail.itemKey,
         detail.publishedReleaseId,
-        request.data?.manifestHash,
+        publication?.manifestHash,
       ].join(":"),
     );
     if (chapter) go(menuPath + "/watch/0");
-    else location.reload();
+    else onReplay(null);
   }
   return (
-    <div className="story" hidden={!playing} data-style={request.data?.style ?? detail.style}>
+    <div className="story" hidden={!playing} data-style={publication?.style ?? detail.style}>
       <iframe
         ref={ref}
         src="/story/index.html"
@@ -520,9 +538,9 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
         {!problem && <button onClick={openTree}>Explore other paths</button>}
         <button onClick={menu}>Story menu</button>
       </div>}
-      {treeOpen && request.data && <StoryTree pub={request.data} title={detail.title} current={state.nodeId}
+      {treeOpen && publication && <StoryTree pub={publication} title={detail.title} current={state.nodeId}
         visited={state.visitedNodeIds ?? []} edges={records(state.traversedEdges)} source={storySource}
-        storageKey={["story",scope,detail.itemKey,detail.publishedReleaseId,request.data.manifestHash].join(":")}
+        storageKey={["story",scope,detail.itemKey,detail.publishedReleaseId,publication.manifestHash].join(":")}
         close={closeTree} replay={point=>{pendingReplay.current=point;closeTree();}} ending={ending}/>}
     </div>
   );
