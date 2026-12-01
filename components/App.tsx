@@ -125,7 +125,7 @@ function Shell({
     }
   }, [cacheKey]);
   const fresh = useData("skit/v2/init"),
-    user = useData(session() ? "user/info" : null),
+    user = useData(scope === "guest" ? null : "user/info"),
     info = user.data || {};
   const valid = records(fresh.data?.init).length > 0;
   const data = valid ? fresh.data : cached;
