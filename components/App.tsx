@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
@@ -87,7 +88,7 @@ function Feed({
               next={() => move(i + 1)} />
             <div className="feedTitle">
               <b>{item.skitName || item.title}</b>
-              <button onClick={() => go("/detail/2/" + (item.skitId ?? item.seriesId ?? item.id))}>Episodes ›</button>
+              <button onClick={() => go("/detail/2/" + (item.skitId ?? item.seriesId ?? item.id))}>Episodes <FlutterIcon name="caretRight" size={14} /></button>
             </div>
           </>;
         }} />
@@ -189,7 +190,7 @@ function Shell({
         ) : page === "search" ? (
           <Search genres={records(home.data?.genre)} />
         ) : page === "characters" ? (
-          <Characters work={a} scope={scope} character={b} loginThen={loginThen}/>
+          <Characters key={JSON.stringify([scope,a,b])} work={a} scope={scope} character={b} loginThen={loginThen}/>
         ) : page === "detail" ? (
           <Detail
             type={a}

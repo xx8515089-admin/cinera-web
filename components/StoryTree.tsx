@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { attachHls } from "../lib/hlsPlayback";
 import { records, Row } from "../lib/client";
@@ -175,9 +176,9 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
     </div>
     <div className="treeTopShadow" aria-hidden="true" style={{opacity:topShadow}}/>
     <header><div className="treeToolbar" role="group" aria-label="Story tree controls">
-      <button onClick={close} aria-label={ending?"Back to ending":"Back to player"}><svg viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button>
-      <button onClick={fit} disabled={!scenes.length} aria-label="View whole tree"><svg viewBox="0 0 24 24"><path d="M5 10V5h5m4 0h5v5m0 4v5h-5m-4 0H5v-5M5 5l5 5m9-5-5 5m5 9-5-5m-9 5 5-5"/></svg></button>
-      <button onClick={focus} disabled={!point} aria-label="Locate current scene"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button>
+      <button onClick={close} aria-label={ending?"Back to ending":"Back to player"}><FlutterIcon name="caretLeft" size={21} /></button>
+      <button onClick={fit} disabled={!scenes.length} aria-label="View whole tree"><FlutterIcon name="arrowsOutSimple" size={21} /></button>
+      <button onClick={focus} disabled={!point} aria-label="Locate current scene"><FlutterIcon name="crosshairSimple" size={21} /></button>
     </div><small>STORY TREE</small><h2>{title}</h2><p>{scenes.length}/{nodes.length} Scenes Discovered. {sync}</p></header>
     <footer>Your Explored Paths<br/>Drag · Pinch to Explore</footer>
     {inspect && <div className="treeInspect"><article><h3>{inspect.title}</h3><p>Play again from the beginning to explore a different path.</p><button onClick={()=>setInspect(null)}>Back to tree</button></article></div>}

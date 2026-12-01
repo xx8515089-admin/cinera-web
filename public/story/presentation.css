@@ -1,6 +1,8 @@
+@font-face{font-family:Commissioner;src:url(/fonts/Commissioner-Regular.ttf)}
+@font-face{font-family:Commissioner;src:url(/fonts/Commissioner-Bold.ttf);font-weight:700}
 /* The film fills the original native story stage. Chrome/choices/endings are
    rendered by the shared Flutter presentation, never by the authoring toolbar. */
-html,body,#root{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#f1e8da;font-family:system-ui;overscroll-behavior:none}
+html,body,#root{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#f1e8da;font-family:Commissioner,system-ui,sans-serif;overscroll-behavior:none}
 *{box-sizing:border-box}
 #root{position:relative}
 #title,#status,#error,#controls,#app-error,.interactive-v2-status,.interactive-v2-error,.interactive-v2-player>.interactive-v2-toolbar{display:none!important}

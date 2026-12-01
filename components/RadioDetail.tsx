@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon, { RadioEpisodesIcon } from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { back, mediaUrl, records, Row, useData } from "../lib/client";
 import { API_BASE } from "../lib/transport";
@@ -124,13 +125,13 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const problem = error || fault || req.error || (active && req.data && !src ? "This published episode is unavailable." : "");
   return <div className="radioDetail">
     <div className="radioArt" aria-hidden="true"><Cover src={detail.cover || detail.banner} /><Cover src={detail.cover || detail.banner} /></div>
-    <header><button onClick={back} aria-label="Back"><img src="/images/CaretLeft.png" width="20" alt="" /></button>
-      <button onClick={() => showSheet(true)} aria-label="Episodes List">☷</button></header>
+    <header><button onClick={back} aria-label="Back"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 1-8 7 8 7"/></svg></button>
+      <button onClick={() => showSheet(true)} aria-label="Episodes List"><RadioEpisodesIcon outlined /></button></header>
     <div className="radioBody">
       <div className="radioControls">
-        <button onClick={() => showSheet(true)} aria-label="Episodes List">☷</button>
-        <button onClick={toggle} disabled={!episode || (active && req.loading)} aria-label={playing ? "Pause" : "Play"}>{active && req.loading ? <Spinner /> : playing ? "Ⅱ" : "▶"}</button>
-        <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}>{saved ? "★" : "☆"}</button>
+        <button onClick={() => showSheet(true)} aria-label="Episodes List"><RadioEpisodesIcon /></button>
+        <button onClick={toggle} disabled={!episode || (active && req.loading)} aria-label={playing ? "Pause" : "Play"}>{active && req.loading ? <Spinner /> : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
+        <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}><FlutterIcon name={saved ? "star_rounded" : "star_border_rounded"} /></button>
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>

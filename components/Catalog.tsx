@@ -284,7 +284,7 @@ export function Catalog({
               <h2>{m.title || m.subtitle}</h2>
               {truth(m.more) && (
                 <button aria-label="More" onClick={() => go("/more/" + m.id)}>
-                  ›
+                  <img src="/images/arrow-right.png" width="24" height="24" alt="" />
                 </button>
               )}
             </div>

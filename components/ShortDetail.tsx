@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { back, type Row } from "../lib/client";
 import { Cover, EpisodeSheet } from "./UI";
@@ -84,7 +85,7 @@ export default function ShortDetail({
         disabled={!preview}
         onClick={() => showPreview(true)}
       >
-        ▶
+        <FlutterIcon name="play_arrow_rounded" size={32} />
       </button>
       <div
         className="glassPanel"

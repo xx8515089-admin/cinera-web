@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useState } from "react";
 import { api, records, Row, useData } from "../lib/client";
 import { Empty, Notice, Sheet } from "./UI";
@@ -63,7 +64,7 @@ export default function Subscriptions({
       {["active","inactive"].map(group => records(state.data?.[group]).length > 0 && <section key={group}>
         <h2>{group === "active" ? "Active" : "Inactive"}</h2>
         {records(state.data?.[group]).map(v => <button className="subscriptionTile" key={v.orderId} onClick={()=>{inspect(v);fail("");}}>
-          <span><strong>{v.name || "Subscription"}</strong><small>{v.description || v.payName}</small></span><span>›</span></button>)}
+          <span><strong>{v.name || "Subscription"}</strong><small>{v.description || v.payName}</small></span><FlutterIcon name="caretRight" size={16} /></button>)}
       </section>)}
       {detail && !action && !options && <Sheet title={detail.name || "Subscription"} variant="subscription" close={()=>inspect(undefined)}>
         <p>{detail.description || detail.payName}</p><p>{detail.currency || "USD"} {Number(detail.price||0).toFixed(2)} · {detail.payName}</p>

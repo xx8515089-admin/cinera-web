@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import {
   access,
@@ -567,7 +568,7 @@ export function Detail({
       {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
-          <button aria-label="Back" onClick={back}><img width="20" height="20" src="/images/CaretLeft.png" alt="" /></button>
+          <button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button>
           <CharacterEntry key={id} work={id} />
         </header>
         <div className="storyMenuScroll"><article>
@@ -577,7 +578,7 @@ export function Detail({
           {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
           <div className="storyMenuActions">
             <button onClick={() => play(0)}>
-              <span aria-hidden="true">▶</span>
+              {Number(d.style) !== 1 && <FlutterIcon name="play" size={18} />}
               {Number(d.style) === 1 ? (localStorage.getItem(storyKey) ? "CONTINUE  ›" : "BEGIN  ›") : (localStorage.getItem(storyKey) ? "Continue" : "Start Game")}
             </button>
 
@@ -644,7 +645,7 @@ export function Detail({
           onClick={() => play(i)}
         >
           {type === "2" && access(e, !!session(), isMember(info)) !== "play"
-            ? "🔒 "
+            ? <img src="/images/lock.png" width="14" height="14" alt="" />
             : ""}
           {e.episodeNumber ?? e.sort ?? i + 1}
         </button>
@@ -698,10 +699,10 @@ export function Detail({
                 disabled={!eps.length && type !== "4"}
                 onClick={() => play(0)}
               >
-                {type === "3" ? "▶　Play" : "▶　Watch Now"}
+                <FlutterIcon name="play_arrow_rounded" size={20} /> {type === "3" ? "Play" : "Watch Now"}
               </button>
               <button disabled={busy} onClick={collect}>
-                {saved ? "✓ Collected" : "+ Collect"}
+                <FlutterIcon name={saved ? "check_rounded" : "add_rounded"} /> {saved ? "Collected" : "Collect"}
               </button>
             </div>
             <h2>

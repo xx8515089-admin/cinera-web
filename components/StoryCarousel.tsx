@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, go, link, Row, session, truth, useData } from "../lib/client";
 import { Cover } from "./UI";
@@ -37,7 +38,7 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
       <button className="cardArt" aria-label={item.title} onClick={open}>
         <Cover src={item.cover || item.banner} />
       </button>
-      <span className="pick">✧　EDITOR’S PICK</span>
+      <span className="pick"><FlutterIcon name="sparkle" size={10} /> EDITOR’S PICK</span>
       <div className="cardInfo">
         <div>
           {+item.score > 0 && +item.score <= 10 && (
@@ -53,7 +54,7 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
         </div>
         <h2 onClick={open}>{item.title}</h2>
         <div className="cardActions">
-          <button onClick={open}>▶　Start your story</button>
+          <button onClick={open}><FlutterIcon name="play_arrow_rounded" size={18} /> Start your story</button>
           <button
             aria-label={
               collected ? "Remove from collection" : "Add to collection"
@@ -62,7 +63,7 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
             disabled={busy}
             onClick={toggle}
           >
-            {collected ? "✓" : "＋"}
+            <FlutterIcon name={collected ? "check_rounded" : "add_rounded"} />
           </button>
         </div>
         {error && <small role="alert">{error}</small>}

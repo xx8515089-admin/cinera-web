@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, go, mediaUrl, records, Row, useData } from "../lib/client";
 import { writeHistory } from "../lib/history";
@@ -464,11 +465,11 @@ function StoryPlayer({ detail, scope, chapter, playing, destination, onReplay }:
       />
       <div className="storyShade" />
       {!ending && <div className="storyTop">
-        <button aria-label="Back" onClick={menu}><img src="/images/CaretLeft.png" alt="" /></button>
+        <button aria-label="Back" onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>
         {toolsVisible && <>
           {!branchCut && <div className="storyHeading"><strong>{detail.title}</strong><small>{chapterLabel}</small></div>}
           <button className="storySpeed" aria-label={"Playback speed " + rate + "×"} onClick={changeRate}>{rate}×</button>
-          <button aria-label="Story tree" onClick={openTree}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M12 7v5H5v5m7-5h7v5"/><circle cx="12" cy="4" r="3"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/></svg></button>
+          <button aria-label="Story tree" onClick={openTree}><FlutterIcon name="treeStructure" size={19} /></button>
 
         </>}
       </div>}

@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, mediaUrl, Row, session, truth } from "../lib/client";
 import { Sheet } from "./UI";
@@ -203,7 +204,7 @@ export default function VideoControls({
           onClick={() => action("like")}
         >
           <img
-            src={"/images/" + (liked ? "active_heart" : "heart") + ".png"}
+            src={"/images/" + (liked ? "active-thumbs_up" : "thumbs_up") + ".png"}
             alt=""
           />
         </button>
@@ -219,10 +220,10 @@ export default function VideoControls({
           />
         </button>
         <button aria-label="Share" onClick={share}>
-          ↗
+          <FlutterIcon name="share_rounded" size={26} />
         </button>
         <button aria-label="More" onClick={() => show("More")}>
-          •••
+          <FlutterIcon name="more_horiz_rounded" size={28} />
         </button>
       </div>
       {emoji && (
@@ -230,7 +231,7 @@ export default function VideoControls({
           {emoji}
         </div>
       )}
-      {fast && <div className="toast fastForwardHint">▶▶ 2×</div>}
+      {fast && <div className="toast fastForwardHint"><FlutterIcon name="play_arrow_rounded" size={14} /><FlutterIcon name="play_arrow_rounded" size={14} /> 2×</div>}
       {note && (
         <div className="toast" role="status">
           {note}

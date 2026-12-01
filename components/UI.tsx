@@ -1,11 +1,12 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { back, go, link, mediaUrl, Row } from "../lib/client";
 export function Head({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
     <header className="bar">
       <button aria-label="Back" onClick={back}>
-        ‹
+        <img src="/images/CaretLeft.png" width="24" height="24" alt="" />
       </button>
       <strong>{title}</strong>
       {action ?? <span />}
@@ -19,10 +20,7 @@ export function Spinner() {
 export function PlaybackButton({ paused, onClick }: { paused: boolean; onClick: () => void }) {
   return (
     <button type="button" className="centerPlayback" aria-label={paused ? "Resume" : "Pause"} onClick={onClick}>
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-        {paused ? <path d="M8 5.8a1.2 1.2 0 0 1 1.85-1l9.1 6.2a1.2 1.2 0 0 1 0 2l-9.1 6.2a1.2 1.2 0 0 1-1.85-1z" />
-          : <path d="M6 5h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm9 0h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />}
-      </svg>
+      <FlutterIcon name={paused ? "play_arrow_rounded" : "pause_rounded"} />
     </button>
   );
 }
@@ -69,7 +67,7 @@ function TrendingCard({ item, mixed }: { item: Row; mixed: boolean }) {
     <button className="trendingCard" onClick={() => go(link(item))}>
       <span className="trendingArt">
         <Cover src={item.cover || item.banner} />
-        <span aria-hidden="true" className="trendingPlay">▶</span>
+        <span aria-hidden="true" className="trendingPlay"><FlutterIcon name="play_arrow_rounded" size={32} /></span>
       </span>
       <span className="trendingFoot">
         <span className="trendingText">
@@ -146,7 +144,7 @@ export function EpisodeSheet({ episodes, current, locked, play, close }: {
       const number = numberAt(ep, i);
       if (Math.floor((number - 1) / 20) !== group) return null;
       return <button key={ep.dramaId ?? i} aria-pressed={i === current} onClick={() => play(i)}>
-        {locked(ep) && <small aria-label="Locked">🔒</small>}{number}
+        {locked(ep) && <small aria-label="Locked"><img src="/images/lock.png" width="14" height="14" alt="" /></small>}{number}
       </button>;
     })}</div>
   </Sheet>;
@@ -241,9 +239,9 @@ export function Sheet({ title, close, backAction, children, variant = "actions" 
             if (drag.current) dialog.current?.style.setProperty("--radio-height", (drag.current.height + drag.current.y - event.clientY) + "px");
           }}
           onLostPointerCapture={() => { drag.current = null; }}>
-          {backAction && <button className="loginBack" aria-label="Back" onClick={backAction}>←</button>}
+          {backAction && <button className="loginBack" aria-label="Back" onClick={backAction}><FlutterIcon name="arrowLeft" size={18} /></button>}
           <h2 id={titleId}>{title}</h2>
-          {variant !== "confirmation" && <button aria-label="Close" onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : "×"}</button>}
+          {variant !== "confirmation" && <button aria-label="Close" onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}
         </div>
         <div className="sheetBody">{children}</div>
       </div>
@@ -287,21 +285,12 @@ export function Nav({ active }: { active: string }) {
     };
   }, [active]);
   return (
-    <nav>
+    <nav className="bottomNav">
       <button
         className={"glass playTab " + (active === "play" ? "selected" : "")}
         onClick={() => go("/play")}
       >
-        <svg
-          viewBox="0 0 28 24"
-          width="26"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
-          <path d="M8 5h12c4 0 5 5 6 11s-3 8-7 1H9c-4 7-8 5-7 0S4 5 8 5Z" />
-          <path d="M6 10h6m-3-3v6m9-3h1m2 3h1" />
-        </svg>
+        <FlutterIcon name="gameController" size={26} />
         Play
       </button>
       <div

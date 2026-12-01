@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { createPortal } from "react-dom";
 import { prepareChatLogin } from "../lib/chat";
 import Subscriptions from "./Subscriptions";
@@ -144,7 +145,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
         {step !== "email" && <LoginField name="Password" type={visible ? "text" : "password"}
           autoComplete={step === "login" ? "current-password" : "new-password"} value={pw} onChange={e => password(e.target.value)}>
           <button type="button" aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible} onClick={() => reveal(!visible)}>
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>{!visible && <path d="m3 3 18 18"/>}</svg>
+            <FlutterIcon name={visible ? "visibility_rounded" : "visibility_off_rounded"} size={19} />
           </button>
         </LoginField>}
         {step === "login" && <button className="loginForgot" type="button" onClick={() => {say("");set("reset");}}>Forgot Password?</button>}
@@ -343,13 +344,13 @@ export function ProfilePage({
                     dispatchEvent(new Event("languagechange"));
                   }}
                 >
-                  <span>{v}{translation && <small>{translation}</small>}</span>{language === k && "✓"}
+                  <span>{v}{translation && <small>{translation}</small>}</span>{language === k && <FlutterIcon name="check_rounded" size={18} />}
                 </button>
               ))}
             </div>
           )}
           {id === "account" && <div className="accountGroup">
-            <button disabled={infoLoading || !!(boundEmail || info.bindEmail)} onClick={() => {say("");showBinding(true);}}>Bind Email <span>{boundEmail || info.bindEmail || "›"}</span></button>
+            <button disabled={infoLoading || !!(boundEmail || info.bindEmail)} onClick={() => {say("");showBinding(true);}}>Bind Email <span>{boundEmail || info.bindEmail || <FlutterIcon name="caretRight" size={16} />}</span></button>
             <button onClick={()=>confirmDelete(true)}>Delete Account</button>
           </div>}
           {binding && <Sheet title="Bind Email" close={()=>{if(!busy) showBinding(false);}}><form onSubmit={submit}>
@@ -589,7 +590,7 @@ function LibraryPanel({
                   }}
                 >
                   {editing && (
-                    <span className="libraryCheck">{checked ? "✓" : ""}</span>
+                    <span className="libraryCheck">{checked && <FlutterIcon name="check_rounded" size={16} />}</span>
                   )}
                   <Cover src={i.cover} />
                   {history && (

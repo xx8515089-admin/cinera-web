@@ -1,4 +1,5 @@
 "use client";
+import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, go, records, Row, session, useData } from "../lib/client";
 import { Head, Notice, Sheet } from "./UI";
@@ -132,7 +133,7 @@ export default function Store({type, styleId, info, login}: {
       data-premium={premium} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
       <span className="coinBadge">{p.priceDescribe || (Number(p.isHot) === 1 ? "HOT" : "")}</span><strong>{p.coin}</strong><small>{Number(p.awardCoin) > 0 && "+" + p.awardCoin + " bonus"}</small>
       <img alt="" src={artwork(i === 0 ? "store-choice-silver-c-v1" : i < 3 ? "store-choice-silver-c-pile-small" : "store-choice-silver-c-pile-large")} />
-      <b>{locked(p) ? "🔒 " : ""}{cost(p)}</b></button>)}</div>;
+      <b>{locked(p) && <img src="/images/lock.png" width="14" height="14" alt="" />}{cost(p)}</b></button>)}</div>;
   }
   const passCards = <div className="passList">{planList.map(p => <button className="passCard" disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
           aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
@@ -155,13 +156,13 @@ export default function Store({type, styleId, info, login}: {
         <h1>{coinsTab ? "Top Up Coins" : styleId === 2 ? "Prime Member" : "Unlimited Drama Starts Here"}</h1><p>{coinsTab ? "Unlock episodes on demand with coins." : styleId === 2 ? "Unlimited Premium Access." : "Unlimited Access To Exclusive Short Dramas."}</p>
         {type === "coin" && <div className="storeTabs">{["member","coin"].map((k,i) => <button key={k} aria-pressed={coinsTab === !!i} onClick={() => switchTab(k === "coin")}>{i ? "Coins" : "Prime Member"}</button>)}</div>}</div>}
       {(passStore || !coinsTab) && <>{passStore && <h2>Select a Subscription Plan</h2>}<Notice state={plans}/>
-        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{selected.product.describe}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}>✓ {line}</div>)}</div>}
+        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{selected.product.describe}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}><FlutterIcon name="check_rounded" size={16} /> {line}</div>)}</div>}
         {passCards}
         {plans.data && !planList.length && <p>Membership plans are unavailable.</p>}</>}
       {(passStore || coinsTab) && <><h2 ref={target}>{passStore ? "Points packs" : "Top Up Coins"}</h2><Notice state={coins}/>
         {coinGrid(coinList.filter(p => !Number(p.isMemberSpecial)), false)}
         {coinList.some(p => Number(p.isMemberSpecial)) && <><h2>Special deal</h2>
-          {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={showPlans}>🔒 Get a Subscription Plan to Unlock</button>}
+          {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={showPlans}><img src="/images/lock.png" width="16" height="16" alt="" /> Get a Subscription Plan to Unlock</button>}
           {coinGrid(coinList.filter(p => Number(p.isMemberSpecial)), true)}</>}
         {coins.data && !coinList.length && <p>Coin packages are unavailable.</p>}</>}
       {styleId !== 4 && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
