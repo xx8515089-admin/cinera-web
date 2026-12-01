@@ -2376,6 +2376,7 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 .style0 .passCard { min-height:40px; padding:8px 12px; border-radius:28px; }
 .style0 .passCard strong { font-size:14px; }
 .style0 .passCard small,.style0 .passCard span + span { display:none; }
+.storeMethods button img,.recharge .row img { object-fit:contain; vertical-align:middle; margin-right:8px; }
 .storeMethods button { padding:10px 18px; border-radius:12px; border:1px solid #544d4a; margin:0 8px 8px 0; }
 .storeMethods button[aria-pressed=true] { border-color:#ff7338; background:#38241f; }
 

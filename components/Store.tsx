@@ -1,7 +1,7 @@
 "use client";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
-import { api, go, records, Row, session, useData } from "../lib/client";
+import { api, go, mediaUrl, records, Row, session, useData } from "../lib/client";
 import { Head, Notice, Sheet } from "./UI";
 
 const terms = [
@@ -56,15 +56,25 @@ export default function Store({type, styleId, info, login}: {
   const balance = useData(sparks && signedIn ? digital + "coins/balance" : null, {device:"web"});
   const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
     sparks ? {device:"web"} : {});
-  const methods = available(ways.data).filter(p => sparks ? ["Creem","Paddle"].includes(p.name) :
-    styleId !== 4 && !/apple|appstore|iap|in.app.purchase/i.test(p.name)).sort(catalogOrder);
+  const webMethods = available(ways.data).filter(p =>
+    typeof p.name === "string" && p.name.trim() && (!p.device || String(p.device).toLowerCase() === "web")
+  ).sort(catalogOrder);
+  const appleMethods = webMethods.filter(p => {
+    const name = p.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return name === "apple" || name === "iap" || /applepay|appleiap|appstore|inapppurchase/.test(name);
+  });
+  const hideMethodPicker = appleMethods.length > 0;
+  // Native App Store products cannot start a web checkout.
+  const methods = hideMethodPicker
+    ? appleMethods.filter(p => p.name.toLowerCase().replace(/[^a-z0-9]/g, "") === "applepay")
+    : webMethods;
   const [choices, setChoices] = useState<Partial<Record<Kind, Row>>>({});
   function choose({kind,product}: Offer) {
     setChoices(previous => ({...previous, [kind]:product}));
   }
   const [methodName, setMethod] = useState("");
   const preferredMethod = methods.find(p => p.name === methodName) ?? methods[0];
-  const [checkout, showCheckout] = useState(false);
+  const [checkout, showCheckout] = useState<Offer | null>(null);
   const [busy, lock] = useState(false), [error, fail] = useState("");
   const submitting = useRef(false);
   const target = useRef<HTMLHeadingElement>(null);
@@ -85,7 +95,8 @@ export default function Store({type, styleId, info, login}: {
   function open(offer: Offer) {
     choose(offer); fail("");
     if (!signedIn) { login(); return; }
-    showCheckout(true);
+    if (hideMethodPicker && preferredMethod) void pay(preferredMethod.name, offer);
+    else showCheckout(offer);
   }
   async function pay(method: string, offer = selected) {
     if (!signedIn) { login(); return; }
@@ -110,10 +121,11 @@ export default function Store({type, styleId, info, login}: {
   const active = (p: Row, kind: Kind) => selected?.kind === kind && selected.product.id === p.id;
   function pick(kind: Kind, product: Row) {
     const offer = {kind,product};
-    choose(offer); fail("");
-    if (passStore && preferredMethod) {
+    if (passStore) {
       if (passSheet) closePassSheet();
-      void pay(preferredMethod.name, offer);
+      open(offer);
+    } else {
+      choose(offer); fail("");
     }
   }
   function closePassSheet() {
@@ -165,26 +177,29 @@ export default function Store({type, styleId, info, login}: {
           {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={showPlans}><img src="/images/lock.png" width="16" height="16" alt="" /> Get a Subscription Plan to Unlock</button>}
           {coinGrid(coinList.filter(p => Number(p.isMemberSpecial)), true)}</>}
         {coins.data && !coinList.length && <p>Coin packages are unavailable.</p>}</>}
-      {styleId !== 4 && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
-        {methods.map(p => <button key={p.id ?? p.name} aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>{p.name}</button>)}
-        {ways.data && !methods.length && <p>No web payment methods available</p>}
-        {error && <p role="alert">{error}</p>}</section>}
-      {styleId === 4 && <p>In-app purchases are available in the iOS app.</p>}
-      <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
-        <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>View, change, or cancel your subscriptions</button></div>
     </>}
+    {(!sparks || signedIn) && !hideMethodPicker && <section className="storeMethods"><h2>Payment method</h2><Notice state={ways}/>
+      {methods.map(p => <button key={p.id ?? p.name} aria-pressed={preferredMethod?.name === p.name} onClick={() => setMethod(p.name)}>
+        {mediaUrl(p.logo) && <img src={mediaUrl(p.logo)} width="24" height="24" alt=""/>}{p.name}
+      </button>)}
+      {ways.data && !methods.length && <p>No web payment methods available</p>}
+    </section>}
+    {hideMethodPicker && !methods.length && <p>In-app purchases are available in the iOS app.</p>}
+    {error && !checkout && <p role="alert">{error}</p>}
+    {!sparks && <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
+        <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>View, change, or cancel your subscriptions</button></div>
+    }
     </div>
-    {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && !selected : !selected || (signedIn && !preferredMethod))} onClick={() => {
+    {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && (!selected || !preferredMethod) : !selected || (signedIn && !preferredMethod))} onClick={() => {
       if (!signedIn) login();
-      else if (sparks && selected) open(selected);
       else if (preferredMethod) void pay(preferredMethod.name);
     }}>
       {sparks ? "Get More Sparks" + (selected ? " · " + cost(selected.product) : "") : "Continue"}</button></footer>}
     {passSheet && <Sheet variant="subscription" title="Select a Subscription Plan" close={closePassSheet}>
       <Notice state={plans}/>{passCards}{plans.data && !planList.length && <p>Membership plans are unavailable.</p>}
     </Sheet>}
-    {checkout && selected && <Sheet title="Payment method" close={() => {if (!busy) showCheckout(false);}}>
-      <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} onClick={() => pay(p.name)}>{p.name}</button>)}
+    {checkout && !hideMethodPicker && <Sheet title="Payment method" close={() => {if (!busy) showCheckout(null);}}>
+      <Notice state={ways}/>{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} aria-pressed={preferredMethod?.name === p.name} onClick={() => pay(p.name, checkout)}>{mediaUrl(p.logo) && <img src={mediaUrl(p.logo)} width="24" height="24" alt=""/>}{p.name}</button>)}
       {ways.data && !methods.length && <p>No web payment methods available</p>}{error && <p role="alert">{error}</p>}</Sheet>}
   </section>;
 }
