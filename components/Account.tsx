@@ -1,4 +1,6 @@
 "use client";
+import GoogleLoginButton from "./GoogleLoginButton";
+import { tokenFrom } from "../lib/sessionToken";
 import FlutterIcon from "./FlutterIcon";
 import { createPortal } from "react-dom";
 import { prepareChatLogin } from "../lib/chat";
@@ -22,27 +24,6 @@ import { Cover, Empty, Head, Notice, Sheet } from "./UI";
 import { usePagedRecords } from "./PagedRecords";
 import { legacyCards } from "./Catalog";
 import { readHistory } from "../lib/history";
-function tokenFrom(r: Row): string {
-  for (const [k, v] of Object.entries(r || {})) {
-    if (
-      [
-        "authorization",
-        "token",
-        "accessToken",
-        "access_token",
-        "authToken",
-      ].includes(k) &&
-      typeof v === "string" &&
-      v
-    )
-      return v;
-    if (v && typeof v === "object") {
-      const t = tokenFrom(v);
-      if (t) return t;
-    }
-  }
-  return "";
-}
 function LoginField({name, children, ...input}: React.InputHTMLAttributes<HTMLInputElement> & {name:string}) {
   return <div className="loginField" data-filled={!!input.value}>
     <label htmlFor={"login-" + name}>{name}</label>
@@ -62,6 +43,36 @@ export function Login({ close, success = close }: { close: () => void; success?:
     const timer = setTimeout(() => countdown(n => Math.max(0,n - 1)), 1000);
     return () => clearTimeout(timer);
   }, [remaining]);
+  const loginRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => loginRequest.current?.abort(), []);
+  async function googleLogin(credential: string) {
+    if (busy || loginRequest.current) return;
+    const request = new AbortController();
+    loginRequest.current = request;
+    const owner = session();
+    lock(true);
+    say("");
+    try {
+      const prepareId = await prepareChatLogin();
+      const response = await fetch("/api/auth/google", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        signal: request.signal,
+        body: JSON.stringify({credential, prepareId, language:localStorage.getItem("language") || navigator.language.split("-")[0], channelId:localStorage.getItem("channelId") || ""}),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.token) throw Error(result.message || "Google sign-in failed.");
+      if (!request.signal.aborted && session() === owner) {
+        session(result.token);
+        success();
+      }
+    } catch (error) {
+      if (!request.signal.aborted) say((error as Error).message);
+    } finally {
+      loginRequest.current = null;
+      if (!request.signal.aborted) lock(false);
+    }
+  }
   function previousStep() {
     if (busy) return;
     say(""); codeSet(""); reveal(false);
@@ -161,11 +172,11 @@ export function Login({ close, success = close }: { close: () => void; success?:
       </form>
       {msg && <p role="status">{msg}</p>}
       <div className="loginDivider">Or continue with</div>
-      <div className="loginSocial">{["Google","Facebook"].map(provider =>
-        <button key={provider} type="button" aria-label={"Continue with " + provider}
-          onClick={() => say(provider + " sign-in is coming soon. You can continue with email.")}>
-          <img src={"/images/" + provider.toLowerCase() + ".png"} width="24" height="24" alt="" />
-        </button>)}</div>
+      <div className="loginSocial">
+        <GoogleLoginButton disabled={busy} onCredential={googleLogin} onError={say} />
+        <button type="button" aria-label="Continue with Facebook" onClick={()=>say("Facebook sign-in is coming soon. You can continue with email.")}>
+          <img src="/images/facebook.png" width="24" height="24" alt="" />
+        </button></div>
       <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
     </Sheet>, document.body
   );
