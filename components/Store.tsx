@@ -213,7 +213,7 @@ export default function Store({type, styleId, info, login, scope}: {
       </> : <><span><strong>{fields.name}</strong>{fields.discount && <small>{fields.discount}</small>}</span><span>{original}{cost(p)}<b>{fields.periodPrice}</b></span></>}
     </button>})}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
-    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span> :
+    <Head title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></span> :
       styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>
