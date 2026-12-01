@@ -1,4 +1,5 @@
 "use client";
+import { facebookVersion } from "../lib/facebookConfig";
 import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
 import { tokenFrom } from "../lib/sessionToken";
@@ -44,29 +45,38 @@ export function Login({ close, success = close }: { close: () => void; success?:
     const timer = setTimeout(() => countdown(n => Math.max(0,n - 1)), 1000);
     return () => clearTimeout(timer);
   }, [remaining]);
+  const [profile, setProfile] = useState<{name: string; picture: string} | null>(null);
   const loginRequest = useRef<AbortController | null>(null);
   useEffect(() => () => loginRequest.current?.abort(), []);
   async function socialLogin(provider: "google" | "facebook", credential: string) {
     if (busy || loginRequest.current) return;
     const request = new AbortController();
     loginRequest.current = request;
-    const owner = session();
     lock(true);
     say("");
+    setProfile(null);
     try {
-      const prepareId = await prepareChatLogin();
-      const response = await fetch("/api/auth/" + provider, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        signal: request.signal,
-        body: JSON.stringify({credential, prepareId, language:localStorage.getItem("language") || navigator.language.split("-")[0], channelId:localStorage.getItem("channelId") || ""}),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.token) throw Error(result.message || "Sign-in failed. Please try again.");
-      if (!request.signal.aborted && session() === owner) {
-        session(result.token);
-        success();
+      let data;
+      if (provider === "google") {
+        const payload = credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const bytes = Uint8Array.from(atob(payload), char => char.charCodeAt(0));
+        data = JSON.parse(new TextDecoder().decode(bytes));
+      } else {
+        const response = await fetch(`https://graph.facebook.com/${facebookVersion}/me?fields=name,email,picture`, {
+          headers: { Authorization: `Bearer ${credential}` },
+          signal: request.signal,
+          redirect: "error",
+        });
+        if (!response.ok) throw Error("Could not load your Facebook profile.");
+        data = await response.json();
       }
+      if (request.signal.aborted) return;
+      emailSet(typeof data.email === "string" ? data.email : "");
+      const picture = provider === "google" ? data.picture : data.picture?.data?.url;
+      setProfile({
+        name: typeof data.name === "string" ? data.name : "",
+        picture: typeof picture === "string" && picture.startsWith("https://") ? picture : "",
+      });
     } catch (error) {
       if (!request.signal.aborted) say((error as Error).message);
     } finally {
@@ -173,10 +183,15 @@ export function Login({ close, success = close }: { close: () => void; success?:
         <button className="primary" disabled={busy || !canSubmit}>{busy ? "Please wait…" : label[step]}</button>
       </form>
       {msg && <p role="status">{msg}</p>}
-      <div className="loginDivider">or</div>
+      {step === "email" && <>
+      {profile && <p role="status">
+        {profile.picture && <img src={profile.picture} width="32" height="32" alt="" referrerPolicy="no-referrer" />}
+        {profile.name}
+      </p>}
+      <div className="loginDivider">Use profile details from</div>
       <div className="loginSocial">
         <GoogleLoginButton disabled={busy} onCredential={credential=>socialLogin("google", credential)} onError={say} />
-        <FacebookLoginButton disabled={busy} onCredential={credential=>socialLogin("facebook", credential)} onError={say} /></div>
+        <FacebookLoginButton disabled={busy} onCredential={credential=>socialLogin("facebook", credential)} onError={say} /></div></>}
       <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
     </Sheet>, document.body
   );
