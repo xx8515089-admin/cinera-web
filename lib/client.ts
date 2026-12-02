@@ -104,7 +104,8 @@ export async function api(
       ? r.status
       : Number(v?.code ?? r.status);
   if (owner && (Math.abs(code) === 401 || r.status === 401)) session("");
-  if (!r.ok || typeof v !== "object" || !v || ![0, 200].includes(code))
+  const pointsApi = path.startsWith("api/v2/digital-human/points/") || path === "api/v2/digital-human/coins/balance";
+  if (!r.ok || typeof v !== "object" || !v || (pointsApi ? v.code !== 0 : ![0, 200].includes(code)))
     throw new ApiError(
       code,
       String(v?.message || v?.msg || "Request failed. Please retry."),

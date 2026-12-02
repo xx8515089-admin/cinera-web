@@ -1,5 +1,4 @@
 "use client";
-import { useSparksBalance } from "../lib/sparks";
 import PaymentSkeleton from "./PaymentSkeleton";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
@@ -36,10 +35,10 @@ const terms = [
 
 type Kind = "member" | "coin" | "sparks";
 type Offer = { kind: Kind; product: Row };
-const digital = "api/v2/digital-human/";
 const artwork = (name: string) => "/images/store/" + name + ".webp";
 const flame = artwork("sparks_flame_glossy");
 const available = (data: unknown) => records(data).filter(p => Number(p.status ?? 1) === 1);
+const digital = "api/v2/digital-human/";
 const catalogOrder = (a: Row, b: Row) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || Number(a.id) - Number(b.id);
 const amount = (p: Row) => p.currentCost ?? p.subscriptionPrice?.cost ?? p.onetimePrice?.cost ?? p.originalCost;
 const cost = (p: Row, value = amount(p)) => {
@@ -70,9 +69,9 @@ function MethodLogo({method}: {method: Row}) {
     : <span>{method.name}</span>;
 }
 
-export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack}: {
+export default function Store({type, styleId, info, login, beforeCheckout, onBack}: {
   beforeCheckout?: () => void; onBack?: () => void;
-  type: string; styleId: number; info: Row; login: () => void; scope: string;
+  type: string; styleId: number; info: Row; login: () => void;
 }) {
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -84,17 +83,31 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
   const plans = useData(!sparks ? "payment/subscription/price/list" : null);
   const coins = useData(!sparks ? "payment/coin/price/list" : null);
   const packs = useData(sparks && signedIn ? digital + "points/config/list" : null, {device:"web"});
-  const balance = useSparksBalance(sparks && signedIn ? scope : null);
+  const balance = useData(sparks && signedIn ? digital + "coins/balance" : null);
+  useEffect(() => {
+    if (!sparks || !signedIn) return;
+    const refresh = () => { if (!document.hidden) balance.retry(); };
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
+    window.addEventListener("pageshow", restored);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("pageshow", restored);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [sparks, signedIn, balance.retry]);
   const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
     sparks ? {device:"web"} : {});
   const webMethods = available(ways.data).filter(p =>
     typeof p.name === "string" && p.name.trim() && (!p.device || String(p.device).toLowerCase() === "web")
-  ).sort(catalogOrder);
+  );
+  if (!sparks) webMethods.sort(catalogOrder);
   const appleMethods = webMethods.filter(p => {
     const name = p.name.toLowerCase().replace(/[^a-z0-9]/g, "");
     return name === "apple" || name === "iap" || /applepay|appleiap|appstore|inapppurchase/.test(name);
   });
-  const hideMethodPicker = appleMethods.length > 0;
+  const hideMethodPicker = !sparks && appleMethods.length > 0;
   // Native App Store products cannot start a web checkout.
   const methods = hideMethodPicker
     ? appleMethods.filter(p => p.name.toLowerCase().replace(/[^a-z0-9]/g, "") === "applepay")
@@ -109,7 +122,6 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
   const visibleMethods = collapsibleMethods && !expandedMethods ? methods.slice(0, 2) : methods;
   const [methodName, setMethod] = useState("");
   const preferredMethod = methods.find(p => p.name === methodName) ?? methods[0];
-  const [checkout, showCheckout] = useState<Offer | null>(null);
   const [busy, lock] = useState(false), [error, fail] = useState("");
   const submitting = useRef(false);
   const target = useRef<HTMLHeadingElement>(null);
@@ -127,12 +139,6 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       target.current.scrollIntoView({block:"start"});
     }
   }, [coinsTab, passStore, plans.loading, coins.loading]);
-  function open(offer: Offer) {
-    choose(offer); fail("");
-    if (!signedIn) { login(); return; }
-    if (hideMethodPicker && preferredMethod) void pay(preferredMethod.name, offer);
-    else showCheckout(offer);
-  }
   async function pay(method: string, offer = selected) {
     if (!signedIn) { login(); return; }
     if (!offer || submitting.current || !methods.some(p => p.name === method)) return;
@@ -144,10 +150,9 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
         ...(kind === "sparks" ? {} : {skitId:""}), payName:method,
         targetUrl:beforeCheckout ? location.href : location.origin + (kind === "sparks" ? "/store/sparks" : "/me/orders"), cancelUrl:location.href,
       });
-      if (kind === "sparks" && (result.pay_name && result.pay_name !== method ||
-        result.next_action !== "CONTINUE_PAYMENT" || !result.order_id || result.creation_status === "UNKNOWN"))
-        throw Error("Payment is unconfirmed. Check your balance before retrying.");
-      const url = new URL(result.url || result.payUrl || result.paymentUrl || result.checkoutUrl || result.redirectUrl || result.paymentLink || result.payLink);
+      if (kind === "sparks" && (typeof result?.order_id !== "string" || !result.order_id.trim()))
+        throw Error("Could not confirm the new order.");
+      const url = new URL(kind === "sparks" ? result.url : result.url || result.payUrl || result.paymentUrl || result.checkoutUrl || result.redirectUrl || result.paymentLink || result.payLink);
       if (url.protocol !== "https:") throw Error("Payment link unavailable");
       if (!mounted.current) return;
       beforeCheckout?.();
@@ -218,7 +223,7 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       </> : <><span><strong>{fields.name}</strong>{fields.discount && <small>{fields.discount}</small>}</span><span>{original}{cost(p)}<b>{fields.periodPrice}</b></span></>}
     </button>})}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
-    <Head onBack={onBack} title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></span> :
+    <Head onBack={onBack} title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{Number.isSafeInteger(balance.data?.remainingCoins) && balance.data.remainingCoins >= 0 ? balance.data.remainingCoins.toLocaleString("en-US") : "—"} Sparks</span></span> :
       styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>
@@ -260,22 +265,18 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       {ways.data && !methods.length && <p>No web payment methods available</p>}
     </section>}
     {hideMethodPicker && !methods.length && <p>In-app purchases are available in the iOS app.</p>}
-    {error && !checkout && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}</p>}
     {!sparks && <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
         <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>You can view, change, or cancel your subscriptions<FlutterIcon name="caretRight" size={20}/></button></div>
     }
     </div>
     {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && (!selected || !preferredMethod) : !selected || (signedIn && !preferredMethod))} onClick={() => {
       if (!signedIn) login();
-      else if (sparks && selected) open(selected);
       else if (preferredMethod) void pay(preferredMethod.name);
     }}>
       {sparks ? "Get More Sparks" + (selected ? " · " + cost(selected.product) : "") : "Continue"}</button></footer>}
     {passSheet && <Sheet variant="subscription" title="Select a Subscription Plan" close={closePassSheet}>
       {plans.loading ? <PaymentSkeleton kind="member" styleId={styleId}/> : <Notice state={plans}/>}{passCards}{plans.data && !planList.length && <p>Membership plans are unavailable.</p>}
     </Sheet>}
-    {checkout && !hideMethodPicker && <Sheet variant="payment" title="Payment Methods" close={() => {if (!busy) showCheckout(null);}}>
-      {ways.loading ? <PaymentSkeleton kind="methods" styleId={styleId}/> : <Notice state={ways}/>}{methods.map(p => <button className="row" key={p.id ?? p.name} disabled={busy} aria-pressed={preferredMethod?.name === p.name} onClick={() => pay(p.name, checkout)}>{p.name}</button>)}
-      {ways.data && !methods.length && <p>No web payment methods available</p>}{error && <p role="alert">{error}</p>}</Sheet>}
   </section>;
 }
