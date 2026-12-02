@@ -201,7 +201,7 @@ function closeSheet(dialog: HTMLDialogElement) {
 
 export function Sheet({ title, close, backAction, children, variant = "actions" }: {
   title: string; close: () => void; backAction?: () => void; children: React.ReactNode;
-  variant?: "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
+  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const drag = useRef<{ y: number; height: number } | null>(null);
@@ -209,10 +209,11 @@ export function Sheet({ title, close, backAction, children, variant = "actions" 
   useLayoutEffect(() => {
     const view = window.visualViewport;
     const el = dialog.current;
-    if (variant !== "login" || !view || !el) return;
+    if (!view || !el || !el.querySelector("input, textarea")) return;
+    el.dataset.keyboardAware = "";
     const keyboard = () => {
       el.style.setProperty("--keyboard-inset", Math.max(0, innerHeight - view.height - view.offsetTop) + "px");
-      el.style.setProperty("--login-viewport", view.height + "px");
+      el.style.setProperty("--sheet-viewport", view.height + "px");
     };
     keyboard();
     view.addEventListener("resize", keyboard);

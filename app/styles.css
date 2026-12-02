@@ -949,8 +949,8 @@ dialog.sheetExiting[open] { animation: sheetExit .26s cubic-bezier(.42,0,.58,1) 
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
-  padding: 8px 20px 12px;
-  gap: 10px;
+  padding: 14px 20px 18px;
+  gap: 14px;
 }
 .sheetHead::before {
   content: ""; grid-column: 1/-1; justify-self: center;
@@ -961,20 +961,20 @@ dialog.sheetExiting[open] { animation: sheetExit .26s cubic-bezier(.42,0,.58,1) 
   display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
   border-radius: 50%; background: #ffffff1c url(/images/arrow-down.png) center/20px no-repeat; font-size: 0;
 }
-.sheetBody { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 20px max(16px,var(--safe)); }
+.sheetBody { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 20px calc(28px + var(--safe)); }
 .sheetBody form { padding: 0; }
-dialog[data-sheet=episodes] .sheet { height: min(472px,90dvh); }
+dialog[data-sheet=episodes] .sheet { height: min(504px,90dvh); }
 dialog[data-sheet=episodes] .sheetHead { padding: 12px 16px 20px; }
 dialog[data-sheet=episodes] .sheetBody { padding-inline: 16px; }
 dialog[data-sheet=radio] .sheet {
-  height: clamp(40dvh,var(--radio-height,61.25dvh),90dvh); border-radius: 28px 28px 0 0;
+  height: clamp(40dvh,var(--radio-height,65dvh),90dvh); border-radius: 28px 28px 0 0;
   background: radial-gradient(ellipse at 75% 88%,#3b080970,transparent 65%),linear-gradient(#30241ff5,#101312fa);
 }
-dialog[data-sheet=radio] .sheetHead { padding: 6px 12px 22px; touch-action: none; }
+dialog[data-sheet=radio] .sheetHead { padding: 12px 16px 24px; touch-action: none; }
 dialog[data-sheet=radio] .sheetBody { padding-inline: 14px 12px; }
 dialog[data-sheet=radio] .episodeTiles button { aspect-ratio: auto; height: 40px; border-radius: 4px; background: #bdb5b535; }
 dialog[data-sheet=radio] .episodeTiles button[aria-pressed=true] { background: var(--red); }
-dialog[data-sheet=more] .sheet { height: min(444px,90dvh); }
+dialog[data-sheet=more] .sheet { height: min(480px,90dvh); }
 dialog[data-sheet=more] .row { width: 100%; padding: 18px 0; border-bottom: .5px solid #fff3; background: transparent; border-radius: 0; }
 dialog[data-sheet=more] .row::after { content:""; margin-left:auto; width:16px; height:16px; background:url(/images/arrow-right2.png) center/contain no-repeat; }
 .reportReason { min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: .5px solid #fff3; }
@@ -2420,18 +2420,18 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 .methodGrid button img { display:block; width:100%; height:40px; object-fit:contain; }
 .storeMethods[data-dense=false] .methodGrid button { padding-inline:10px; }
 .storeMethods[data-dense=false] .methodGrid button img { height:44px; }
-dialog[data-sheet=payment] .sheetBody { padding:0 0 max(8px,var(--safe)); }
+dialog[data-sheet=payment] .sheetBody { padding:0 0 calc(24px + var(--safe)); }
 dialog[data-sheet=payment] .row { width:100%; min-height:56px; padding:0 16px; text-align:left; font-size:16px; }
 
 
-dialog[data-sheet=login] .sheetHead { padding:8px 28px 0; grid-template-columns:1fr 1fr; row-gap:10px; }
+dialog[data-sheet=login] .sheetHead { padding:12px 28px 0; grid-template-columns:1fr 1fr; row-gap:10px; }
 dialog[data-sheet=login] .sheetHead::before { grid-row:1; }
 dialog[data-sheet=login] .sheetHead button { grid-area:2/2; justify-self:end; background:#ffffff1c; }
 dialog[data-sheet=login] .sheetHead .loginBack { grid-area:2/1; justify-self:start; font-size:18px; }
 dialog[data-sheet=login] .sheetHead h2 { grid-area:3/1/4/3; text-align:center; font-size:23px; font-weight:700; letter-spacing:-.3px; }
-dialog[data-sheet=login] .sheetBody { padding:0 28px calc(20px + var(--safe)); }
+dialog[data-sheet=login] .sheetBody { padding:0 28px calc(28px + var(--safe)); }
 dialog[data-sheet=login] .sheetBody > p:first-child { text-align:center; font-size:14px; color:#fff6; margin:4px 0 20px; }
-.loginForm { display:grid; gap:12px; }
+.loginForm { display:grid; gap:16px; }
 .loginField label { display:block; overflow:hidden; height:0; transition:height .18s; padding-left:4px; font-size:13px; font-weight:600; }
 .loginField:focus-within label,.loginField[data-filled=true] label { height:20px; }
 .loginField > div { display:flex; align-items:center; padding:0; height:50px; border:1px solid #ffffff14; background:#ffffff0a; border-radius:25px; }
@@ -2455,8 +2455,8 @@ dialog[data-sheet=login] .sheetBody > p:first-child { text-align:center; font-si
 .googleLoginSlot:focus-within { outline:2px solid white; outline-offset:2px; }
 .loginTerms { text-align:center; color:#ffffff4d; font-size:12px; line-height:1.5; margin:28px 0 0; text-wrap:pretty; }
 .loginTerms a { color:white; text-decoration:underline; }
-dialog[data-sheet=login] { bottom:var(--keyboard-inset,0px); }
-dialog[data-sheet=login],dialog[data-sheet=login] .sheet { max-height:min(90dvh,var(--login-viewport,100dvh)); }
+dialog[data-keyboard-aware] { bottom:var(--keyboard-inset,0px); }
+dialog[data-keyboard-aware],dialog[data-keyboard-aware] .sheet { max-height:min(90dvh,var(--sheet-viewport,100dvh)); }
 .searchPage { min-height:100%; background:#242424; padding:0 16px 24px; }
 .searchTools { position:sticky; top:0; z-index:2; background:#242424; padding-bottom:10px; }
 .searchTools .bar { height:42px; font-size:17px; background:transparent; }
@@ -2617,7 +2617,7 @@ dialog[data-sheet=completion] .sheetHead { touch-action: none; display: flex; fl
 dialog[data-sheet=completion] .sheetHead button { order: 1; align-self: flex-end; margin-top: 4px; }
 dialog[data-sheet=completion] .sheetHead::after { content: ""; order: 2; width: 52px; height: 52px; background: url(/images/completion_sheet.png) center/contain no-repeat; }
 dialog[data-sheet=completion] .sheetHead h2 { order: 3; margin: 4px 0 0; font-size: 25px; font-weight: 700; }
-dialog[data-sheet=completion] .sheetBody { padding: 12px 30px calc(20px + var(--safe)); text-align: center; }
+dialog[data-sheet=completion] .sheetBody { padding: 18px 30px calc(28px + var(--safe)); text-align: center; }
 .completionBadge { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 32px; max-width: 100%; padding: 0 10px; border: .4px solid #ffffff4d; border-radius: 60px; background: #50505099; font-size: 15px; }
 .completionBadge img { width: 24px; height: 24px; }
 .completionRating { margin: 28px 0; padding: 16px 0; height: 142px; border-radius: 24px; background: #33333399; backdrop-filter: blur(50px); }
@@ -2735,10 +2735,10 @@ dialog.chatImageViewer { inset:0; margin:0; width:100%; height:100dvh; max-heigh
 dialog[data-sheet=segment] { max-width:720px; }
 dialog[data-sheet=segment]::backdrop { background:#0008; backdrop-filter:blur(4px); }
 dialog[data-sheet=segment] .sheet { background:#19191d; border-radius:30px 30px 0 0; }
-dialog[data-sheet=segment] .sheetHead { padding:10px 20px 2px; row-gap:8px; }
+dialog[data-sheet=segment] .sheetHead { padding:14px 20px 10px; row-gap:12px; }
 dialog[data-sheet=segment] .sheetHead::before { width:36px; height:4px; background:#ffffff3d; }
 dialog[data-sheet=segment] .sheetHead h2 { font-size:21px; font-weight:700; padding-block:10px; }
-dialog[data-sheet=segment] .sheetBody { padding:0 20px calc(16px + var(--safe)); }
+dialog[data-sheet=segment] .sheetBody { padding:0 20px calc(28px + var(--safe)); }
 dialog[data-sheet=segment] p { color:#d0d0d5; font:400 16px/1.35 Commissioner,sans-serif; margin:2px 0 0; }
 .segmentPrice { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; margin-top:16px; padding:14px 16px; border-radius:16px; background:#29292f; color:#ffffffb3; }
 .segmentPrice strong { display:flex; align-items:center; gap:6px; color:white; font-size:16px; }
@@ -2836,9 +2836,9 @@ dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
 .style2 .passCard { flex:0 0 52%; min-height:clamp(180px,75.5cqw,357px); transform:scale(.85); opacity:.88; transition:transform .2s,opacity .2s; }
 .style2 .passCard[aria-pressed=true] { transform:none; opacity:1; }
 
-.bar.subscriptionBar { height:56px; padding:8px; grid-template-columns:40px minmax(0,1fr) 40px; background:#000; backdrop-filter:none; font-size:18px; }
-.subscriptionBar button { min-width:40px; width:40px; height:40px; display:grid; place-items:center; }
-.subscriptionBar strong { font-weight:700; }
+.bar.accountListBar { height:56px; padding:8px; grid-template-columns:40px minmax(0,1fr) 40px; background:#000; backdrop-filter:none; font-size:18px; }
+.accountListBar button { min-width:40px; width:40px; height:40px; display:grid; place-items:center; }
+.accountListBar strong { font-weight:700; }
 .subscriptionList { padding:28px 20px calc(28px + var(--safe)); }
 .subscriptionList section { margin:0; }
 .subscriptionList section + section { margin-top:34px; }
@@ -2857,3 +2857,32 @@ dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
 .subscriptionCopy small { margin-top:7px; color:rgb(255 255 255 / 68%); }
 .subscriptionPrice { max-width:35%; color:rgb(255 255 255 / 82%); font-size:15px; }
 .subscriptionRecord > i { flex:0 0 22px; color:rgb(255 255 255 / 38%); }
+
+.orderRecords { position:relative; min-height:calc(100% - 56px); padding:0 20px; }
+.orderRecords .recordLine { gap:0; padding:8px 0; }
+.orderRecords .recordLine strong, .orderRecords .recordLine small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.orderRecords .recordLine small { margin-top:2px; color:rgb(255 255 255 / 30%); }
+.orderRecords .recordLine b { margin-left:16px; font-size:16px; font-weight:600; }
+.orderRecords .recordLine button { display:grid; place-items:center; padding:8px; margin-left:4px; }
+.orderRecords .recordLine img { width:18px; height:18px; filter:brightness(0) invert(1); }
+.orderRecords .empty { display:grid; justify-items:center; align-content:center; color:rgb(255 255 255 / 25%); font-size:15px; }
+.orderRecords > .empty:only-child { position:absolute; inset:0; }
+.orderRecords .empty img { display:none; }
+.orderRecords .empty p { margin:0; }
+.orderRecords .empty button { margin-top:14px; border-radius:22px; background:var(--red); font-weight:600; }
+.orderRecords .recordLine ~ .loadingCenter { position:static; padding:16px; }
+.orderRecords .recordLine ~ .loadingCenter .spinner { width:18px; height:18px; border-width:2px; }
+
+dialog[data-sheet=feedback] .sheet { background:#161616; }
+dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
+.feedbackForm { gap:20px; }
+.feedbackForm .feedbackField { display:block; }
+.feedbackField span { display:block; height:0; overflow:hidden; padding-left:4px; font-size:13px; font-weight:600; transition:height .18s; }
+.feedbackField:focus-within span, .feedbackField:has(:is(input,textarea):not(:placeholder-shown)) span { height:20px; }
+.feedbackField :is(input,textarea) { display:block; border:1px solid #ffffff14; background:#ffffff0a; font-size:16px; }
+.feedbackField input { height:50px; padding:0 16px; border-radius:25px; }
+.feedbackField textarea { height:clamp(120px,18dvh,160px); padding:16px; border-radius:20px; resize:none; }
+.feedbackField :is(input,textarea):focus { outline:none; border-color:#ff2d2d80; background:#ffffff14; }
+.feedbackField :focus::placeholder { color:transparent; }
+.feedbackForm .primary { margin-top:8px; height:50px; font-size:17px; font-weight:600; box-shadow:0 4px 12px #ff2d2d40; }
+.bindEmailForm .loginField button:disabled { opacity:1; color:#ffffff4d; }

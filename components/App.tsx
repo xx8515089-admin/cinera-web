@@ -359,6 +359,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => { setAuth(false); }, [route]);
+  const guestOrders = mounted && scope === "guest" && /^\/me\/orders\/?$/.test(route) && !session();
   return (
     <div className="device">
       {startupError ? (
@@ -369,13 +370,19 @@ export default function App() {
           setStage={setStage}
           onStartupError={setStartupError}
           key={revision}
-          path={route.split("/").filter(Boolean)}
+          path={guestOrders ? ["me"] : route.split("/").filter(Boolean)}
           scope={scope}
           loginThen={path=>{setAfterLogin(path);setAuth(true);}}
           login={()=>{setAfterLogin("");setAuth(true);}}
         />
       ) : <Spinner/>}
-      {auth && <Login close={() => setAuth(false)} success={()=>{setAuth(false);if(afterLogin) go(afterLogin);}} />}
+      {(auth || guestOrders) && <Login close={() => {
+        setAuth(false);
+        if (guestOrders) go("/me", true);
+      }} success={() => {
+        setAuth(false);
+        if (!guestOrders && afterLogin) go(afterLogin);
+      }} />}
     </div>
   );
 }

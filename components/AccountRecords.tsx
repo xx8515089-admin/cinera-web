@@ -10,7 +10,8 @@ export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string
   const [content,setContent] = useState(""), [busy,lock] = useState(false), [error,fail] = useState("");
   async function submit(e:React.FormEvent) {
     e.preventDefault();
-    if (busy || !content.trim()) return;
+    if (busy) return;
+    if (!content.trim()) { fail("Please enter your feedback content."); return; }
     lock(true);fail("");
     try {
       await api("user/feedback/submit",{}, {feedbackType:orderId === undefined ? 2 : 3,contact:email.trim(),content:content.trim(),orderId:orderId && /^\d+$/.test(orderId) && Number.isSafeInteger(Number(orderId)) ? Number(orderId) : orderId});
@@ -18,11 +19,14 @@ export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string
     } catch(e) {fail((e as Error).message);}
     finally {lock(false);}
   }
-  return <Sheet title={orderId === undefined ? "Feedback" : "Order Feedback"} close={() => {if(!busy) close();}}>
+  return <Sheet variant="feedback" title={orderId === undefined ? "Feedback" : "Order Feedback"} close={() => {if(!busy) close();}}>
     <form onSubmit={submit} className="feedbackForm">
-      <label>Email Address<input type="email" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="Enter your email..."/></label>
-      <label>Feedback Content<textarea required value={content} onChange={e=>setContent(e.target.value)} placeholder="Please enter your feedback here..."/></label>
-      {error && <p role="alert">{error}</p>}<button className="primary" disabled={busy || !email.trim() || !content.trim()}>{busy ? "Submitting..." : "Submit"}</button>
+      <label className="feedbackField"><span>Email Address</span><input type="email" required value={email} autoComplete="email"
+        onChange={e => setEmail(e.target.value)} placeholder="Email Address" /></label>
+      <label className="feedbackField"><span>Feedback Content</span><textarea required value={content}
+        onChange={e => setContent(e.target.value)} placeholder="Feedback Content" /></label>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy}>{busy ? "Submitting..." : "Submit"}</button>
     </form></Sheet>;
 }
 function orderTitle(row:Row) {
@@ -33,7 +37,7 @@ function orderTitle(row:Row) {
 }
 export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
   const [order,feedback] = useState<string>();
-  return <div className="accountRecords"><PagedRecords path={coins ? "user/coinRecord/list" : "payment/orderRecord/list"} empty={coins ? "No records yet" : "No orders yet"}>{rows =>
+  return <div className={coins ? "accountRecords" : "orderRecords"}><PagedRecords path={coins ? "user/coinRecord/list" : "payment/orderRecord/list"} empty={coins ? "No records yet" : "No orders yet"}>{rows =>
     rows.map((r,i) => {
       const raw = String(r.createdAt ?? r.date ?? r.updatedAt ?? r.createTime ?? "");
       const date = new Date(raw);

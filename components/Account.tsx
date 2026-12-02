@@ -303,6 +303,52 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
     </div>
   );
 }
+function BindEmailSheet({close, bound}: {close: () => void; bound: (email: string) => void}) {
+  const [email, setEmail] = useState(""), [code, setCode] = useState("");
+  const [sentTo, setSentTo] = useState(""), [remaining, setRemaining] = useState(0);
+  const [pending, setPending] = useState<"send" | "bind" | null>(null);
+  const [message, setMessage] = useState("");
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const canBind = validEmail && email === sentTo && code.trim().length >= 4 && !pending;
+  useEffect(() => {
+    if (!remaining) return;
+    const timer = window.setTimeout(() => setRemaining(remaining - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [remaining]);
+  async function send() {
+    if (!validEmail || pending || remaining) return;
+    setPending("send"); setMessage("");
+    try {
+      await api("user/sendVerifyCode", {}, {email});
+      setSentTo(email); setRemaining(60); setMessage("Verification code sent");
+    } catch (e) { setMessage((e as Error).message); }
+    finally { setPending(null); }
+  }
+  async function bind(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canBind) return;
+    setPending("bind"); setMessage("");
+    try { await api("user/bindEmail", {}, {email, code:code.trim()}); bound(email); }
+    catch (e) { setMessage((e as Error).message); }
+    finally { setPending(null); }
+  }
+  return <Sheet title="Bind Email" variant="login" close={() => {if (!pending) close();}}>
+    <p>Enter your email to bind to this account</p>
+    <form className="loginForm bindEmailForm" onSubmit={bind}>
+      <LoginField name="Email" type="email" autoComplete="email" value={email} disabled={!!pending}
+        onChange={e => {setEmail(e.target.value.trim()); setCode(""); setSentTo(""); setMessage("");}} />
+      <LoginField name="Verification Code" inputMode="numeric" autoComplete="one-time-code" value={code}
+        onChange={e => setCode(e.target.value)} disabled={pending === "bind"}>
+        <button type="button" onClick={send} disabled={!validEmail || !!pending || remaining > 0}>
+          {remaining ? remaining + "s" : pending === "send" ? "Sending" : sentTo ? "Resend" : "Send"}
+        </button>
+      </LoginField>
+      <button className="primary" disabled={!canBind}>{pending === "bind" ? "Binding..." : "Bind Email"}</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </Sheet>;
+}
+
 export function ProfilePage({
   id,
   info,
@@ -328,27 +374,14 @@ export function ProfilePage({
     page: "1",
     pageSize: "20",
   });
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.currentTarget));
-    lock(true);
-    try {
-      await api("user/bindEmail",{},data);
-      saveEmail(String(data.email)); showBinding(false); say("Email bound successfully");
-    } catch (e) {
-      say((e as Error).message);
-    } finally {
-      lock(false);
-    }
-  }
   if (id === "feedback") return <FeedbackSheet info={info} close={back}/>;
   if (id === "achievements") return <Achievements />;
   return (
     <>
-      {id === "subscriptions" ? (
-        <header className="bar subscriptionBar">
+      {(id === "subscriptions" || id === "orders") ? (
+        <header className="bar accountListBar">
           <button aria-label="Back" onClick={back}><FlutterIcon name="arrow_back_ios_new_rounded" size={20} /></button>
-          <strong>Subscription Management</strong>
+          <strong>{id === "orders" ? "Order Management" : "Subscription Management"}</strong>
         </header>
       ) : <Head title={menu.find((m) => m[0] === id)?.[1] || ""} />}
       {denied ? (
@@ -394,42 +427,9 @@ export function ProfilePage({
             <button disabled={infoLoading || !!(boundEmail || info.bindEmail)} onClick={() => {say("");showBinding(true);}}>Bind Email <span>{boundEmail || info.bindEmail || <FlutterIcon name="caretRight" size={16} />}</span></button>
             <button onClick={()=>confirmDelete(true)}>Delete Account</button>
           </div>}
-          {binding && <Sheet title="Bind Email" close={()=>{if(!busy) showBinding(false);}}><form onSubmit={submit}>
-                  <input
-                    type="email"
-                    required
-                    name="email"
-                    placeholder="Email"
-                  />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={async (e) => {
-                      const input = e.currentTarget.form?.elements.namedItem(
-                        "email",
-                      ) as HTMLInputElement;
-                      if (!input.reportValidity()) return;
-                      lock(true);
-                      try {
-                        await api(
-                          "user/sendVerifyCode",
-                          {},
-                          { email: input.value },
-                        );
-                        say("Code sent");
-                      } catch (e) {
-                        say((e as Error).message);
-                      } finally {
-                        lock(false);
-                      }
-                    }}
-                  >
-                    Send Code
-                  </button>
-                  <input required name="code" placeholder="Verification code" />
-              <button className="primary" disabled={busy}>Bind Email</button>
-              {msg && <p role="status">{msg}</p>}
-            </form></Sheet>}
+          {binding && <BindEmailSheet close={() => showBinding(false)} bound={email => {
+            saveEmail(email); showBinding(false); say("Email bound successfully");
+          }} />}
           {id === "account" && (
             <>
               {deleting && (
