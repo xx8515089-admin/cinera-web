@@ -207,7 +207,7 @@ function Shell({
     if (type !== "sparks" && hasChannel && (!data || !validStyle))
       return <>{onBack && <Head title="" onBack={onBack}/>} {fresh.loading ? <div className="rechargeContent"><PaymentSkeleton kind={type === "coin" ? "coin" : "member"} styleId={1}/></div>
         : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />}</>;
-    return <Store key={JSON.stringify([type,scope])} type={type} styleId={hasChannel ? configuredStyle : 4}
+    return <Store scope={scope} key={JSON.stringify([type,scope])} type={type} styleId={hasChannel ? configuredStyle : 4}
       login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
   }
   const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (page === "detail" && a === "2"));

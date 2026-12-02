@@ -1,4 +1,5 @@
 "use client";
+import { useSparksBalance } from "../lib/sparks";
 import PaymentSkeleton from "./PaymentSkeleton";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
@@ -69,9 +70,9 @@ function MethodLogo({method}: {method: Row}) {
     : <span>{method.name}</span>;
 }
 
-export default function Store({type, styleId, info, login, beforeCheckout, onBack}: {
+export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack}: {
   beforeCheckout?: () => void; onBack?: () => void;
-  type: string; styleId: number; info: Row; login: () => void;
+  scope: string; type: string; styleId: number; info: Row; login: () => void;
 }) {
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -83,20 +84,7 @@ export default function Store({type, styleId, info, login, beforeCheckout, onBac
   const plans = useData(!sparks ? "payment/subscription/price/list" : null);
   const coins = useData(!sparks ? "payment/coin/price/list" : null);
   const packs = useData(sparks && signedIn ? digital + "points/config/list" : null, {device:"web"});
-  const balance = useData(sparks && signedIn ? digital + "coins/balance" : null);
-  useEffect(() => {
-    if (!sparks || !signedIn) return;
-    const refresh = () => { if (!document.hidden) balance.retry(); };
-    const restored = (event: PageTransitionEvent) => { if (event.persisted) refresh(); };
-    window.addEventListener("pageshow", restored);
-    window.addEventListener("online", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.removeEventListener("pageshow", restored);
-      window.removeEventListener("online", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [sparks, signedIn, balance.retry]);
+  const balance = useSparksBalance(sparks && signedIn ? scope : null);
   const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
     sparks ? {device:"web"} : {});
   const webMethods = available(ways.data).filter(p =>
@@ -223,7 +211,7 @@ export default function Store({type, styleId, info, login, beforeCheckout, onBac
       </> : <><span><strong>{fields.name}</strong>{fields.discount && <small>{fields.discount}</small>}</span><span>{original}{cost(p)}<b>{fields.periodPrice}</b></span></>}
     </button>})}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
-    <Head onBack={onBack} title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{Number.isSafeInteger(balance.data?.remainingCoins) && balance.data.remainingCoins >= 0 ? balance.data.remainingCoins.toLocaleString("en-US") : "—"} Sparks</span></span> :
+    <Head onBack={onBack} title={sparks ? "Recharge" : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{balance?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></span> :
       styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>
