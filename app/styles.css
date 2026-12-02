@@ -2760,32 +2760,77 @@ dialog[data-sheet=coinStore] .style1 > .bar > button img { width:28px; height:28
 dialog[data-sheet=coinStore] .style2 > .bar { padding-inline:10px; }
 dialog[data-sheet=coinStore] .style2 > .bar > button { width:48px; }
 dialog[data-sheet=coinStore] .rechargeContent { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .rechargeContent { container-type:inline-size; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .passSectionTitle { scroll-margin-top:0; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.recharge:is(.style3,.style4):not(.sparksStore) .rechargeContent { container-type:inline-size; }
+dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles { grid-template-columns:repeat(3,minmax(0,1fr)); }
 @container (width < 300px) {
-  dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles { gap:12px; }
+  .recharge:is(.style3,.style4):not(.sparksStore) .coinTiles { gap:12px; }
 }
 @container (width < 270px) {
-  dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .recharge:is(.style3,.style4):not(.sparksStore) .coinTiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button {
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles button {
   position:relative; display:grid; justify-items:center; grid-template-rows:20px auto minmax(0,1fr) 40px;
   width:100%; aspect-ratio:1 / 1.61; min-height:175px; max-height:260px; padding:0; outline:0;
   color:#f4f3f5; background-color:#18181c; border-color:#303036;
 }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinBadge { width:100%; font-size:11px; font-weight:700; line-height:20px; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles strong { margin:14px 8px 4px; font:800 24px/1.1 Commissioner,sans-serif; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button > img { align-self:center; width:56%; max-width:84px; max-height:calc(100% - 12px); margin-bottom:12px; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button > img[src*="pile-"] { width:64%; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles b {
+.recharge:is(.style3,.style4):not(.sparksStore) .coinBadge { width:100%; font-size:11px; font-weight:700; line-height:20px; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles strong { margin:14px 8px 4px; font:800 24px/1.1 Commissioner,sans-serif; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles button > img { align-self:center; width:56%; max-width:84px; max-height:calc(100% - 12px); margin-bottom:12px; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles button > img[src*="pile-"] { width:64%; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles b {
   display:grid; place-items:center; width:100%; height:40px; padding:0 9px; border-radius:11px;
   background:white; color:black; font-size:16px; font-weight:800;
 }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles b img { display:none; }
-dialog[data-sheet=coinStore] :is(.style3,.style4) .coinTiles button[data-locked=true]::after { content:""; position:absolute; inset:0; background:#0006; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles b img { display:none; }
+.recharge:is(.style3,.style4):not(.sparksStore) .coinTiles button[data-locked=true]::after { content:""; position:absolute; inset:0; background:#0006; }
 
 .loginPending { display:grid; place-items:center; }
 .loginPending .spinner { width:22px; height:22px; border-color:#ffffff4d; border-top-color:white; }
 
 .storyReceipt { position: absolute; z-index: 6; left: 50%; bottom: 12%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: 8px 16px; border-radius: 20px; background: #181818eb; color: white; pointer-events: none; }
+
+.homeAd { padding:0 12px; }
+.homeAd small { display:block; margin-bottom:6px; font-size:11px; color:#aaa; }
+.homeAd .cover { height:auto; aspect-ratio:16/9; margin-bottom:8px; border-radius:12px; }
+.shelf { min-height:270px; }
+.shelfArt { position:relative; display:block; }
+.shelfArt .cover { height:204px; border-radius:12px; }
+.shelfPlay { position:absolute; bottom:-18px; left:50%; transform:translateX(-50%); }
+.shelf .card b { display:block; white-space:nowrap; text-overflow:ellipsis; margin-top:20px; font-size:15px; font-weight:500; }
+.playSection { max-width:680px; padding:0 20px; margin:0 auto 24px; }
+.playSection[data-layout=portrait] { margin-bottom:16px; }
+.playSection .sectionTitle { min-height:32px; margin:0 0 12px; padding:0; }
+.playSection .sectionTitle h2 { color:#f2efe7; font-size:18px; font-weight:600; }
+.playSection .sectionTitle button { width:32px; min-height:32px; color:#b5af9b; }
+.playShelf { display:flex; gap:16px; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x mandatory; }
+.playShelf button { display:flex; flex-direction:column; flex:0 0 clamp(160px,58%,260px); min-width:0; padding:12px; border-radius:16px; background:#242424; text-align:start; scroll-snap-align:start; }
+.playShelf .cover { height:auto; aspect-ratio:4/5; border-radius:10px; }
+.playShelf strong { margin:14px 0 12px; min-height:2.4em; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; line-height:1.2; font-weight:600; }
+.playShelf button > span[aria-hidden] { display:flex; width:100%; align-items:center; justify-content:space-between; color:#d0d0d0; font-size:10px; letter-spacing:1.3px; }
+.playSection[data-layout=gallery] .playShelf::after { content:""; flex:0 0 max(0px,calc(100% - clamp(160px,58%,260px) - 16px)); }
+.playSection[data-layout=portrait] .playShelf { gap:0; }
+.playSection[data-layout=portrait] .playShelf button { flex-basis:50%; padding:0 12px 0 0; background:transparent; }
+.playSection[data-layout=portrait] .cover { aspect-ratio:2/3; object-position:top; border-radius:16px; }
+.playSection[data-layout=portrait] strong { margin:10px 2px 0; font-weight:500; }
+
+.recharge.style1:not(.sparksStore) .storeHero h1 { font-size:19px; letter-spacing:-.3px; }
+.style1 .passList,.style1 .coinOfferRows { width:100%; max-width:382px; margin-inline:auto; gap:12px; }
+.style1 .passCard { flex-direction:column; justify-content:center; align-items:stretch; min-height:clamp(79px,23vw,88px); padding:10px 12px; gap:0; border-radius:10px; }
+.style1 .passCard[aria-pressed=true] { background:#35100b; }
+.style1 .modernPlanTitle,.style1 .modernPlanPrice { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.style1 .modernPlanTitle { margin-bottom:10px; }
+.style1 .modernPlanTitle strong,.style1 .modernPlanTitle em { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.style1 .modernPlanTitle strong { font-size:19px; }
+.style1 .modernPlanTitle em { font-size:12px; color:#ff563c; font-style:normal; }
+.style1 .passCard del { text-align:start; font-size:12px; margin:0; }
+.style1 .modernPlanPrice { font-size:16px; }
+.style1 .modernPlanPrice b { background:none; color:white; font-size:23px; padding:0; }
+.recharge.style2:not(.sparksStore) .rechargeContent { max-width:473px; container-type:inline-size; }
+.style2 .storeHero > img { width:min(21vw,100px); }
+.style2 .storeHero h1 { font-size:19px; }
+.style2 .storeHero h1::before { content:""; display:block; margin:0 auto 22px; width:min(42vw,199px); height:2px; background:linear-gradient(90deg,transparent,#ff7a00,transparent); }
+.style2 .passList { gap:0; padding:0; scrollbar-width:none; }
+.style2 .passList::before,.style2 .passList::after { content:""; flex:0 0 24%; }
+.style2 .passCard { flex:0 0 52%; min-height:clamp(180px,75.5cqw,357px); transform:scale(.85); opacity:.88; transition:transform .2s,opacity .2s; }
+.style2 .passCard[aria-pressed=true] { transform:none; opacity:1; }

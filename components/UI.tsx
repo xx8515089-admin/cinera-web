@@ -90,6 +90,15 @@ function TrendingCard({ item, mixed }: { item: Row; mixed: boolean }) {
   );
 }
 
+function ShelfCover({src}: {src:unknown}) {
+  const url = mediaUrl(src);
+  const [loaded, setLoaded] = useState("");
+  return <span className="shelfArt">
+    {url ? <img className="cover" loading="lazy" src={url} alt="" onLoad={()=>setLoaded(url)}/> : <span className="cover"/>}
+    {url && loaded === url && <img className="shelfPlay" width="36" height="36" src="/images/PlayCircle2.png" alt=""/>}
+  </span>;
+}
+
 export function Cards({
   items,
   mode = "grid",
@@ -109,7 +118,7 @@ export function Cards({
       {items.map((i, n) => (
         <button className="card" key={link(i) + n} onClick={() => go(link(i))}>
           {mode === "homeRank" && <span className="rankNumber">{n + 1}</span>}
-          <Cover src={i.cover || i.banner} />
+          {mode === "shelf" ? <ShelfCover src={i.cover || i.banner}/> : <Cover src={i.cover || i.banner} />}
           <div>
             {mode === "rank" && <small>#{n + 1} </small>}
             <b>{i.title}</b>

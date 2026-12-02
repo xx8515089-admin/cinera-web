@@ -218,7 +218,6 @@ export function Login({ close, success = close }: { close: () => void; success?:
 }
 const menu = [
   ["account", "Account Management"],
-  ["achievements", "Achievements"],
   ["coins", "Coins Record"],
   ["orders", "Order Management"],
   ["subscriptions", "Subscription Management"],
@@ -270,12 +269,7 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
         <b>JOIN NOW</b>
       </button>
       <div className="menu">
-        {menu
-          .filter(
-            ([id]) =>
-              id !== "subscriptions" || localStorage.getItem("channelId"),
-          )
-          .map(([id, title]) => (
+        {menu.map(([id, title]) => (
             <button
               key={id}
               onClick={() => {

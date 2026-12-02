@@ -209,6 +209,7 @@ function Shell({
         : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />}</>;
     return <Store scope={scope} key={JSON.stringify([type,scope])} type={type} styleId={hasChannel ? configuredStyle : 4}
       requireUnlockedCoins={page === "detail" && a === "3" && type === "coin"}
+      manageSubscriptions={() => session() ? go("/me/subscriptions") : loginThen("/me/subscriptions")}
       login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
   }
   const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (page === "detail" && a === "2"));

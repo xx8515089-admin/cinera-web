@@ -4,7 +4,7 @@ import PaymentSkeleton from "./PaymentSkeleton";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
-import { api, go, mediaUrl, records, Row, session, useData } from "../lib/client";
+import { api, mediaUrl, records, Row, session, useData } from "../lib/client";
 import { Head, Notice, Sheet } from "./UI";
 
 const terms = [
@@ -70,7 +70,8 @@ function MethodLogo({method}: {method: Row}) {
     : <span>{method.name}</span>;
 }
 
-export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack, requireUnlockedCoins}: {
+export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack, requireUnlockedCoins, manageSubscriptions}: {
+  manageSubscriptions: () => void;
   requireUnlockedCoins?: boolean; beforeCheckout?: () => void; onBack?: () => void;
   scope: string; type: string; styleId: number; info: Row; login: () => void;
 }) {
@@ -87,19 +88,13 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
   const balance = useSparksBalance(sparks && signedIn ? scope : null);
   const ways = useData(!sparks ? "payment/payWay/list" : signedIn ? digital + "points/paymentWays" : null,
     sparks ? {device:"web"} : {});
-  const webMethods = available(ways.data).filter(p =>
-    typeof p.name === "string" && p.name.trim() && (!p.device || String(p.device).toLowerCase() === "web")
-  );
-  if (!sparks) webMethods.sort(catalogOrder);
-  const appleMethods = webMethods.filter(p => {
-    const name = p.name.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return name === "apple" || name === "iap" || /applepay|appleiap|appstore|inapppurchase/.test(name);
+  const methods = available(ways.data).filter(p => {
+    if (typeof p.name !== "string" || !p.name.trim()) return false;
+    if (p.device && String(p.device).trim().toLowerCase() !== "web") return false;
+    const name = p.name.toLowerCase().replace(/[\s_-]+/g, "");
+    return !/apple|appstore|inapppurchase|^iap$|苹果/.test(name);
   });
-  const hideMethodPicker = !sparks && appleMethods.length > 0;
-  // Native App Store products cannot start a web checkout.
-  const methods = hideMethodPicker
-    ? appleMethods.filter(p => p.name.toLowerCase().replace(/[^a-z0-9]/g, "") === "applepay")
-    : webMethods;
+  if (!sparks) methods.sort(catalogOrder);
   const [choices, setChoices] = useState<Partial<Record<Kind, Row>>>({});
   function choose({kind,product}: Offer) {
     setChoices(previous => ({...previous, [kind]:product}));
@@ -186,7 +181,18 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       </button>;
     })}</div>;
   }
-  const passCards = <div className="passList">{planList.map((p,index) => {
+  const passCards = <div className="passList" onScroll={styleId === 2 ? e => {
+    const rail = e.currentTarget;
+    const center = rail.getBoundingClientRect().left + rail.clientWidth / 2;
+    let nearest = 0, distance = Infinity;
+    Array.from(rail.children).forEach((card,i) => {
+      const rect = card.getBoundingClientRect();
+      const delta = Math.abs(rect.left + rect.width / 2 - center);
+      if (delta < distance) { nearest = i; distance = delta; }
+    });
+    const product = planList[nearest];
+    if (product && !active(product,"member")) choose({kind:"member",product});
+  } : undefined}>{planList.map((p,index) => {
     const fields = planFields(p);
     const benefits = [
       ["Instant Full Access", "No Ads. No Waiting.", "Ultra HD on Demand"],
@@ -199,12 +205,22 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
     const points = fields.description.match(/^(.*?)\b(points)\b(.*)$/i);
     const original = p.originalCost != null && cost(p,p.originalCost) !== cost(p) && <del>{cost(p,p.originalCost)}</del>;
     return <button className={passStore ? "passCard passStoreCard" : "passCard"} disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
-      aria-pressed={active(p,"member")} onClick={() => pick("member",p)}>
+      aria-pressed={active(p,"member")} onClick={e => {
+        pick("member",p);
+        if (styleId === 2) {
+          const card = e.currentTarget, rail = card.parentElement!;
+          rail.scrollBy({left:card.getBoundingClientRect().left - rail.getBoundingClientRect().left +
+            (card.offsetWidth - rail.clientWidth)/2,behavior:"smooth"});
+        }
+      }}>
       {passStore ? <>
         <span className="passCopy"><strong>{fields.name.replace(/\s+subscription\s+plan/i,"\nSubscription Plan")}</strong>
           {(fields.description || p.coin != null) && <em>{points ? <>{points[1]}<span>{points[2]}</span>{points[3]}</>
             : fields.description || <>{p.coin} <span>點數</span></>}</em>}
           {fields.detail && <small>{fields.detail}</small>}</span><span className="passPrice">{original}<b>{cost(p)}</b></span>
+      </> : styleId === 1 ? <>
+        <span className="modernPlanTitle"><strong>{fields.name}</strong><em>{fields.discount}</em></span>
+        {original}<span className="modernPlanPrice">{cost(p)}<b>{fields.periodPrice}</b></span>
       </> : styleId === 2 ? <>
         <span>{Number(p.isHot) === 1 && <small>Most Popular</small>}<strong>{fields.count}</strong>{fields.unit}</span>
         <span>{cost(p)}{active(p,"member") ? benefits[benefitIndex].map(line => <small key={line}>{line}</small>) : <>{fields.discount && <small>{fields.discount}</small>}{original}</>}<b>{fields.periodPrice}</b></span>
@@ -231,14 +247,14 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
         {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{selected.product.name}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{planFields(selected.product).periodPrice}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}><FlutterIcon name="check_rounded" size={16} /> {line}</div>)}</div>}
         {passCards}
         {plans.data && !planList.length && <p>Membership plans are unavailable.</p>}</>}
-      {(passStore || coinsTab) && <>{(!passStore || (!coins.loading && coinList.some(p => !Number(p.isMemberSpecial)))) && <h2 ref={target} className={passStore ? "passSectionTitle" : undefined}>{passStore ? "Points packs" : "Top Up Coins"}</h2>}{coins.loading ? <PaymentSkeleton kind="coin" styleId={styleId}/> : <Notice state={coins}/>}
+      {(passStore || coinsTab) && <>{(passStore && !coins.loading && coinList.some(p => !Number(p.isMemberSpecial))) && <h2 ref={target} className={passStore ? "passSectionTitle" : undefined}>{passStore ? "Points packs" : "Top Up Coins"}</h2>}{coins.loading ? <PaymentSkeleton kind="coin" styleId={styleId}/> : <Notice state={coins}/>}
         {coinGrid(coinList.filter(p => !Number(p.isMemberSpecial)), false)}
         {coinList.some(p => Number(p.isMemberSpecial)) && <><h2 className={passStore ? "passSectionTitle special" : undefined}>Special deal</h2>
           {coinList.some(p => Number(p.isMemberSpecial) && locked(p)) && <button className="unlockPass" onClick={showPlans}><img src="/images/lock.png" width="16" height="16" alt="" /> Get a Subscription Plan to Unlock</button>}
           {coinGrid(coinList.filter(p => Number(p.isMemberSpecial)), true)}</>}
         {coins.data && !coinList.length && <p>Coin packages are unavailable.</p>}</>}
     </>}
-    {(!sparks || signedIn) && !hideMethodPicker && <section className="storeMethods" data-dense={sparks || styleId !== 0}>
+    {(!sparks || signedIn) && <section className="storeMethods" data-dense={sparks || styleId !== 0}>
       <header><h2>Payment Methods</h2>
         {collapsibleMethods && <button className="methodToggle" aria-expanded={expandedMethods}
           onClick={() => setExpandedMethods(!expandedMethods)}>{expandedMethods ? "Less" : "More"} <FlutterIcon name="keyboard_arrow_down_rounded" size={16}/></button>}
@@ -252,10 +268,9 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       </div>
       {ways.data && !methods.length && <p>No web payment methods available</p>}
     </section>}
-    {hideMethodPicker && !methods.length && <p>In-app purchases are available in the iOS app.</p>}
     {error && <p role="alert">{error}</p>}
     {!sparks && <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{title}</h3><p>{body}</p></section>)}
-        <h3>Manage Subscriptions</h3><button onClick={() => styleId === 4 ? location.assign("https://apps.apple.com/account/subscriptions") : signedIn ? go("/me/subscriptions") : login()}>You can view, change, or cancel your subscriptions<FlutterIcon name="caretRight" size={20}/></button></div>
+        <h3>Manage Subscriptions</h3><button onClick={manageSubscriptions}>You can view, change, or cancel your subscriptions<FlutterIcon name="caretRight" size={20}/></button></div>
     }
     </div>
     {(sparks || !passStore) && <footer><button disabled={busy || (sparks ? signedIn && (!selected || !preferredMethod) : !selected || (signedIn && !preferredMethod))} onClick={() => {

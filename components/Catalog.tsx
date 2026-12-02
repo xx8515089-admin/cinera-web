@@ -2,6 +2,7 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { go, link, records, Row, truth, useData } from "../lib/client";
 import { Cards, Cover, Empty, Head, Notice } from "./UI";
+import FlutterIcon from "./FlutterIcon";
 import PagedRecords from "./PagedRecords";
 import StoryCarousel from "./StoryCarousel";
 export function modules(tab: Row | undefined) {
@@ -22,6 +23,20 @@ export function modules(tab: Row | undefined) {
     });
     return { ...m, items } as Row;
   });
+}
+function PlayShelf({module}: {module:Row}) {
+  const portrait = Number(module.style) === 2;
+  const title = module.title?.trim() || module.subtitle?.trim();
+  const items:Row[] = truth(module.more) ? module.items.slice(0,4) : module.items;
+  return <section className="playSection" data-layout={portrait ? "portrait" : "gallery"}>
+    {title && <div className="sectionTitle"><h2>{title}</h2>
+      <button aria-label={"More " + title} onClick={()=>go("/more/"+module.id)}><FlutterIcon name="caretRight" size={18}/></button>
+    </div>}
+    <div className="playShelf">{items.map((item,i)=><button key={link(item)} onClick={()=>go(link(item))}>
+      <Cover src={item.cover || item.banner}/><strong>{item.title}</strong>
+      {!portrait && <span aria-hidden="true">{String(i+1).padStart(2,"0")}<FlutterIcon name="caretRight" size={16}/></span>}
+    </button>)}</div>
+  </section>;
 }
 function Hero({ items }: { items: Row[] }) {
   const [index, set] = useState(0);
@@ -184,10 +199,12 @@ export function Catalog({
         return { ...m, items } as Row;
       });
   }, [home.data, featured]);
-  const list = play ? playList : modules(tabs[tab]);
+  const list = play ? playList.filter(m=>m.items.length && +(m.type ?? 1) === 1) : modules(tabs[tab]).filter(m=>
+    +(m.type ?? 1) === 1 ? m.items.length && [1,2,3].includes(+m.style) :
+      records(m.advertising).some(a=>typeof a.image === "string" && a.image.trim()));
   const hero = play
     ? undefined
-    : list.find((m) => +m.style === 1 && !m.title?.trim() && m.items.length);
+    : list.find((m) => +(m.type ?? 1) === 1 && +m.style === 1 && !m.title?.trim() && m.items.length);
   const header = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = header.current,
@@ -258,19 +275,14 @@ export function Catalog({
       {list.map((m, n) => {
         if ((m.type ?? 1) != 1)
           return play ? null : (
-            <section key={n}>
-              {records(m.advertising).map((a, k) => (
+            <section key={n} className="homeAd"><small>Ad</small>
+              {records(m.advertising).filter(a=>typeof a.image === "string" && a.image.trim()).map((a, k) => (
                 <Cover key={k} src={a.image} />
               ))}
             </section>
           );
-        if (
-          m === hero ||
-          !m.items.length ||
-          (!play && ![1, 2, 3].includes(+m.style))
-        )
-          return null;
-        if (play && !m.title && !m.subtitle && m.style !== 2)
+        if (m === hero) return null;
+        if (play && !m.title?.trim() && !m.subtitle?.trim() && +m.style !== 2)
           return (
             <StoryCarousel
               key={m.id + ":" + featured}
@@ -278,31 +290,31 @@ export function Catalog({
               login={login}
             />
           );
+        if (play) return <PlayShelf key={m.id} module={m}/>;
+        const title = m.title?.trim() || m.subtitle?.trim();
         return (
           <section key={n}>
-            <div className="sectionTitle">
-              <h2>{m.title || m.subtitle}</h2>
+            {(title || truth(m.more)) && <div className="sectionTitle">
+              <h2>{title}</h2>
               {truth(m.more) && (
                 <button aria-label="More" onClick={() => go("/more/" + m.id)}>
                   <img src="/images/arrow-right.png" width="24" height="24" alt="" />
                 </button>
               )}
-            </div>
+            </div>}
             <Cards
               items={
                 +m.style === 3 && truth(m.more) ? m.items.slice(0, 4) : m.items
               }
               mode={
-                play
-                  ? "grid"
-                  : { 1: "shelf", 2: "wide", 3: "homeRank" }[+m.style] || "grid"
+                { 1: "shelf", 2: "wide", 3: "homeRank" }[+m.style] || "grid"
               }
               mixed={+m.contentType === 5}
             />
           </section>
         );
       })}
-      {!home.loading && !home.error && !list.some((m) => m.items.length) && (
+      {!home.loading && !home.error && !list.length && (
         <Empty>No stories available</Empty>
       )}
     </>
