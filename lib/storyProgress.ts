@@ -1,3 +1,4 @@
+import { currentLanguage } from "./language";
 import { records, Row, session } from "./client";
 import { API_BASE, decodeResponse } from "./transport";
 
@@ -13,7 +14,7 @@ export function readStoryValue<T>(key: string, fallback: T): T {
 }
 const flushing = new Map<string, Promise<void>>();
 export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) => void) {
-  const owner = session(), language = localStorage.getItem("language") || navigator.language.split("-")[0];
+  const owner = session(), language = currentLanguage();
   const channelId = localStorage.getItem("channelId") || "";
   const query: Record<string,string> = {language,...(channelId ? {channelId} : {})};
   const identity = {itemKey:pub.itemKey,publishedReleaseId:pub.publishedReleaseId,manifestHash:pub.manifestHash};
@@ -22,7 +23,7 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
   let credential: Promise<Row> | undefined;
   function current() {
     if (!owner || owner !== session() || (localStorage.getItem("channelId") || "") !== channelId ||
-        (localStorage.getItem("language") || navigator.language.split("-")[0]) !== language) throw Error("Session changed");
+        currentLanguage() !== language) throw Error("Session changed");
   }
   async function send(path:string, method:string, headers:Record<string,string>, body?:Row) {
     current();

@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage } from "../lib/language";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
@@ -139,7 +140,7 @@ function Shell({
   login: () => void;
   scope: string;
 }) {
-  const cacheKey = JSON.stringify(["home-init-v1", scope, localStorage.getItem("language") || navigator.language, localStorage.getItem("channelId") || ""]);
+  const cacheKey = JSON.stringify(["home-init-v1", scope, currentLanguage(), localStorage.getItem("channelId") || ""]);
   const cached = useMemo(() => {
     try {
       const value = JSON.parse(localStorage.getItem(cacheKey) || "null");

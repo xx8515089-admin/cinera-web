@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, go, records, Row, useData } from "../lib/client";
@@ -398,7 +399,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     const resumeNode = saved && records(manifest.document.nodes).find(n => n.id === saved.engine?.state?.currentNodeId);
     const resumeClipId = resumeNode?.clipIds?.[saved?.engine?.clipIndex];
     const resumeMediaId = records(manifest.document.clips).find(c => c.id === resumeClipId)?.mediaId;
-    w.contentSubtitleLanguage = localStorage.getItem("language") || navigator.language.split("-")[0];
+    w.contentSubtitleLanguage = currentLanguage();
     const visibility = () => { if (!modalOpen.current && !gateRef.current) w.setContentPlaybackActive(!document.hidden, true); };
     visibility();
     events = [...records(saved?.events)];

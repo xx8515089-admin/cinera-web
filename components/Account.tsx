@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage, languageOptions } from "../lib/language";
 import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
 import { tokenFrom } from "../lib/sessionToken";
@@ -86,7 +87,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
         body: JSON.stringify({
           credential, prepareId,
-          language: localStorage.getItem("language") || navigator.language.split("-")[0],
+          language: currentLanguage(),
           channelId: localStorage.getItem("channelId") || "",
         }),
       });
@@ -374,7 +375,7 @@ export function ProfilePage({
   const [binding, showBinding] = useState(false), [boundEmail,saveEmail] = useState(""),
     [msg, say] = useState(""),
     [busy, lock] = useState(false),
-    [language, setLang] = useState(localStorage.getItem("language") || "en");
+    [language, setLang] = useState(currentLanguage());
   const [deleting, confirmDelete] = useState(false);
   const path: Record<string, string> = {
 
@@ -414,12 +415,7 @@ export function ProfilePage({
           )}
           {id === "language" && (
             <div className="languageMenu">
-              {[
-                ["en", "English"],
-                ["es", "Español","Spanish"],
-                ["pt", "Português","Portuguese"],
-                ["ar", "العربية","Arabic"],
-              ].map(([k, v, translation]) => (
+              {languageOptions.map(([k, v, translation]) => (
                 <button
                   key={k} aria-pressed={language === k}
                   onClick={() => {

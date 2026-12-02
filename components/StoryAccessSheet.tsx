@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage } from "../lib/language";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, records, Row, session } from "../lib/client";
 import { Sheet } from "./UI";
@@ -67,12 +68,12 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
       }
       const verified = await refresh();
       if (ctl.signal.aborted || !verified || nodeAccess(verified) !== "purchase" || verified.coin !== price) return;
-      const language = localStorage.getItem("language") || navigator.language.split("-")[0];
+      const language = currentLanguage();
       const channelId = localStorage.getItem("channelId");
       purchasePending = true;
       const result = await api("interactive/v1/play/nodes/unlock", {}, {
         itemKey:String(quote.itemKey), publishedReleaseId:quote.publishedReleaseId, manifestHash:quote.manifestHash,
-        nodeId:id, language:["en","es","pt","ar","cn"].includes(language) ? language : "en", channelId,
+        nodeId:id, language, channelId,
       }, ctl.signal);
       if (result?.unlocked !== true || String(result.itemKey) !== String(quote.itemKey) || result.nodeId !== id ||
           !Number.isInteger(result.balance) || result.balance < 0 || !Number.isInteger(result.chargedCoins) ||

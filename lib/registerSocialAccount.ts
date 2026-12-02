@@ -1,3 +1,4 @@
+import { supportedLanguage } from "./language";
 import { tokenFrom } from "./sessionToken";
 import { API_BASE, decodeResponse } from "./transport";
 
@@ -6,7 +7,7 @@ type Context = { language?: string; channelId?: string; prepareId?: string };
 const reply = (body: object, status: number) => Response.json(body, {status, headers: {"Cache-Control":"no-store"}});
 
 export async function registerSocialAccount(identity: Identity, context: Context) {
-  const language = ["en","es","pt","ar","cn"].includes(context.language ?? "") ? context.language! : "en";
+  const language = supportedLanguage(context.language);
   const channelId = typeof context.channelId === "string" ? context.channelId.slice(0,128) : "";
   try {
     const url = new URL("user/register", API_BASE);

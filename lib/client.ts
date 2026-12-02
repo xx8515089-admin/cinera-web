@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage, supportedLanguage } from "./language";
 import { useCallback, useEffect, useState } from "react";
 import { API_BASE, decodeResponse } from "./transport";
 export type Row = Record<string, any>;
@@ -48,13 +49,12 @@ export async function api(
   signal?: AbortSignal,
 ) {
   const owner = session(),
-    lang = localStorage.getItem("language") || navigator.language.split("-")[0],
-    language = ["en", "es", "pt", "ar", "cn"].includes(lang) ? lang : "en";
+    language = query.language === undefined ? currentLanguage() : supportedLanguage(query.language);
   const channelId = localStorage.getItem("channelId") || "";
   const params = new URLSearchParams({
-    language,
     ...(channelId ? { channelId } : {}),
     ...query,
+    language,
   });
   const url = new URL(path, API_BASE);
   if (url.origin !== new URL(API_BASE).origin || !url.href.startsWith(API_BASE))

@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, mediaUrl, Row, session, truth } from "../lib/client";
@@ -346,7 +347,7 @@ export function useSubtitles(
       ? Object.fromEntries(raw.map((x) => [x.language, x.url]))
       : raw;
     const lang =
-      chosen || localStorage.getItem("language") || navigator.language.toLowerCase();
+      chosen || currentLanguage();
     const src = mediaUrl(
       sources[lang] || sources[lang.split("-")[0]] || sources.en,
     );

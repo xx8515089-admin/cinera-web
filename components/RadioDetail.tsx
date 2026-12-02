@@ -1,4 +1,5 @@
 "use client";
+import { currentLanguage } from "../lib/language";
 import FlutterIcon, { RadioEpisodesIcon } from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, back, session, records, Row, useData } from "../lib/client";
@@ -115,12 +116,12 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     const current = () => session() === owner && generation.current === revision;
     retainTarget();
     purchasing.current.add(purchaseKey); updatePurchases(n=>n+1); setFault("");
-    const language = localStorage.getItem("language") || navigator.language.split("-")[0];
+    const language = currentLanguage();
     const channelId = localStorage.getItem("channelId");
     try {
       const result = await api("audio/v1/play/episodes/unlock", {}, {
         itemKey: String(detail.itemKey), episodeKey:quote.episodeKey, publishedVersion:quote.publishedVersion, coin:quote.coin,
-        language:["en","es","pt","ar","cn"].includes(language) ? language : "en", ...(channelId ? {channelId} : {})
+        language, ...(channelId ? {channelId} : {})
       });
       if (session() !== owner) return;
       window.dispatchEvent(new Event("walletchange"));
