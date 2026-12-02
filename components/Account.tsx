@@ -308,6 +308,14 @@ function BindEmailSheet({close, bound}: {close: () => void; bound: (email: strin
   const [sentTo, setSentTo] = useState(""), [remaining, setRemaining] = useState(0);
   const [pending, setPending] = useState<"send" | "bind" | null>(null);
   const [message, setMessage] = useState("");
+  const [codeSentNotice, showCodeSentNotice] = useState(false);
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!codeSentNotice) return;
+    notice.current?.showPopover?.();
+    const timer = window.setTimeout(() => showCodeSentNotice(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [codeSentNotice]);
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const canBind = validEmail && email === sentTo && code.trim().length >= 4 && !pending;
   useEffect(() => {
@@ -320,7 +328,7 @@ function BindEmailSheet({close, bound}: {close: () => void; bound: (email: strin
     setPending("send"); setMessage("");
     try {
       await api("user/sendVerifyCode", {}, {email});
-      setSentTo(email); setRemaining(60); setMessage("Verification code sent");
+      setSentTo(email); setRemaining(60); showCodeSentNotice(true);
     } catch (e) { setMessage((e as Error).message); }
     finally { setPending(null); }
   }
@@ -346,6 +354,9 @@ function BindEmailSheet({close, bound}: {close: () => void; bound: (email: strin
       <button className="primary" disabled={!canBind}>{pending === "bind" ? "Binding..." : "Bind Email"}</button>
       {message && <p role="status">{message}</p>}
     </form>
+    {codeSentNotice && <div className="codeSentNotice" role="status" popover="manual" ref={notice}>
+      <FlutterIcon name="check_rounded" size={16} />Verification code sent
+    </div>}
   </Sheet>;
 }
 

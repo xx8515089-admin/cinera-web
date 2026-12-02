@@ -2886,3 +2886,15 @@ dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
 .feedbackField :focus::placeholder { color:transparent; }
 .feedbackForm .primary { margin-top:8px; height:50px; font-size:17px; font-weight:600; box-shadow:0 4px 12px #ff2d2d40; }
 .bindEmailForm .loginField button:disabled { opacity:1; color:#ffffff4d; }
+
+.codeSentNotice {
+  position:fixed; inset:calc(var(--sheet-viewport,100dvh) / 2) auto auto 50%; translate:-50% -50%;
+  display:flex; align-items:center; gap:8px; width:max-content; max-width:min(280px,90vw); margin:0;
+  padding:11px 14px; border:1px solid #ffffff1a; border-radius:14px; color:#fff; background:#17181cee;
+  box-shadow:0 6px 20px #0005; pointer-events:none;
+}
+.codeSentNotice i { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#34c759; color:#17181c; }
+@media (prefers-reduced-motion:no-preference) {
+  .codeSentNotice { animation:codeSentNotice 2.2s ease both; }
+  @keyframes codeSentNotice { 0%,100% { opacity:0; } 14%,91% { opacity:1; } }
+}
