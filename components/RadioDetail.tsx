@@ -1,15 +1,11 @@
 "use client";
 import FlutterIcon, { RadioEpisodesIcon } from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
-import { back, mediaUrl, records, Row, useData } from "../lib/client";
-import { API_BASE } from "../lib/transport";
+import { api, ApiError, back, session, records, Row, useData } from "../lib/client";
+import RadioMedia, { audioUrl } from "./RadioMedia";
 import EpisodeProgress from "./EpisodeProgress";
 import { Cover, Sheet, Spinner } from "./UI";
 
-function audioUrl(value: unknown) {
-  if (typeof value !== "string" || !value.trim()) return "";
-  try { return mediaUrl(new URL(value, API_BASE).href); } catch { return ""; }
-}
 function time(seconds: number) {
   const n = Math.floor(seconds || 0);
   return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
@@ -21,16 +17,20 @@ function partsOf(grant?: Row): Row[] {
 function fresh(grant?: Row) {
   const deadlines = [grant?.expiresAt, grant?.media?.expiresAt, grant?.media?.backgroundMusic?.expiresAt,
     ...partsOf(grant).map(p => p.media?.expiresAt)].filter(Boolean);
-  return deadlines.every(deadline => Date.parse(deadline) > Date.now() + 5000);
+  return deadlines.every(deadline => Date.parse(deadline) > Date.now());
 }
 
-export default function RadioDetail({ detail, episodes, initial, startPlaying, saved, busy, collect, error, remember }: {
+export default function RadioDetail({ detail, episodes, initial, startPlaying, saved, busy, collect, error, remember, login, coinStore, refreshDirectory }: {
   detail: Row; episodes: Row[]; initial: number; startPlaying: boolean; saved: boolean; busy: boolean;
+  login: () => void; refreshDirectory: () => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode;
   collect: () => void; error: string; remember: (index: number) => void;
 }) {
-  const [index, select] = useState(initial), [part, setPart] = useState(0);
+  const returnKey = "radio-checkout:" + location.pathname;
+  const target = history.state?.radioEpisode ?? sessionStorage.getItem(returnKey);
+  const restored = episodes.findIndex(e => e.episodeKey === target);
+  const [index, select] = useState(restored >= 0 ? restored : initial), [part, setPart] = useState(0);
   const [sheet, showSheet] = useState(false), [autoplay, setAutoplay] = useState(true);
-  const [active, setActive] = useState(startPlaying), [playing, setPlaying] = useState(false);
+  const [active, setActive] = useState(startPlaying || restored >= 0), [playing, setPlaying] = useState(false);
   const [currentTime, setTime] = useState(0), [duration, setDuration] = useState(0);
   const [confirmManual, setConfirmManual] = useState(false);
   const [previewPart, previewSegment] = useState<number | null>(null);
@@ -41,6 +41,25 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const pendingSeek = useRef(0);
   const resumeOnLoad = useRef(true);
   const episode = episodes[index];
+  const generation = useRef(0), purchasing = useRef(false);
+  const [buying, setBuying] = useState(false), [store, setStore] = useState(false), [confirm, setConfirm] = useState(false);
+  const [receipt, setReceipt] = useState("");
+  const renewal = useRef<{hash:string; position:number; music:number} | null>(null);
+  const recovered = useRef(false);
+  const musicSeek = useRef(0);
+  useEffect(() => {
+    if (sessionStorage.getItem(returnKey)) {
+      sessionStorage.removeItem(returnKey);
+      window.dispatchEvent(new Event("walletchange"));
+    }
+    const invalidate = () => { generation.current++; audio.current?.pause(); music.current?.pause(); };
+    const storageChanged = (e: StorageEvent) => {
+      if (e.key === "auth_token" || e.key === null) invalidate();
+    };
+    window.addEventListener("storage", storageChanged);
+    window.addEventListener("account", invalidate);
+    return () => { invalidate(); window.removeEventListener("account", invalidate); window.removeEventListener("storage", storageChanged); };
+  }, [returnKey]);
   const [foreground, setForeground] = useState(!document.hidden);
   const [slot, setSlot] = useState(0);
   const next = episodes[index + 1];
@@ -54,10 +73,69 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const requests = [first, second];
   function playback(i: number) {
     const g = requests[i].data?.playback, e = slots[i];
-    return e && g?.itemKey === detail.itemKey && g.episodeKey === e.episodeKey &&
-      g.publishedVersion === e.publishedVersion && g.snapshotHash ? g : undefined;
+    const data = requests[i].data;
+    const row = records(data?.episodes).find(it => it.episodeKey === e?.episodeKey);
+    return e && data?.itemType === 3 && data.itemKey === detail.itemKey && row?.unlocked === true &&
+      !data.playbackError && g?.itemType === 3 && g.itemKey === detail.itemKey && g.episodeKey === e.episodeKey &&
+      g.publishedVersion === row.publishedVersion && /^[a-f0-9]{64}$/i.test(g.snapshotHash) ? g : undefined;
   }
   const req = requests[slot], grant = playback(slot);
+  const selectedDetail = req.data?.itemKey === detail.itemKey && req.data.itemType === 3 ? req.data : undefined;
+  const quote = records(selectedDetail?.episodes).find(e => e.episodeKey === episode?.episodeKey);
+  const code = req.errorCode || Math.abs(Number((selectedDetail?.playbackError?.episodeKey === episode?.episodeKey && selectedDetail?.playbackError?.code) || 0));
+  const gated = code === 401 || code === 403 || (!code && quote?.unlocked === false);
+  const signIn = gated && (!session() || code === 401);
+  const canBuy = gated && !signIn && quote?.needPay === 1 && Number.isSafeInteger(quote.coin) && quote.coin > 0 &&
+    Number.isSafeInteger(quote.publishedVersion) && quote.publishedVersion > 0;
+  function retainTarget() {
+    history.replaceState({...history.state, radioEpisode:episode?.episodeKey}, "", location.href);
+  }
+  function refresh() { generation.current++; req.retry(); }
+  function closeStore() {
+    setStore(false); window.dispatchEvent(new Event("walletchange")); refresh();
+  }
+  useEffect(() => {
+    const returned = (event: PageTransitionEvent) => { if (event.persisted && store) closeStore(); };
+    window.addEventListener("pageshow", returned);
+    return () => window.removeEventListener("pageshow", returned);
+  }, [store, req.retry]);
+  async function purchase() {
+    if (purchasing.current || !canBuy || !quote) return;
+    const owner = session(), revision = generation.current;
+    const current = () => session() === owner && generation.current === revision;
+    retainTarget();
+    purchasing.current = true; setBuying(true); setFault("");
+    const language = localStorage.getItem("language") || navigator.language.split("-")[0];
+    const channelId = localStorage.getItem("channelId");
+    try {
+      const result = await api("audio/v1/play/episodes/unlock", {}, {
+        itemKey: String(detail.itemKey), episodeKey:quote.episodeKey, publishedVersion:quote.publishedVersion, coin:quote.coin,
+        language:["en","es","pt","ar","cn"].includes(language) ? language : "en", ...(channelId ? {channelId} : {})
+      });
+      if (session() !== owner) return;
+      window.dispatchEvent(new Event("walletchange"));
+      if (!current()) return;
+      if (result?.episodeKey !== quote.episodeKey || result.itemKey !== detail.itemKey ||
+          result.publishedVersion !== quote.publishedVersion || result.unlocked !== true ||
+          !Number.isSafeInteger(result.chargedCoins) || result.chargedCoins < 0 || (!Number.isSafeInteger(result.balance) || result.balance < 0))
+        throw Error("Unable to verify purchase.");
+      setReceipt(result.chargedCoins + " coins charged · Balance " + result.balance);
+      setConfirm(false); refresh();
+    } catch (err) {
+      if (!current()) return;
+      setConfirm(false);
+      const status = err instanceof ApiError ? Math.abs(err.code) : 0;
+      if (status === 402) { retainTarget(); setStore(true); }
+      else if (status === 401) { retainTarget(); login(); }
+      else if (status === 404) { retainTarget(); refreshDirectory(); }
+      else if (status === 409 || !status || status === 408 || status >= 500) {
+        if (status !== 409) window.dispatchEvent(new Event("walletchange"));
+        refresh();
+      } else setFault(err instanceof Error ? err.message : "Unable to unlock this episode.");
+    } finally {
+      purchasing.current = false; setBuying(false);
+    }
+  }
   const media = grant?.media, parts = partsOf(grant);
   const standby = playback(1-slot);
   const src = audioUrl(parts[part]?.media?.url);
@@ -79,21 +157,44 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   function choose(i: number) {
     if (document.hidden) return;
     clearTimeout(delay.current);
-    if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) setSlot(1-slot);
-    else if (i !== index || !fresh(grant)) req.retry();
+    generation.current++;
+    history.replaceState({...history.state, radioEpisode:episodes[i]?.episodeKey}, "", location.href);
+    renewal.current = null; recovered.current = false; musicSeek.current = 0;
+    setConfirm(false); setReceipt("");
+    if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) { requests[1-slot].retry(); setSlot(1-slot); }
+    else req.retry();
     previewSegment(null);
     pendingSeek.current = 0;
     resumeOnLoad.current = true;
     setFault(""); showSheet(false);
-    if (i === index && part === 0 && fresh(grant) && audio.current) {
-      audio.current.currentTime = 0;
-      void audio.current.play().catch(() => setPlaying(false));
-    }
+    audio.current?.pause(); music.current?.pause();
     if (i !== index || part !== 0) { setDuration(0); setPlaying(false); }
     setTime(0); setPart(0); select(i); setActive(true);
   }
+  function renew() {
+    if (!grant || renewal.current) return;
+    clearTimeout(delay.current);
+    renewal.current = {hash:grant.snapshotHash, position:audio.current?.currentTime ?? currentTime, music:music.current?.currentTime ?? 0};
+    refresh();
+  }
+  useEffect(() => {
+    if (!grant?.expiresAt) return;
+    const ms = Date.parse(grant.expiresAt) - Date.now();
+    if (!Number.isFinite(ms) || (ms <= 0 && recovered.current)) { setFault("Episode access has expired. Retry to refresh."); return; }
+    const timer = setTimeout(() => { recovered.current = true; renew(); }, Math.max(0, Math.min(ms, 2147483647)));
+    return () => clearTimeout(timer);
+  }, [grant, part]);
   useEffect(() => {
     const element = audio.current;
+    if (grant && renewal.current) {
+      const point = renewal.current;
+      renewal.current = null;
+      const same = point.hash === grant.snapshotHash;
+      pendingSeek.current = same ? point.position : 0;
+      musicSeek.current = same ? point.music : 0;
+      setTime(pendingSeek.current);
+      if (!same && part !== 0) { setPart(0); return; }
+    }
     if (!active || !element || !src || !fresh(grant)) return;
     if (element.readyState >= 1) {
       setDuration(Number.isFinite(element.duration) ? element.duration : 0);
@@ -105,17 +206,19 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   }, [active, src, index, part, grant]);
   function toggle() {
     clearTimeout(delay.current);
+    if (signIn) { retainTarget(); login(); return; }
+    if (canBuy) { resumeOnLoad.current = true; setActive(true); setConfirm(true); return; }
     if (!active) {
       resumeOnLoad.current = true;
       if (req.error || (grant && !fresh(grant))) req.retry();
       setActive(true);
       return;
     }
-    if (req.error || fault || !src || !fresh(grant)) { setFault(""); req.retry(); return; }
+    if (req.error || fault || !src || !fresh(grant)) { setFault(""); recovered.current = false; refresh(); return; }
     const a = audio.current;
     if (!a) return;
-    if (!a.paused) a.pause();
-    else void a.play().catch(() => setFault("Unable to play this episode."));
+    if (!a.paused) { resumeOnLoad.current = false; a.pause(); }
+    else { resumeOnLoad.current = true; void a.play().catch(() => setFault("Unable to play this episode.")); }
   }
   function seek(value: number) {
     clearTimeout(delay.current);
@@ -142,7 +245,11 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     if (!fresh(grant) || req.error) req.retry();
     setPart(i); setActive(true);
   }
-  const problem = error || fault || req.error || (active && req.data && !src ? "This published episode is unavailable." : "");
+  function mediaFailed() {
+    if (grant && !recovered.current) { recovered.current = true; renew(); }
+    else { setPlaying(false); setFault("Unable to play this episode."); }
+  }
+  const problem = error || fault || (!gated && (req.error || req.data?.playbackError?.message)) || (active && !gated && req.data && !src ? "This published episode is unavailable." : "");
   return <div className="radioDetail">
     <div className="radioArt" aria-hidden="true"><Cover src={detail.cover || detail.banner} /><Cover src={detail.cover || detail.banner} /></div>
     <header><button onClick={back} aria-label="Back"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 1-8 7 8 7"/></svg></button>
@@ -150,12 +257,12 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     <div className="radioBody">
       <div className="radioControls">
         <button onClick={() => showSheet(true)} aria-label="Episodes List"><RadioEpisodesIcon /></button>
-        <button onClick={toggle} disabled={!episode || (active && req.loading)} aria-label={playing ? "Pause" : "Play"}>{active && req.loading ? <Spinner /> : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
+        <button onClick={toggle} disabled={!episode || (active && req.loading)} aria-label={signIn ? "Sign in" : canBuy ? "Unlock episode" : playing ? "Pause" : "Play"}>{active && req.loading ? <Spinner /> : signIn ? "Sign in" : canBuy ? "Unlock" : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
         <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}><FlutterIcon name={saved ? "star_rounded" : "star_border_rounded"} /></button>
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>
-      <article ref={transcript}><h1>{detail.title}</h1>{problem && <p role="alert">{problem}</p>}
+      <article ref={transcript}><h1>{detail.title}</h1>{problem && <p role="alert">{problem}</p>}{receipt && <p role="status">{receipt}</p>}
         <small>{(detail.tags || []).join(" · ")}</small>
         {!parts.some(p=>p.transcript?.text) && <p>{detail.description}</p>}
         {episode && <h2>{episode.title}</h2>}
@@ -177,18 +284,26 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
         const source = audioUrl(item.media?.url);
         if (!source) return null;
         const key = JSON.stringify([e.episodeKey,e.publishedVersion,start+j,source]);
-        if (!selected || j > 0) return <audio key={key} src={source} preload="auto" />;
-        return <audio key={key} ref={audio} src={source} preload="auto"
-      onLoadedMetadata={e=>{const a=e.currentTarget;setDuration(Number.isFinite(a.duration)?a.duration:0);if(pendingSeek.current){a.currentTime=pendingSeek.current;pendingSeek.current=0;}}}
-      onTimeUpdate={e=>setTime(e.currentTarget.currentTime)}
-      onPlaying={e=>{if(document.hidden){e.currentTarget.pause();return;}resumeOnLoad.current=true;setPlaying(true);remember(index);if(music.current){music.current.volume=Math.max(0,Math.min(1,Number(media?.musicVolume)||0));void music.current.play().catch(()=>{});}}}
-      onPause={()=>{setPlaying(false);music.current?.pause();}} onError={()=>{setPlaying(false);setFault("Unable to play this episode.");}}
-      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.min(10000,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1);}} />;
+        if (!selected || j > 0) return <RadioMedia key={key} descriptor={item.media} preload="auto" />;
+        return <RadioMedia key={key} elementRef={audio} descriptor={item.media} gain={item.gain ?? 1} preload="auto" failed={mediaFailed}
+      onLoadedMetadata={e=>{const a=e.currentTarget;setDuration(Number.isFinite(a.duration)?a.duration:0);if(pendingSeek.current){a.currentTime=pendingSeek.current;pendingSeek.current=0;}if(active && fresh(grant) && resumeOnLoad.current && !document.hidden)void a.play().catch(()=>setPlaying(false));}}
+      onTimeUpdate={e=>{setTime(e.currentTarget.currentTime); if (!e.currentTarget.paused && e.currentTarget.currentTime > 0) recovered.current = false;}}
+      onPlaying={e=>{if(document.hidden){e.currentTarget.pause();return;}resumeOnLoad.current=true;setPlaying(true);remember(index);if(music.current){void music.current.play().catch(()=>{});}}}
+      onPause={()=>{setPlaying(false);music.current?.pause();}}
+      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.max(0,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1);}} />;
       });
     })}
-    {media?.backgroundMusic && <audio ref={music} loop src={audioUrl(media.backgroundMusic.url)} />}
+    {media?.backgroundMusic && <RadioMedia elementRef={music} loop gain={media.musicVolume ?? 1} descriptor={media.backgroundMusic} failed={mediaFailed}
+      onLoadedMetadata={e=>{if(musicSeek.current){e.currentTarget.currentTime=musicSeek.current;musicSeek.current=0;} if(audio.current && !audio.current.paused) void e.currentTarget.play().catch(()=>{});}} />}
     <footer><button aria-pressed={autoplay} onClick={()=>autoplay ? setConfirmManual(true) : setAutoplay(true)}>Autoplay</button>
       <button disabled={index+1>=episodes.length} onClick={()=>choose(index+1)}>Next</button></footer>
+    {confirm && canBuy && <Sheet variant="segment" title="Unlock this episode" close={()=>{if(!buying)setConfirm(false);}}>
+      <p>{quote?.title}</p><div className="segmentPrice">Episode price <strong>{quote?.coin} coins</strong></div>
+      <button className="segmentAction" data-primary disabled={buying} onClick={purchase}>Unlock for {quote?.coin} coins</button>
+    </Sheet>}
+    {store && <Sheet variant="coinStore" title="Top up coins" close={closeStore}>{coinStore(()=>{
+      retainTarget(); sessionStorage.setItem(returnKey, episode.episodeKey);
+    }, closeStore)}</Sheet>}
     {confirmManual && <Sheet variant="confirmation" title="Turn off Autoplay?" close={() => setConfirmManual(false)}>
       <p>Playback will stop after the current episode. You can play the next episode manually.</p>
       <div className="actions"><button onClick={() => setConfirmManual(false)}>Cancel</button>

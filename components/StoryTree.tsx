@@ -69,6 +69,7 @@ function observedPaths(edges:Row[],nodes:Row[]) {
     const choice=node.type==="choice", options=records(choice ? node.options : node.edges);
     const matches=options.filter((o,i)=>o.targetNodeId===edge.toNodeId && (edge.optionId==null || edge.optionId===o.id) &&
       (edge.edgeId==null || edge.edgeId===o.id) && (edge.edgeIndex==null || edge.edgeIndex===i));
+    if (choice && !matches.length) continue;
     const action=matches.length===1 ? (choice ? matches[0].id : options.indexOf(matches[0])) :
       edge.optionId ?? edge.edgeIndex ?? edge.edgeId ?? edge.outcome;
     const pair=JSON.stringify([node.id,edge.toNodeId]), id=JSON.stringify([pair,action]);

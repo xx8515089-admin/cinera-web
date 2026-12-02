@@ -70,8 +70,8 @@ function MethodLogo({method}: {method: Row}) {
     : <span>{method.name}</span>;
 }
 
-export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack}: {
-  beforeCheckout?: () => void; onBack?: () => void;
+export default function Store({type, styleId, info, login, scope, beforeCheckout, onBack, requireUnlockedCoins}: {
+  requireUnlockedCoins?: boolean; beforeCheckout?: () => void; onBack?: () => void;
   scope: string; type: string; styleId: number; info: Row; login: () => void;
 }) {
   const mounted = useRef(false);
@@ -115,7 +115,7 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
   const target = useRef<HTMLHeadingElement>(null);
   const scrolled = useRef(false);
   const sparkPacks = available(packs.data);
-  const planList = available(plans.data).sort(catalogOrder), coinList = available(coins.data);
+  const planList = available(plans.data).sort(catalogOrder), coinList = available(coins.data).filter(p => !requireUnlockedCoins || p.locked === false);
   const initial = sparks ? sparkPacks[0] : coinsTab ? coinList.find(p => !locked(p) && Number(p.isHot) === 1) ?? coinList.find(p => !locked(p)) : planList[0];
   const kind = sparks ? "sparks" : coinsTab ? "coin" : "member";
   const currentList = sparks ? sparkPacks : coinsTab ? coinList : planList;

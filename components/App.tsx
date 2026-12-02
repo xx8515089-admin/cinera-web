@@ -208,6 +208,7 @@ function Shell({
       return <>{onBack && <Head title="" onBack={onBack}/>} {fresh.loading ? <div className="rechargeContent"><PaymentSkeleton kind={type === "coin" ? "coin" : "member"} styleId={1}/></div>
         : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />}</>;
     return <Store scope={scope} key={JSON.stringify([type,scope])} type={type} styleId={hasChannel ? configuredStyle : 4}
+      requireUnlockedCoins={page === "detail" && a === "3" && type === "coin"}
       login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
   }
   const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (page === "detail" && a === "2"));
@@ -302,7 +303,7 @@ export default function App() {
   useEffect(() => {
     let generation = 0;
     let hadSession = !!session();
-    const account = async () => {
+    const account = async (event?: Event) => {
       const n = ++generation;
       let scope: string;
       try {
@@ -316,7 +317,8 @@ export default function App() {
       if (generation !== n) return;
       setScope(scope);
       setStartupError("");
-      setAuth(hadSession && scope === "guest" && location.pathname === "/store/sparks");
+      setAuth(hadSession && scope === "guest" && (location.pathname === "/store/sparks" ||
+        ((event as CustomEvent | undefined)?.detail?.expired && /^\/detail\/[34]\//.test(location.pathname))));
       hadSession = scope !== "guest";
       bump((v) => v + 1);
       init(true);

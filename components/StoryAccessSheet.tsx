@@ -14,6 +14,7 @@ export function nodeAccess(node?: Row) {
 }
 
 export function branchLabel(label: string, node?: Row) {
+  if (node?.earlyAccess === 1) label += " · Early access";
   const access = nodeAccess(node);
   if (access === "login") return label + " · Sign in to watch for free";
   if (access === "purchase") return label + " · " + node!.coin + (node!.coin === 1 ? " coin" : " coins");
@@ -21,7 +22,7 @@ export function branchLabel(label: string, node?: Row) {
 }
 
 export default function StoryAccessSheet({ publication, id, title, close, grant, login, coinStore, changed }: {
-  publication: Row; id: string; title: string; close: () => void; grant: (fresh: Row) => void;
+  publication: Row; id: string; title: string; close: () => void; grant: (fresh: Row, receipt?: Row) => void;
   login: () => void; coinStore: (close: () => void) => React.ReactNode; changed: () => void;
 }) {
   const [quote, setQuote] = useState(publication);
@@ -43,15 +44,16 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
     setBusy(true);
     const ctl = new AbortController();
     controller.current = ctl;
-    const refresh = async () => {
+    const refresh = async (receipt?: Row) => {
       const fresh = await api("interactive/v1/play/manifest", {itemKey:quote.itemKey,
         publishedReleaseId:quote.publishedReleaseId, capabilities:"hls-fmp4"}, undefined, ctl.signal);
       if (ctl.signal.aborted) return;
       if (fresh.itemKey !== quote.itemKey || fresh.publishedReleaseId !== quote.publishedReleaseId ||
           fresh.manifestHash !== quote.manifestHash || fresh.manifest?.releaseId !== quote.publishedReleaseId) return changed();
       const target = records(fresh.manifest.document.nodes).find(n => n.id === id);
+      if (!target) return changed();
       setQuote(fresh);
-      if (nodeAccess(target) === "allowed") return grant(fresh);
+      if (nodeAccess(target) === "allowed") return grant(fresh, receipt);
       if (nodeAccess(target) === "unknown") throw Error("Unable to verify branch access. Please retry.");
       if (nodeAccess(target) === "login" && session()) throw Error("Sign-in access could not be confirmed. Please retry.");
     };
@@ -67,18 +69,21 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
       purchasePending = true;
       const result = await api("interactive/v1/play/nodes/unlock", {}, {
         itemKey:String(quote.itemKey), publishedReleaseId:quote.publishedReleaseId, manifestHash:quote.manifestHash,
-        nodeId:id, language:["en","es","pt","ar","cn"].includes(language) ? language : "en", ...(channelId ? {channelId} : {}),
+        nodeId:id, language:["en","es","pt","ar","cn"].includes(language) ? language : "en", channelId,
       }, ctl.signal);
       if (result?.unlocked !== true || String(result.itemKey) !== String(quote.itemKey) || result.nodeId !== id ||
           !Number.isInteger(result.balance) || result.balance < 0 || !Number.isInteger(result.chargedCoins) ||
-          result.chargedCoins < 0 || typeof result.alreadyUnlocked !== "boolean" || (result.alreadyUnlocked && result.chargedCoins !== 0))
+          result.chargedCoins < 0 || (result.alreadyUnlocked === true && result.chargedCoins !== 0))
         throw Error("Could not confirm branch purchase.");
       purchasePending = false;
       window.dispatchEvent(new Event("walletchange"));
-      await refresh();
+      await refresh(result);
     } catch (e) {
       if (ctl.signal.aborted) return;
-      if (e instanceof ApiError && Math.abs(e.code) === 402) setShort(true);
+      if (e instanceof ApiError && Math.abs(e.code) === 401) login();
+      else if (e instanceof ApiError && Math.abs(e.code) === 403) {
+        try { await refresh(); } catch { if (!ctl.signal.aborted) fail("Could not refresh branch access."); }
+      } else if (e instanceof ApiError && Math.abs(e.code) === 402) setShort(true);
       else if (e instanceof ApiError && [404,409].includes(Math.abs(e.code))) changed();
       else if (purchasePending && (!(e instanceof ApiError) || Math.abs(e.code) >= 500 || [408,429].includes(Math.abs(e.code)))) {
         // An interrupted payment may already have settled. Refresh access before offering another purchase.

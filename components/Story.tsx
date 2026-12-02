@@ -1,25 +1,16 @@
 "use client";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, go, mediaUrl, records, Row, useData } from "../lib/client";
+import { ApiError, go, records, Row, useData } from "../lib/client";
 import { writeHistory } from "../lib/history";
 import { attachHls, detachHls } from "../lib/hlsPlayback";
-import { API_BASE } from "../lib/transport";
+import { storySource, storyPrefetch } from "../lib/storyMedia";
 import { PlaybackButton, Spinner } from "./UI";
 import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
 import { storyOpening } from "../lib/storyEntry";
 import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
 import StoryTree from "./StoryTree";
 import { readStoryValue, storyCloud } from "../lib/storyProgress";
-function storyMediaUrl(value: unknown) {
-  if (typeof value !== "string" || !value.trim()) return "";
-  try {
-    return mediaUrl(new URL(value, API_BASE).href);
-  } catch {
-    return "";
-  }
-}
-
 function ChoiceCountdown({ seconds }: { seconds: number }) {
   const [tick, setTick] = useState({ current: seconds, previous: null as number | null });
   if (tick.current !== seconds) setTick({ current: seconds, previous: tick.current });
@@ -48,42 +39,8 @@ type Host = Window & {
   setContentPlaybackActive: (active: boolean, lifecycle: boolean) => void;
   destroyContentPlayback: () => void;
 };
-async function storySource(pub: Row, mediaId: string, signal: AbortSignal, position?: number, video = true) {
-  const r = await api(
-    "interactive/v1/play/media",
-    {
-      itemKey: pub.itemKey,
-      publishedReleaseId: pub.publishedReleaseId,
-      manifestHash: pub.manifestHash,
-      mediaId,
-      capabilities:"hls-fmp4",
-      ...(position !== undefined && Number.isFinite(position) && position > 0
-        ? { resumePositionMs: String(Math.floor(position * 1000)), resumeHintVersion: "1" } : {}),
-    },
-    undefined,
-    signal,
-  );
-  if (
-    r.itemType !== 4 ||
-    r.itemKey !== pub.itemKey ||
-    r.publishedReleaseId !== pub.publishedReleaseId ||
-    r.manifestHash !== pub.manifestHash ||
-    r.mediaId !== mediaId
-  )
-    throw Error();
-  const m = r.media;
-  if (video && m?.format !== "hls") throw Error("This scene has no published HLS stream.");
-  const url = storyMediaUrl(m.url);
-  if (
-    !url ||
-    !Number.isFinite(Date.parse(m.expiresAt)) ||
-    Date.parse(m.expiresAt) <= Date.now()
-  )
-    throw Error();
-  return { url, format: m.format, expiresAtMs: Date.parse(m.expiresAt) };
-}
-
-type StoryProps = { coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: () => void; detail: Row; scope: string; chapter?: string; playing: boolean };
+type Resume = "loading" | "start" | "continue" | "restart";
+type StoryProps = { membershipExpiry?: string | number; onResume: (mode: Resume) => void; refreshDetail: (mediaId?:string) => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: () => void; detail: Row; scope: string; chapter?: string; playing: boolean };
 export default function Story(props: StoryProps) {
   const ids = {
     capabilities:"hls-fmp4",
@@ -93,13 +50,57 @@ export default function Story(props: StoryProps) {
   };
   const request = useData("interactive/v1/play/manifest", ids);
   // Going back to the menu needs a fresh engine; going forward adopts its prepared iframe.
-  const [session, setSession] = useState({ playing: props.playing, generation: 0 });
+  const [session, setSession] = useState({ playing: props.playing, generation: 0, menu:0 });
   if (session.playing !== props.playing)
-    setSession({ playing: props.playing, generation: session.generation + (props.playing ? 0 : 1) });
+    setSession({ menu:session.menu + (props.playing ? 0 : 1), playing: props.playing, generation: session.generation + (props.playing ? 0 : 1) });
+  const [resumeCheck, setResumeCheck] = useState<{pub:Row; mode:Resume; menu:number}>();
+  const pub = request.data;
+  useEffect(() => {
+    if (!pub?.manifest?.document) { props.onResume(request.error ? "start" : "loading"); return; }
+    let live = true;
+    const key = ["story",props.scope,props.detail.itemKey,pub.publishedReleaseId,pub.manifestHash].join(":");
+    const point = readStoryValue<Row|null>(key,null);
+    const node = point?.engine?.state?.currentNodeId;
+    const resolve = (mode:Resume) => {
+      if (live) { setResumeCheck({pub,mode,menu:session.menu}); props.onResume(mode); }
+    };
+    if (!node || point?.engine.finished) resolve("start");
+    else if (!records(pub.manifest.document.nodes).some(n => n.id === node)) resolve("restart");
+    else {
+      const cloud = storyCloud(pub,key);
+      if (cloud.authenticated) {
+        props.onResume("loading");
+        void cloud.refresh().then(graph => resolve(graph.currentRun === null ? "restart" : "continue"),
+          () => resolve("continue"));
+      } else resolve("continue");
+    }
+    return () => { live = false; };
+  }, [pub, session.menu, request.error, props.scope, props.detail.itemKey, props.onResume]);
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden) request.retry(); };
+    document.addEventListener("visibilitychange",refresh);
+    const raw = props.membershipExpiry;
+    const numeric = Number(raw);
+    const expiry = numeric > 0 ? numeric * (numeric < 1e12 ? 1000 : 1) : Date.parse(String(raw));
+    let timer:ReturnType<typeof setTimeout>;
+    function schedule() {
+      const remaining = expiry - Date.now();
+      if (remaining > 0) timer = setTimeout(schedule, Math.min(remaining,2147483647));
+      else request.retry();
+    }
+    if (expiry > Date.now()) schedule();
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [props.membershipExpiry,request.retry]);
+  const refreshedMedia = useRef(new Set<string>());
   const [replay, setReplay] = useState<{point:Row|null;generation:number} | null>(null);
-  return <StoryPlayer request={request} destination={replay?.generation === session.generation ? replay.point : null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={session.generation + ":" + (props.chapter ?? "")} {...props} />;
+  return <StoryPlayer restartRequired={resumeCheck?.mode === "restart"} checked={!!pub && resumeCheck?.pub === pub && resumeCheck?.menu === session.menu}
+    refreshMedia={(id,code) => {
+      if (refreshedMedia.current.has(id)) return;
+      refreshedMedia.current.add(id);
+      if (code === 409) props.refreshDetail(id); else request.retry();
+    }} request={request} destination={replay?.generation === session.generation ? replay.point : null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={(request.id ?? "loading") + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
 }
-function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
+function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {restartRequired:boolean; checked:boolean; refreshMedia:(id:string,code:number)=>void;destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
   // Keep the server identity/hash for media and progress. Only the runtime view
   // uses the catalog opening, including during menu warm-up and scene replay.
   const publication = useMemo(() => {
@@ -129,7 +130,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
   const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null> } | null>(null);
   useEffect(() => {
     const pub = publication, w = host();
-    if (!loaded || !pub || !w || document.hidden) return;
+    if (!checked || restartRequired || !loaded || !pub || !w || document.hidden) return;
     const manifest = pub.manifest, hash = pub.manifestHash, release = pub.publishedReleaseId;
     if (pub.itemType !== 4 || pub.itemKey !== detail.itemKey || release !== detail.publishedReleaseId ||
         manifest?.releaseId !== release || !/^[a-f0-9]{64}$/i.test(hash) ||
@@ -160,11 +161,11 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
       });
     });
     return () => { ctl.abort(); prepared.current = null; };
-  }, [loaded, publication, detail, scope, destination, chapter]);
+  }, [checked, restartRequired, loaded, publication, detail, scope, destination, chapter]);
   useEffect(() => {
     const w = host(),
       pub = publication;
-    if (!playing || !loaded || !pub || !w) return;
+    if (!checked || !playing || !loaded || !pub || !w) return;
     const manifest = pub.manifest,
       hash = pub.manifestHash,
       release = pub.publishedReleaseId;
@@ -188,6 +189,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
     }
     const key = ["story", scope, detail.itemKey, release, hash].join(":");
     const ctl = new AbortController();
+    const prefetch = storyPrefetch(pub,ctl.signal);
     let latest: Row = {};
     function blockNode(id: string, option?: string, cloudOnly = false) {
       if (ctl.signal.aborted || !id || gateRef.current?.id === id) return;
@@ -322,12 +324,18 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
             throw Error();
           const warm = prepared.current;
           let source = !msg.force && warm && warm.id === msg.mediaId ? await warm.source : null;
-          if (!source || source.expiresAtMs <= Date.now() + 5000)
-            source = await storySource(pub, msg.mediaId, ctl.signal,
-              !msg.speculative && resumeMediaId === msg.mediaId ? saved?.engine?.position : undefined,
-              records((updatedPub.current ?? pub).manifest.document.clips).some(clip=>clip.mediaId===msg.mediaId));
+          if (!source || source.expiresAtMs <= Date.now() + 5000) {
+            const video = records((updatedPub.current ?? pub).manifest.document.clips).some(clip=>clip.mediaId===msg.mediaId);
+            source = msg.speculative ? await prefetch(msg.mediaId,video) : await storySource(pub,msg.mediaId,ctl.signal,
+              resumeMediaId === msg.mediaId ? saved?.engine?.position : undefined,video);
+          }
           if (!ctl.signal.aborted) w!.contentMediaReply(msg.id, source);
-        } catch {
+        } catch (failure) {
+          if (!ctl.signal.aborted && !msg.speculative && failure instanceof ApiError) {
+            const code = Math.abs(failure.code);
+            if (code === 401) login();
+            if ([403,404,409].includes(code)) refreshMedia(msg.mediaId,code);
+          }
           if (!ctl.signal.aborted)
             w!.contentMediaReply(msg.id, {
               error: "Media authorization failed.",
@@ -369,6 +377,13 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
         return;
       }
     } catch {}
+    if (saved && (restartRequired && !destination || !nodes.has(saved.engine?.state?.currentNodeId ?? saved.replayPath?.at(-1)?.toNodeId))) {
+      if (restartRequired && !chapter && !destination && history.state?.restartStory === key) {
+        const next = {...history.state}; delete next.restartStory; history.replaceState(next,"");
+        saved = null;
+      }
+      else { checkpointRejected.current = true; fail("This saved scene is no longer available."); return; }
+    }
     // Older checkpoints contain node and clip indexes, without the optional media ID.
     const resumeNode = saved && records(manifest.document.nodes).find(n => n.id === saved.engine?.state?.currentNodeId);
     const resumeClipId = resumeNode?.clipIds?.[saved?.engine?.clipIndex];
@@ -410,7 +425,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
       // The bridge publishes the final checkpoint synchronously during teardown.
       try { w.destroyContentPlayback(); } finally { ctl.abort(); }
     };
-  }, [playing, loaded, publication, detail, scope, chapter, destination]);
+  }, [checked, restartRequired, playing, loaded, publication, detail, scope, chapter, destination]);
   const command = (type: string, id?: string) => {
     if (document.hidden || modalOpen.current) return false;
     return host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
@@ -424,10 +439,16 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
   const loading = !gate && !problem && (!state.visitId || (state.buffering && !state.paused && !state.choiceReady));
   const branchCut = Number(publication?.style ?? detail.style) === 1;
   const ending = state.nodeType === "ending" && state.ready;
-  const choices = records(state.choices);
   const nodes = records(currentPub?.manifest?.document?.nodes);
+  const visibleChoices = (view:Row) => {
+    const node = nodes.find(n=>n.id === view.nodeId);
+    const options = records(node?.options);
+    return records(view.choices).filter(c => options.some(o=>o.id === c.id && o.targetNodeId === c.targetNodeId) &&
+      nodes.some(n=>n.id === c.targetNodeId));
+  };
+  const choices = visibleChoices(state);
   const gateNode = nodes.find(n => n.id === gate?.id);
-  const forced = gate && (!gate.option || !state.choiceReady);
+  const forced = gate && gateNode && (!gate.option || !state.choiceReady);
   const choosing = !problem && (forced || (state.choiceReady && choices.length > 0));
   const [feedback, setFeedback] = useState<{ view: Row; id: string; chapterLabel?: string } | null>(null);
   useEffect(() => {
@@ -469,8 +490,15 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
     history.replaceState({...history.state, storyAccess:{item:detail.itemKey, hash:publication.manifestHash,
       scope, from:state.nodeId, option:gate?.option, target:gate?.id, point:readStoryValue(key,null)}}, "");
   }
-  function grantNode(fresh: Row) {
+  const [purchaseNotice, setPurchaseNotice] = useState("");
+  useEffect(() => {
+    if (!purchaseNotice) return;
+    const timer = setTimeout(() => setPurchaseNotice(""),3500);
+    return () => clearTimeout(timer);
+  }, [purchaseNotice]);
+  function grantNode(fresh: Row, receipt?: Row) {
     if (!gate) return;
+    if (receipt) setPurchaseNotice(receipt.chargedCoins + " coins charged · Balance " + receipt.balance);
     const doc = {...fresh.manifest.document, entryNodeId:storyOpening(fresh.manifest.document)};
     updatedPub.current = fresh;
     update(fresh);
@@ -544,6 +572,8 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
     setRate(next);
   }
   function retryPlayback() {
+    if (request.errorCode === 401) return login();
+    if (request.errorCode === 409 || request.errorCode === 404) return refreshDetail();
     if (request.error) return request.retry();
     if (checkpointRejected.current) return restart();
     if (state.visitId && command("retry")) { fail(""); return; }
@@ -582,6 +612,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
         }}
       />
       <div className="storyShade" />
+      {purchaseNotice && <div className="storyReceipt" role="status">{purchaseNotice}</div>}
       {!ending && <div className="storyTop">
         <button aria-label="Back" onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>
         {toolsVisible && <>
@@ -617,7 +648,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
             <strong>{panel.title?.trim() || (branchCut ? "CHOOSE YOUR PATH" : "")}</strong>
             {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(Math.max(0, state.remainingMs) / 1000)}{branchCut ? "" : "s"}</time>}
           </header>
-          <div className="storyChoiceList">{records(panel.choices).map((c, i) => <button aria-label={branchCut ? c.label : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
+          <div className="storyChoiceList">{(forced ? records(panel.choices).filter(c=>nodes.some(n=>n.id===c.targetNodeId)) : visibleChoices(panel)).map((c, i) => <button aria-label={branchCut ? branchLabel(c.label,nodes.find(n=>n.id===c.targetNodeId)) : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
             style={branchCut ? { animationDelay: Math.min(i * 50, 248) + "ms", animationDuration: (620 - Math.min(i * 50, 248)) + "ms" } : undefined}
             disabled={!!displayedFeedback || (!forced && (state.paused || state.buffering))} onClick={() => choose(c.id)}>
             <span className="choiceBadge">{i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
@@ -634,18 +665,18 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
         {problem ? <p role="alert">{problem}</p> : <>
           <small>{detail.title}</small><h2>{state.title}</h2><p>{state.summary}</p>
         </>}
-        <button onClick={problem ? retryPlayback : restart}>{problem ? "Retry" : "Play Again"}</button>
+        <button onClick={problem ? retryPlayback : restart}>{checkpointRejected.current ? "Restart story" : problem ? "Retry" : "Play Again"}</button>
         {!problem && <button onClick={openTree}>Explore other paths</button>}
         <button onClick={menu}>Story menu</button>
       </div>}
       {sheet && gate && currentPub && <StoryAccessSheet key={gate.id} publication={currentPub} id={gate.id}
         title={choices.find(c => c.id === gate.option)?.label ?? gateNode?.title ?? ""}
-        close={closeGate} grant={grantNode} changed={() => {saveBeforeLeave.current(); location.reload();}}
+        close={closeGate} grant={grantNode} changed={() => {saveBeforeLeave.current(); refreshDetail();}}
         login={() => {handoff(); login();}} coinStore={close => coinStore(() => {
           handoff();
           sessionStorage.setItem("story-checkout:" + location.pathname, JSON.stringify(history.state.storyAccess));
         }, close)} />}
-      {treeOpen && publication && <StoryTree pub={publication} title={detail.title} current={state.nodeId}
+      {treeOpen && currentPub && <StoryTree pub={currentPub} title={detail.title} current={state.nodeId}
         visited={state.visitedNodeIds ?? []} edges={records(state.traversedEdges)} source={storySource}
         storageKey={["story",scope,detail.itemKey,detail.publishedReleaseId,publication.manifestHash].join(":")}
         close={closeTree} replay={point=>{pendingReplay.current=point;closeTree();}} ending={ending}/>}

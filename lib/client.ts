@@ -13,11 +13,11 @@ export const records = (v: any): Row[] =>
   ).filter((x: unknown) => x && typeof x === "object");
 export const truth = (v: unknown) =>
   [true, 1, "1", "true"].includes(v as string);
-export function session(token?: string) {
+export function session(token?: string, expired = false) {
   if (token !== undefined) {
     if (token) localStorage.setItem("auth_token", token);
     else localStorage.removeItem("auth_token");
-    window.dispatchEvent(new Event("account"));
+    window.dispatchEvent(new CustomEvent("account", {detail:{expired}}));
   }
   return localStorage.getItem("auth_token") || "";
 }
@@ -103,7 +103,7 @@ export async function api(
     r.status === 401 || r.status === 403
       ? r.status
       : Number(v?.code ?? r.status);
-  if (owner && (Math.abs(code) === 401 || r.status === 401)) session("");
+  if (owner && (Math.abs(code) === 401 || r.status === 401)) session("",true);
   const pointsApi = path.startsWith("api/v2/digital-human/points/") || path === "api/v2/digital-human/coins/balance";
   if (!r.ok || typeof v !== "object" || !v || (pointsApi ? v.code !== 0 : ![0, 200].includes(code)))
     throw new ApiError(
@@ -124,6 +124,7 @@ export function useData(
     id: string;
     data?: any;
     error?: string;
+    errorCode?: number;
   }>({ id: "" });
   const retry = useCallback(() => setRevision((i) => i + 1), []);
   const id = JSON.stringify([path, key, revision]);
@@ -135,7 +136,7 @@ export function useData(
         if (!controller.signal.aborted) setState({ id, data });
       })
       .catch((e) => {
-        if (!controller.signal.aborted) setState({ id, error: e.message });
+        if (!controller.signal.aborted) setState({ id, error: e.message, errorCode: e instanceof ApiError ? Math.abs(e.code) : undefined });
       });
     return () => controller.abort();
   }, [path, key, id]);

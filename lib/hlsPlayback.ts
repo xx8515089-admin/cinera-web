@@ -1,6 +1,6 @@
 import type { LoaderCallbacks, LoaderConfiguration, LoaderContext } from "hls.js";
 
-export type HlsSource = { url: string; playlist?: string };
+export type HlsSource = { url: string; playlist?: string; headers?: Record<string, string> };
 const attached = new WeakMap<HTMLMediaElement, () => void>();
 export function detachHls(video: HTMLMediaElement) { attached.get(video)?.(); }
 
@@ -26,7 +26,8 @@ export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: (
   };
   attached.set(video, stop);
   async function start() {
-    if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    const headers = Object.entries(source.headers ?? {});
+    if (!headers.length && video.canPlayType("application/vnd.apple.mpegurl")) {
       if (source.playlist) blob = URL.createObjectURL(new Blob([nativePlaylist(source.playlist, source.url)],
         {type:"application/vnd.apple.mpegurl"}));
       video.src = blob || source.url;
@@ -48,7 +49,12 @@ export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: (
         } else super.load(context, config, callbacks);
       }
     }
-    player = new Hls(playlist ? {loader:InlineLoader} : {});
+    player = new Hls({...(playlist ? {loader:InlineLoader} : {}), ...(headers.length ? {
+      xhrSetup(xhr: XMLHttpRequest, url: string) {
+        if (new URL(url, source.url).origin === new URL(source.url).origin)
+          for (const [name, value] of headers) xhr.setRequestHeader(name, value);
+      }
+    } : {})});
     player.on(Hls.Events.ERROR, (_, error) => { if (!stopped && error.fatal) onError(); });
     player.attachMedia(video);
     player.loadSource(source.url);

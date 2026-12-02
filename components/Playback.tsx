@@ -499,6 +499,8 @@ export function Detail({
     [collected, mark] = useState<boolean>(),
     [error, fail] = useState("");
   const [rate, setRate] = useState(1);
+  const lastMediaConflict = useRef("");
+  const [resume, setResume] = useState<"loading" | "start" | "continue" | "restart">("loading");
   const [completed, setCompleted] = useState(false);
   if (!d)
     return (
@@ -555,27 +557,23 @@ export function Detail({
       lock(false);
     }
   }
-  const storyKey = [
-    "story",
-    scope,
-    id,
-    d.publishedReleaseId,
-    d.manifestHash,
-  ].join(":");
-  let canContinue = false;
-  if (type === "4" && episode === undefined) {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storyKey) || "null");
-      canContinue = !!saved?.engine?.state?.currentNodeId && saved.manifestHash === d.manifestHash && !saved.engine.finished && !saved.replayPath;
-    } catch { /* An unreadable checkpoint cannot be resumed. */ }
-  }
+  const membershipExpiry = info.memberDate ?? info.memberExpireTime ?? info.memberExpireAt ?? info.vipExpireTime ??
+    info.vipExpireAt ?? info.subscriptionExpireTime ?? info.subscriptionExpireAt ?? info.subscriptionEndTime ?? info.subscriptionEndAt;
   const chapter = episode?.startsWith("chapter-")
     ? episode.slice(8)
     : undefined;
   if (type === "4")
     return (
       <>
-      <Story coinStore={coinStore} login={login} detail={d} scope={scope} chapter={chapter} playing={episode !== undefined} />
+      <Story key={JSON.stringify([scope,id,d.publishedReleaseId,isMember(info),membershipExpiry])}
+        membershipExpiry={membershipExpiry} onResume={setResume} refreshDetail={mediaId => {
+          if (mediaId) {
+            const conflict = JSON.stringify([scope,id,d.publishedReleaseId,d.manifestHash,mediaId]);
+            if (lastMediaConflict.current === conflict) return;
+            lastMediaConflict.current = conflict;
+          } else lastMediaConflict.current = "";
+          req.retry();
+        }} coinStore={coinStore} login={login} detail={d} scope={scope} chapter={chapter} playing={episode !== undefined} />
       {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
@@ -588,9 +586,13 @@ export function Detail({
           {d.description && <p>{d.description}</p>}
           {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
           <div className="storyMenuActions">
-            <button onClick={() => play(0)}>
+            <button disabled={resume === "loading"} onClick={() => {
+              play(0);
+              if (resume === "restart") history.replaceState({...history.state,
+                restartStory:["story",scope,id,d.publishedReleaseId,d.manifestHash].join(":")},"");
+            }}>
               {Number(d.style) !== 1 && <FlutterIcon name="play" size={18} />}
-              {Number(d.style) === 1 ? (canContinue ? "CONTINUE  ›" : "BEGIN  ›") : (canContinue ? "Continue" : "Start Game")}
+              {resume === "restart" ? "Restart story" : Number(d.style) === 1 ? (resume === "continue" ? "CONTINUE  ›" : "BEGIN  ›") : (resume === "continue" ? "Continue" : "Start Game")}
             </button>
 
           </div>
@@ -646,6 +648,7 @@ export function Detail({
     const last = readHistory(scope).find(row => String(row.itemType) === type && String(row.itemKey) === id);
     const initial = episode === undefined ? Number(last?.episode || 0) : n;
     return <RadioDetail key={scope + ":" + id + ":" + episode} detail={d} episodes={eps}
+      login={login} coinStore={coinStore} refreshDirectory={req.retry}
       initial={eps[initial] ? initial : 0} startPlaying={episode !== undefined}
       saved={saved} busy={busy} collect={collect} error={error} remember={i => remember(scope, d, i)} />;
   }
