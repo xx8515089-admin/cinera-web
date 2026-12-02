@@ -449,7 +449,7 @@ function startOfflinePlayerV1() {
         const pending = renderClip(), ticket = mediaEpoch;
         void pending.catch(() => { if (!destroyed && ticket === mediaEpoch) { paused = true; error.textContent = message; } });
     }
-    function presentation() {
+    function presentation(previousVisit) {
         deck.observePlayback(!paused && !clipFinished);
         const node = document.nodes.find(item => item.id === state.currentNodeId);
         const choiceReady = node.type === 'choice' && clipFinished;
@@ -463,8 +463,7 @@ function startOfflinePlayerV1() {
             canPause: node.type !== 'ending' || (!clipFinished && node.clipIds.length > 0),
             qteActive: !!clock && !clock.finished,
             choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot, targetNodeId: option.targetNodeId})) : [],
-            visitedNodeIds: [...state.visitedNodeIds],
-            traversedEdges: history.map((before, index) => ({ from: before.currentNodeId, to: (history[index + 1] || state).currentNodeId })),
+            ...(previousVisit !== state.visitId ? {visitedNodeIds: [...state.visitedNodeIds], traversedEdges: history.map((before, index) => ({ from: before.currentNodeId, to: (history[index + 1] || state).currentNodeId }))} : {}),
             sourceWidth: picture.videoWidth || 0, sourceHeight: picture.videoHeight || 0,
             error: error.textContent || null };
     }
@@ -2812,7 +2811,7 @@ function mountInteractiveV2Player(root, manifest, options) {
     if (manifest.clientCheckpointEngine) restoreCheckpoint(manifest.clientCheckpointEngine);
     else { globalThis.contentProgressEnter?.(controller.state.currentNodeId); renderNode(); }
     frame = requestAnimationFrame(animate);
-    function presentation() {
+    function presentation(previousVisit) {
         deck.observePlayback(!paused && !controller.ready);
         const node = controller.node, state = controller.state;
         const deadline = interactiveRuntime_1.interactiveDeadline(node, state);
@@ -2826,8 +2825,8 @@ function mountInteractiveV2Player(root, manifest, options) {
             choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot, targetNodeId: option.targetNodeId})) : [],
             choiceCountdownSeconds: choiceCountdownSeconds(node, clipIndex, clip(), video, atEnd || controller.ready),
             remainingMs, remainingFraction: deadline > 0 ? remainingMs / deadline : null,
-            visitedNodeIds: [...state.visitedNodeIds], sourceWidth: video.videoWidth || 0, sourceHeight: video.videoHeight || 0,
-            traversedEdges: controller.history.map((before, index) => ({ from: before.currentNodeId, to: (controller.history[index + 1] || state).currentNodeId })),
+            sourceWidth: video.videoWidth || 0, sourceHeight: video.videoHeight || 0,
+            ...(previousVisit !== state.visitId ? {visitedNodeIds: [...state.visitedNodeIds], traversedEdges: controller.history.map((before, index) => ({ from: before.currentNodeId, to: (controller.history[index + 1] || state).currentNodeId }))} : {}),
             error: error.textContent || null };
     }
     function command(message) {

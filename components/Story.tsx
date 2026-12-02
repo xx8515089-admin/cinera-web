@@ -37,7 +37,7 @@ type Host = Window & {
   contentCancelNodeDialog: (id: string) => void;
   contentRefreshNodeAccess: (id: string, doc: Row) => boolean;
   contentCloudLockedNode?: string;
-  ContentBridge: { postMessage: (s: string) => void };
+  ContentBridge: { postMessage: (s: string) => void; saveCheckpoint: (checkpoint: Row, kind: string) => void };
   setContentPlaybackRate: (speed: number) => void;
   startContent: (m: Row, h: string, s: Row | null) => void;
   contentMediaReply: (id: number, result: Row) => void;
@@ -226,6 +226,53 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
         fetchingSubtitles.delete(nodeId);
       }
     }
+    const nodes = new Map(records(manifest.document.nodes).map(node => [node.id, node]));
+    const clips = new Map(records(manifest.document.clips).map(clip => [clip.id, clip]));
+    const chapters = new Map(records(manifest.document.chapters).map(chapter => [chapter.id, chapter]));
+    let indexedVisit: string | undefined;
+
+    function saveCheckpoint(checkpoint: Row, kind?: string) {
+      if (ctl.signal.aborted || discardingCheckpoint.current) return;
+      const engine = checkpoint.engine;
+      const node = nodes.get(engine.state.currentNodeId);
+      const mediaId = clips.get(node?.clipIds?.[engine.clipIndex])?.mediaId;
+      const saved = JSON.stringify({ ...checkpoint, events, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
+      localStorage.setItem(key, saved);
+      if (!node) return;
+      const sceneKey = key + ":scene:" + node.id;
+      if ((kind === "entry" || (!engine.finished && !engine.clipIndex && engine.position === 0)) &&
+          !localStorage.getItem(sceneKey)) localStorage.setItem(sceneKey, saved);
+
+      // Playback position changes between saves. The history and tree only change on visits.
+      const visit = engine.state.visitId;
+      if (visit && visit === indexedVisit) return;
+      const chapterKey = key + ":chapter:" + node.chapterId;
+      if (node.chapterId && !localStorage.getItem(chapterKey)) localStorage.setItem(chapterKey, saved);
+      writeHistory(scope, { itemType: 4, itemKey: detail.itemKey, title: detail.title,
+        cover: detail.cover || detail.banner, episode: 0, episodeName: chapters.get(node.chapterId)?.title || node.title || "Continue story" });
+
+      const journalKey = key + ":journal";
+      const previous = readStoryValue<Row[]>(journalKey, []);
+      const scenes = new Map(previous.map(scene => [scene.id, scene]));
+      let changed = false;
+      for (const id of new Set([...engine.state.visitedNodeIds, node.id])) {
+        const visited = nodes.get(id);
+        if (visited && !scenes.has(id)) {
+          scenes.set(id, {id, title: visited.title, chapterId: visited.chapterId});
+          changed = true;
+        }
+      }
+      const path = records(engine.history);
+      for (let i = 0; i < path.length; i++) {
+        const from = scenes.get(path[i].currentNodeId);
+        const to = path[i + 1]?.currentNodeId ?? node.id;
+        if (!from || !scenes.has(to) || from.next?.includes(to)) continue;
+        from.next = [...(from.next || []), to];
+        changed = true;
+      }
+      if (changed) localStorage.setItem(journalKey, JSON.stringify([...scenes.values()]));
+      indexedVisit = visit;
+    }
     async function receive(raw: string) {
       if (ctl.signal.aborted) return;
       const msg = JSON.parse(raw);
@@ -240,7 +287,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
       if (msg.event === "presentation") {
         if (msg.state.nodeId !== latest.nodeId || msg.state.visitId !== latest.visitId)
           void loadSubtitles(msg.state.nodeId);
-        latest = msg.state;
+        latest = { visitedNodeIds: latest.visitedNodeIds, traversedEdges: latest.traversedEdges, ...msg.state };
         const choice = resumeChoice.current;
         if (choice && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
           c.id === choice.option && c.targetNodeId === choice.target)) {
@@ -268,43 +315,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
       if (msg.event === "checkpointRejected") checkpointRejected.current = true;
       if (["failed", "playbackError", "checkpointRejected"].includes(msg.event))
         fail("Unable to play this scene.");
-      if (msg.event === "checkpoint" && !discardingCheckpoint.current) {
-        const engine = msg.checkpoint.engine;
-        const node = records(manifest.document.nodes).find(n => n.id === engine?.state?.currentNodeId);
-        const clipId = node?.clipIds?.[engine?.clipIndex];
-        const mediaId = records(manifest.document.clips).find(c => c.id === clipId)?.mediaId;
-        const saved = JSON.stringify({ ...msg.checkpoint, events, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
-        localStorage.setItem(key, saved);
-        if (node && (msg.kind === "entry" || (!engine.finished && !engine.clipIndex && engine.position === 0)) &&
-            !localStorage.getItem(key+":scene:"+node.id)) localStorage.setItem(key+":scene:"+node.id,saved);
-        if (node) {
-          const chapter = records(manifest.document.chapters).find(c => c.id === node.chapterId);
-          writeHistory(scope, { itemType: 4, itemKey: detail.itemKey, title: detail.title,
-            cover: detail.cover || detail.banner, episode: 0, episodeName: chapter?.title || node.title || "Continue story" });
-        }
-        if (
-          node?.chapterId &&
-          !localStorage.getItem(key + ":chapter:" + node.chapterId)
-        )
-          localStorage.setItem(key + ":chapter:" + node.chapterId, saved);
-        const visited = new Set(latest.visitedNodeIds || []);
-        if (node) visited.add(node.id);
-        const historyKey = key + ":journal";
-        let previous:Row[] = [];
-        try { previous = records(JSON.parse(localStorage.getItem(historyKey) || "[]")); } catch {}
-        const scenes = new Map(previous.map(s => [s.id,s]));
-        for (const n of records(manifest.document.nodes)) {
-          if (visited.has(n.id) && !scenes.has(n.id)) scenes.set(n.id,{id:n.id,title:n.title,chapterId:n.chapterId});
-        }
-        let changed = previous.length !== scenes.size;
-        for (const edge of records(latest.traversedEdges)) {
-          const from = scenes.get(edge.from);
-          if (!from || !scenes.has(edge.to) || from.next?.includes(edge.to)) continue;
-          from.next = [...(from.next || []), edge.to];
-          changed = true;
-        }
-        if (changed) localStorage.setItem(historyKey, JSON.stringify([...scenes.values()]));
-      }
+      if (msg.event === "checkpoint") saveCheckpoint(msg.checkpoint, msg.kind);
       if (msg.mediaId && msg.id) {
         try {
           if (!records((updatedPub.current ?? pub).manifest.media).some((m) => m.id === msg.mediaId && m.locked !== true))
@@ -325,6 +336,9 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
       }
     }
     w.ContentBridge = {
+      saveCheckpoint: (checkpoint, kind) => {
+        try { saveCheckpoint(checkpoint, kind); } catch { fail("Story unavailable."); }
+      },
       postMessage: (s) => {
         void receive(s).catch(() => fail("Story unavailable."));
       },
@@ -375,7 +389,7 @@ function StoryPlayer({ coinStore, login, detail, scope, chapter, playing, destin
     const capture = () => {
       const checkpoint = w.contentPlaybackCheckpoint();
       if (checkpoint) {
-        void receive(JSON.stringify({ event: "checkpoint", checkpoint }));
+        w.ContentBridge.saveCheckpoint(checkpoint, "latest");
         capturedOnLeave = true;
       }
     };

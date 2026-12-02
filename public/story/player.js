@@ -22,7 +22,7 @@
   let presentationTimer;
   let checkpointTimer, checkpointSequence = 0, progressCount = 0;
   let restoring = false, checkpointDisabled = false;
-  let lastPresentation = '';
+  let lastPresentation = '', publishedVisit;
   let lastDiagnosticError = '';
   let destroyed = false;
   let visibleStart;
@@ -203,7 +203,9 @@
   };
   const publishCheckpoint = (kind = 'latest', engine = instance?.checkpoint?.()) => {
     const checkpoint = savePoint(engine);
-    if (checkpoint) ContentBridge.postMessage(JSON.stringify({event: 'checkpoint', kind, checkpoint}));
+    if (!checkpoint) return;
+    if (ContentBridge.saveCheckpoint) ContentBridge.saveCheckpoint(checkpoint, kind);
+    else ContentBridge.postMessage(JSON.stringify({event: 'checkpoint', kind, checkpoint}));
   };
   globalThis.contentVisitCheckpoint = engine => publishCheckpoint('entry', engine);
   window.contentPlaybackCheckpoint = () => savePoint(instance?.checkpoint?.());
@@ -325,7 +327,8 @@
   window.addEventListener('blur', () => globalThis.contentMediaDiagnostic({event: 'web-blur', hidden: document.hidden, hostSuspended: globalThis.contentPlaybackSuspended}));
   const publish = () => {
     if (!instance?.presentation) return;
-    const state = instance.presentation();
+    const state = instance.presentation(publishedVisit);
+    publishedVisit = state.visitId;
     if (globalThis.contentPerformanceEnabled && state.error && state.error !== lastDiagnosticError) {
       lastDiagnosticError = state.error;
       const detail = String(state.error).replace(/https?:\/\/[^\s]+/g, '[media]').replace(/[A-Za-z0-9_=\-]{40,}/g, '[redacted]').slice(0, 180);

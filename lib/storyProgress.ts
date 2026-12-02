@@ -65,7 +65,7 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
       const run = readStoryValue<Row | null>(runKey,null);
       if (!run) return;
       if (!run.pending) {
-        if (!run.events.length) {localStorage.removeItem(runKey);return;}
+        if (!run.events.length) return;
         run.pending = {...query,...identity,requestId:uuid(),sessionId:run.sessionId,baseRevision:run.revision,
           baseRunRevision:run.runRevision,events:run.events.slice(0,50)};
         localStorage.setItem(runKey,JSON.stringify(run));
@@ -86,32 +86,41 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
       if (!latest.events.length) return;
     }
   }
+  function flushKey(k:string) {
+    let active = flushing.get(k);
+    if (!active) {
+      active = flushRun(k).finally(()=>flushing.delete(k));
+      flushing.set(k,active);
+    }
+    return active;
+  }
   async function flush() {
     if (!owner) return;
-    for (const k of Object.keys(localStorage).filter(k=>k.startsWith(runPrefix))) {
-      const entry = readStoryValue<Row>(k,{});
-      if (!entry.pending && !entry.events?.length) continue;
-      if (!flushing.has(k)) flushing.set(k,flushRun(k).finally(()=>flushing.delete(k)));
-      await flushing.get(k);
-    }
+    for (const k of Object.keys(localStorage).filter(k=>k.startsWith(runPrefix))) await flushKey(k);
   }
   function run(seed:Row[], chapter?:string) {
     const id = uuid(), k = runPrefix + id;
-    let sequence=0, started=false, valid=true;
-    const stamp = (e:Row)=>({...e,eventId:uuid(),sequence:++sequence});
-    function record(event:Row) {
-      if (!owner || owner !== session() || !valid) return;
-      if (event.type === "INVALID" || sequence >= 10000) {valid=false;return;}
-      if (!started && event.type !== "ENTER") return;
+    let sequence=0, valid=true;
+    function append(batch:Row[]) {
+      if (!batch.length || !owner || owner !== session() || !valid) return;
+      const additions:Row[] = [];
+      for (const event of batch) {
+        if (event.type === "INVALID" || sequence >= 10000) {valid=false;break;}
+        if (!sequence && event.type !== "ENTER") continue;
+        additions.push({...event,eventId:uuid(),sequence:++sequence});
+      }
+      if (!additions.length) return;
       const r = readStoryValue<Row>(k,{pending:{...query,...identity,requestId:id,...(chapter ? {chapterId:chapter} : {})},events:[]});
-      started=true;r.events.push(stamp(event));localStorage.setItem(k,JSON.stringify(r));
-      void flush().catch(()=>{});
+      r.events.push(...additions);
+      localStorage.setItem(k,JSON.stringify(r));
+      void flushKey(k).catch(()=>{});
     }
-    seed.forEach(record);
+    function record(event:Row) { append([event]); }
+    append(seed);
     return {record,close() {
       const r=readStoryValue<Row|null>(k,null);
       if (r) {if (!r.pending && !r.events.length) localStorage.removeItem(k);
-        else {r.closed=true;localStorage.setItem(k,JSON.stringify(r));void flush().catch(()=>{});}}
+        else {r.closed=true;localStorage.setItem(k,JSON.stringify(r));void flushKey(k).catch(()=>{});}}
     }};
   }
   return {run,flush,refresh,cached:()=>readStoryValue<Row>(graphKey,{}), authenticated:!!owner};
