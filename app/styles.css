@@ -2483,6 +2483,7 @@ dialog[data-sheet=login],dialog[data-sheet=login] .sheet { max-height:min(90dvh,
 .recordLine { display:flex; align-items:center; gap:8px; padding:12px 0; }
 .recordLine > div { flex:1; min-width:0; }
 .recordLine strong { font-size:16px; font-weight:500; }
+.coinRecordAmount { display:inline-flex; align-items:center; gap:4px; font-size:17px; line-height:1; }
 .recordLine img { width:20px; vertical-align:middle; }
 .feedbackForm label { display:grid; gap:6px; }
 .feedbackForm input,.feedbackForm textarea { width:100%; }
@@ -2770,7 +2771,7 @@ dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
   .recharge:is(.style3,.style4):not(.sparksStore) .coinTiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 .recharge:is(.style3,.style4):not(.sparksStore) .coinTiles button {
-  position:relative; display:grid; justify-items:center; grid-template-rows:20px auto minmax(0,1fr) 40px;
+  position:relative; display:grid; grid-template-columns:minmax(0,1fr); justify-content:stretch; justify-items:center; grid-template-rows:20px auto minmax(0,1fr) 40px;
   width:100%; aspect-ratio:1 / 1.61; min-height:175px; max-height:260px; padding:0; outline:0;
   color:#f4f3f5; background-color:#18181c; border-color:#303036;
 }

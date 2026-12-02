@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { api, Row, truth } from "../lib/client";
+import StoreCoinArt from "./StoreCoinArt";
 import PagedRecords from "./PagedRecords";
 import { Sheet } from "./UI";
 
@@ -40,7 +41,7 @@ export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
       return <div className="recordLine" key={String(r.id ?? r.orderId ?? i)+":"+i}>
         <div><strong>{coins ? [r.recordInfo,r.description,r.source,r.dramaName,r.skitName].find(v=>String(v??"").trim()) || "Coin record" : orderTitle(r)}</strong>
         <small>{Number.isNaN(+date) ? raw : date.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</small></div>
-        {coins ? <b>{amount>0 ? "+" : ""}{amount} <img src="/images/coin.png" alt="Coins"/></b> :
+        {coins ? <b className="coinRecordAmount">{amount>0 ? "+" : ""}{amount}<StoreCoinArt size={20}/></b> :
         <><b>{r.money == null ? "-" : "$"+Number(r.money).toFixed(2)+" USD"}</b>
         <button aria-label="Order feedback" onClick={()=>feedback(String(r.orderId ?? ""))}><img src="/images/question2.png" alt=""/></button></>}
       </div>;
