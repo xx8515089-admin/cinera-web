@@ -127,9 +127,11 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
 }
 
 export function sceneDestination(doc:Row, target:string, key:string, edges:Row[], pub:Row) {
+  const nodes = records(doc.nodes);
+  const visible = new Set(nodes.map(n=>n.id));
+  if (!visible.has(target)) return null;
   const point = readStoryValue<Row|null>(key+":scene:"+target,null);
   if (point?.engine?.state?.currentNodeId === target && point.manifestHash === pub.manifestHash) return point;
-  const nodes = records(doc.nodes);
   if (records(doc.variables).length || records(doc.flags).length || nodes.some(n=>!["normal","choice","ending"].includes(n.type))) return null;
   const root = doc.entryNodeId;
   if (!root) return null;
@@ -142,7 +144,7 @@ export function sceneDestination(doc:Row, target:string, key:string, edges:Row[]
     const choice=node.type==="choice", options=records(choice ? node.options : node.edges);
     for (const e of edges.filter(e=>e.fromNodeId===id)) {
       const to=e.toNodeId;
-      if (seen.has(to)) continue;
+      if (!visible.has(to) || seen.has(to)) continue;
       const matches=options.filter((o,i)=>o.targetNodeId===to && (e.optionId==null || e.optionId===o.id) &&
         (e.edgeId==null || e.edgeId===o.id) && (e.edgeIndex==null || e.edgeIndex===i));
       if (matches.length!==1) continue;

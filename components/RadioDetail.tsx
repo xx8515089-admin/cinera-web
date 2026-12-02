@@ -41,8 +41,11 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const pendingSeek = useRef(0);
   const resumeOnLoad = useRef(true);
   const episode = episodes[index];
-  const generation = useRef(0), purchasing = useRef(false);
-  const [buying, setBuying] = useState(false), [store, setStore] = useState(false), [confirm, setConfirm] = useState(false);
+  const generation = useRef(0), purchasing = useRef(new Set<string>());
+  const [, updatePurchases] = useState(0);
+  const purchaseKey = JSON.stringify([detail.itemKey,episode?.episodeKey]);
+  const buying = purchasing.current.has(purchaseKey);
+  const [store, setStore] = useState(false), [confirm, setConfirm] = useState(false);
   const [receipt, setReceipt] = useState("");
   const renewal = useRef<{hash:string; position:number; music:number} | null>(null);
   const recovered = useRef(false);
@@ -62,8 +65,9 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   }, [returnKey]);
   const [foreground, setForeground] = useState(!document.hidden);
   const [slot, setSlot] = useState(0);
+  const promptSelection = useRef(false);
   const next = episodes[index + 1];
-  const queued = foreground && Number(next?.publishedVersion) > 0 ? next : undefined;
+  const queued = foreground && next?.unlocked === true && Number(next.publishedVersion) > 0 ? next : undefined;
   const slots = slot === 0 ? [episode, queued] : [queued, episode];
   function query(e?: Row) {
     return {itemType:"3", itemKey:detail.itemKey, episodeKey:e?.episodeKey};
@@ -85,11 +89,17 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
   const code = req.errorCode || Math.abs(Number((selectedDetail?.playbackError?.episodeKey === episode?.episodeKey && selectedDetail?.playbackError?.code) || 0));
   const gated = code === 401 || code === 403 || (!code && quote?.unlocked === false);
   const signIn = gated && (!session() || code === 401);
-  const canBuy = gated && !signIn && quote?.needPay === 1 && Number.isSafeInteger(quote.coin) && quote.coin > 0 &&
+  const canBuy = code === 403 && !signIn && quote?.unlocked === false && quote.needPay === 1 && Number.isSafeInteger(quote.coin) && quote.coin > 0 &&
     Number.isSafeInteger(quote.publishedVersion) && quote.publishedVersion > 0;
   function retainTarget() {
     history.replaceState({...history.state, radioEpisode:episode?.episodeKey}, "", location.href);
   }
+  useEffect(() => {
+    if (!promptSelection.current || req.loading || document.hidden) return;
+    promptSelection.current = false;
+    if (signIn) { retainTarget(); login(); }
+    else if (canBuy) setConfirm(true);
+  }, [index, req.loading, signIn, canBuy, login]);
   function refresh() { generation.current++; req.retry(); }
   function closeStore() {
     setStore(false); window.dispatchEvent(new Event("walletchange")); refresh();
@@ -100,11 +110,11 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     return () => window.removeEventListener("pageshow", returned);
   }, [store, req.retry]);
   async function purchase() {
-    if (purchasing.current || !canBuy || !quote) return;
+    if (purchasing.current.has(purchaseKey) || !canBuy || !quote) return;
     const owner = session(), revision = generation.current;
     const current = () => session() === owner && generation.current === revision;
     retainTarget();
-    purchasing.current = true; setBuying(true); setFault("");
+    purchasing.current.add(purchaseKey); updatePurchases(n=>n+1); setFault("");
     const language = localStorage.getItem("language") || navigator.language.split("-")[0];
     const channelId = localStorage.getItem("channelId");
     try {
@@ -133,7 +143,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
         refresh();
       } else setFault(err instanceof Error ? err.message : "Unable to unlock this episode.");
     } finally {
-      purchasing.current = false; setBuying(false);
+      purchasing.current.delete(purchaseKey); updatePurchases(n=>n+1);
     }
   }
   const media = grant?.media, parts = partsOf(grant);
@@ -154,10 +164,11 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
     document.addEventListener("visibilitychange",pause);
     return () => {clearTimeout(delay.current);document.removeEventListener("visibilitychange",pause);};
   }, []);
-  function choose(i: number) {
+  function choose(i: number, prompt = true) {
     if (document.hidden) return;
     clearTimeout(delay.current);
     generation.current++;
+    promptSelection.current = prompt;
     history.replaceState({...history.state, radioEpisode:episodes[i]?.episodeKey}, "", location.href);
     renewal.current = null; recovered.current = false; musicSeek.current = 0;
     setConfirm(false); setReceipt("");
@@ -290,7 +301,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
       onTimeUpdate={e=>{setTime(e.currentTarget.currentTime); if (!e.currentTarget.paused && e.currentTarget.currentTime > 0) recovered.current = false;}}
       onPlaying={e=>{if(document.hidden){e.currentTarget.pause();return;}resumeOnLoad.current=true;setPlaying(true);remember(index);if(music.current){void music.current.play().catch(()=>{});}}}
       onPause={()=>{setPlaying(false);music.current?.pause();}}
-      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.max(0,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1);}} />;
+      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.max(0,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1,false);}} />;
       });
     })}
     {media?.backgroundMusic && <RadioMedia elementRef={music} loop gain={media.musicVolume ?? 1} descriptor={media.backgroundMusic} failed={mediaFailed}

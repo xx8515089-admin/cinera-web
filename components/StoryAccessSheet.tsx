@@ -56,6 +56,7 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
       if (nodeAccess(target) === "allowed") return grant(fresh, receipt);
       if (nodeAccess(target) === "unknown") throw Error("Unable to verify branch access. Please retry.");
       if (nodeAccess(target) === "login" && session()) throw Error("Sign-in access could not be confirmed. Please retry.");
+      return target;
     };
     let purchasePending = false;
     try {
@@ -64,6 +65,8 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
         await refresh();
         return;
       }
+      const verified = await refresh();
+      if (ctl.signal.aborted || !verified || nodeAccess(verified) !== "purchase" || verified.coin !== price) return;
       const language = localStorage.getItem("language") || navigator.language.split("-")[0];
       const channelId = localStorage.getItem("channelId");
       purchasePending = true;

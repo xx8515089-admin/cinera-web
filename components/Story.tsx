@@ -10,7 +10,7 @@ import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
 import { storyOpening } from "../lib/storyEntry";
 import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
 import StoryTree from "./StoryTree";
-import { readStoryValue, storyCloud } from "../lib/storyProgress";
+import { readStoryValue, sceneDestination, storyCloud } from "../lib/storyProgress";
 function ChoiceCountdown({ seconds }: { seconds: number }) {
   const [tick, setTick] = useState({ current: seconds, previous: null as number | null });
   if (tick.current !== seconds) setTick({ current: seconds, previous: tick.current });
@@ -53,7 +53,7 @@ export default function Story(props: StoryProps) {
   const [session, setSession] = useState({ playing: props.playing, generation: 0, menu:0 });
   if (session.playing !== props.playing)
     setSession({ menu:session.menu + (props.playing ? 0 : 1), playing: props.playing, generation: session.generation + (props.playing ? 0 : 1) });
-  const [resumeCheck, setResumeCheck] = useState<{pub:Row; mode:Resume; menu:number}>();
+  const [resumeCheck, setResumeCheck] = useState<{pub:Row; mode:Resume; menu:number; point?:Row}>();
   const pub = request.data;
   useEffect(() => {
     if (!pub?.manifest?.document) { props.onResume(request.error ? "start" : "loading"); return; }
@@ -61,18 +61,28 @@ export default function Story(props: StoryProps) {
     const key = ["story",props.scope,props.detail.itemKey,pub.publishedReleaseId,pub.manifestHash].join(":");
     const point = readStoryValue<Row|null>(key,null);
     const node = point?.engine?.state?.currentNodeId;
-    const resolve = (mode:Resume) => {
-      if (live) { setResumeCheck({pub,mode,menu:session.menu}); props.onResume(mode); }
+    const resolve = (mode:Resume, point?:Row) => {
+      if (live) { setResumeCheck({pub,mode,menu:session.menu,point}); props.onResume(mode); }
     };
-    if (!node || point?.engine.finished) resolve("start");
-    else if (!records(pub.manifest.document.nodes).some(n => n.id === node)) resolve("restart");
+    const doc = pub.manifest.document;
+    const visible = (id:string) => records(doc.nodes).some(n=>n.id === id);
+    const localMode = node ? "continue" : "start";
+    if (point?.engine?.finished) resolve("start");
+    else if (node && !visible(node)) resolve("restart");
     else {
       const cloud = storyCloud(pub,key);
       if (cloud.authenticated) {
         props.onResume("loading");
-        void cloud.refresh().then(graph => resolve(graph.currentRun === null ? "restart" : "continue"),
-          () => resolve("continue"));
-      } else resolve("continue");
+        void cloud.refresh().then(graph => {
+          if (!live) return;
+          if (node) return resolve(graph.currentRun === null ? "restart" : "continue");
+          const target = graph.currentRun?.nodeId;
+          if (!target || !visible(target) || !graph.journey?.discoveredNodeIds?.includes(target)) return resolve("start");
+          const destination = sceneDestination({...doc, entryNodeId:storyOpening(doc)},target,key,
+            records(graph.journey.traversedEdges),pub);
+          resolve(destination ? "continue" : "start",destination ?? undefined);
+        }, () => resolve(localMode));
+      } else resolve(localMode);
     }
     return () => { live = false; };
   }, [pub, session.menu, request.error, props.scope, props.detail.itemKey, props.onResume]);
@@ -98,7 +108,7 @@ export default function Story(props: StoryProps) {
       if (refreshedMedia.current.has(id)) return;
       refreshedMedia.current.add(id);
       if (code === 409) props.refreshDetail(id); else request.retry();
-    }} request={request} destination={replay?.generation === session.generation ? replay.point : null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={(request.id ?? "loading") + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
+    }} request={request} destination={replay?.generation === session.generation ? replay.point : props.chapter ? null : resumeCheck?.point ?? null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={(request.id ?? "loading") + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
 }
 function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {restartRequired:boolean; checked:boolean; refreshMedia:(id:string,code:number)=>void;destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
   // Keep the server identity/hash for media and progress. Only the runtime view
@@ -377,7 +387,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         return;
       }
     } catch {}
-    if (saved && (restartRequired && !destination || !nodes.has(saved.engine?.state?.currentNodeId ?? saved.replayPath?.at(-1)?.toNodeId))) {
+    if (saved && (restartRequired && !destination || !nodes.has(saved.engine?.state?.currentNodeId ?? saved.replayPath?.at(-1)?.toNodeId ?? saved.events?.[0]?.nodeId))) {
       if (restartRequired && !chapter && !destination && history.state?.restartStory === key) {
         const next = {...history.state}; delete next.restartStory; history.replaceState(next,"");
         saved = null;
@@ -498,7 +508,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   }, [purchaseNotice]);
   function grantNode(fresh: Row, receipt?: Row) {
     if (!gate) return;
-    if (receipt) setPurchaseNotice(receipt.chargedCoins + " coins charged · Balance " + receipt.balance);
+    if (receipt && receipt.chargedCoins > 0) setPurchaseNotice("Branch unlocked · " + receipt.chargedCoins + " coins spent.");
     const doc = {...fresh.manifest.document, entryNodeId:storyOpening(fresh.manifest.document)};
     updatedPub.current = fresh;
     update(fresh);
