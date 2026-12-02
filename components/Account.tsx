@@ -345,7 +345,12 @@ export function ProfilePage({
   if (id === "achievements") return <Achievements />;
   return (
     <>
-      <Head title={menu.find((m) => m[0] === id)?.[1] || ""} />
+      {id === "subscriptions" ? (
+        <header className="bar subscriptionBar">
+          <button aria-label="Back" onClick={back}><FlutterIcon name="arrow_back_ios_new_rounded" size={20} /></button>
+          <strong>Subscription Management</strong>
+        </header>
+      ) : <Head title={menu.find((m) => m[0] === id)?.[1] || ""} />}
       {denied ? (
         <button className="primary" onClick={login}>
           Sign In

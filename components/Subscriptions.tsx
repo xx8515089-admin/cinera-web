@@ -2,7 +2,25 @@
 import FlutterIcon from "./FlutterIcon";
 import { useState } from "react";
 import { api, records, Row, useData } from "../lib/client";
-import { Empty, Notice, Sheet } from "./UI";
+import { Notice, Sheet } from "./UI";
+const currencySymbols: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CNY: "¥", RMB: "¥", JPY: "¥" };
+
+function subscriptionPrice(item: Row) {
+  const currency = String(item.currency || "USD").trim().toUpperCase();
+  return (currencySymbols[currency] ?? currency + " ") + Number(item.price || 0).toFixed(2);
+}
+
+function subscriptionTimeline(item: Row) {
+  for (const [field, label] of [["renewalDate", "Renews on"], ["expirationDate", "Expires on"], ["purchaseDate", "Purchased on"]]) {
+    const raw = String(item[field] ?? "").trim();
+    if (!raw) continue;
+    const date = new Date(raw.replace(" ", "T"));
+    return label + " " + (Number.isNaN(date.getTime()) ? raw :
+      date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: /Z$|[+-]\d{2}:?\d{2}$|^\d{4}-\d{2}-\d{2}$/.test(raw) ? "UTC" : undefined }));
+  }
+  return "";
+}
+
 export default function Subscriptions({
   state,
 }: {
@@ -28,10 +46,7 @@ export default function Subscriptions({
     } catch(e) {fail((e as Error).message);}
     finally {setBusy(false);}
   }
-  const list = [
-    ...records(state.data?.active),
-    ...records(state.data?.inactive),
-  ];
+  const logo = String(state.data?.logo ?? "").trim();
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!action || busy) return;
@@ -58,14 +73,30 @@ export default function Subscriptions({
     }
   }
   return (
-    <article>
+    <article className="subscriptionList">
       <Notice state={state} />
-      {state.data && !list.length && <Empty>No subscriptions yet</Empty>}
-      {["active","inactive"].map(group => records(state.data?.[group]).length > 0 && <section key={group}>
-        <h2>{group === "active" ? "Active" : "Inactive"}</h2>
-        {records(state.data?.[group]).map(v => <button className="subscriptionTile" key={v.orderId} onClick={()=>{inspect(v);fail("");}}>
-          <span><strong>{v.name || "Subscription"}</strong><small>{v.description || v.payName}</small></span><FlutterIcon name="caretRight" size={16} /></button>)}
-      </section>)}
+      {state.data && !state.loading && !state.error && ["active", "inactive"].map(group => {
+        const items = records(state.data?.[group]);
+        return <section key={group}>
+          <h2>{group === "active" ? "Active" : "Inactive"}</h2>
+          <div className="subscriptionGroup">
+            {items.length === 0 && <p>No {group} subscriptions</p>}
+            {items.map(item => <button className="subscriptionRecord" key={item.orderId} onClick={() => {inspect(item); fail("");}}>
+              <span className="subscriptionLogo">
+                <FlutterIcon name="subscriptions_rounded" size={25} />
+                {/^https?:\/\//i.test(logo) && <img key={logo} src={logo} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+              </span>
+              <span className="subscriptionCopy">
+                <strong>{state.data?.name || item.name || "Subscription"}</strong>
+                <span>{item.description || item.payName || item.name || "Subscription"}</span>
+                <small>{subscriptionTimeline(item)}</small>
+              </span>
+              <span className="subscriptionPrice">{subscriptionPrice(item)}</span>
+              <FlutterIcon name="chevron_right_rounded" size={23} />
+            </button>)}
+          </div>
+        </section>;
+      })}
       {detail && !action && !options && <Sheet title={detail.name || "Subscription"} variant="subscription" close={()=>inspect(undefined)}>
         <p>{detail.description || detail.payName}</p><p>{detail.currency || "USD"} {Number(detail.price||0).toFixed(2)} · {detail.payName}</p>
         <p>{detail.renewalDate ? "Renews on "+detail.renewalDate : detail.expirationDate ? "Expires on "+detail.expirationDate : detail.purchaseDate ? "Purchased on "+detail.purchaseDate : ""}</p>

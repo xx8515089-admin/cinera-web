@@ -2835,3 +2835,25 @@ dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
 .style2 .passList::before,.style2 .passList::after { content:""; flex:0 0 24%; }
 .style2 .passCard { flex:0 0 52%; min-height:clamp(180px,75.5cqw,357px); transform:scale(.85); opacity:.88; transition:transform .2s,opacity .2s; }
 .style2 .passCard[aria-pressed=true] { transform:none; opacity:1; }
+
+.bar.subscriptionBar { height:56px; padding:8px; grid-template-columns:40px minmax(0,1fr) 40px; background:#000; backdrop-filter:none; font-size:18px; }
+.subscriptionBar button { min-width:40px; width:40px; height:40px; display:grid; place-items:center; }
+.subscriptionBar strong { font-weight:700; }
+.subscriptionList { padding:28px 20px calc(28px + var(--safe)); }
+.subscriptionList section { margin:0; }
+.subscriptionList section + section { margin-top:34px; }
+.subscriptionList h2 { margin:0 15px 14px; font-size:15px; font-weight:500; color:#8e8e93; }
+.subscriptionGroup { overflow:hidden; border-radius:24px; background:#1c1c1e; }
+.subscriptionGroup > p { margin:0; height:84px; display:grid; place-items:center; color:rgb(255 255 255 / 42%); }
+.subscriptionRecord { position:relative; width:100%; height:104px; padding:13px 12px 13px 18px; display:flex; align-items:center; text-align:left; }
+.subscriptionRecord + .subscriptionRecord::before { content:""; position:absolute; inset:0 18px auto 76px; height:1px; background:#3a3a3c; }
+.subscriptionLogo { position:relative; flex:0 0 44px; height:44px; display:grid; place-items:center; overflow:hidden; border-radius:10px; background:#2c2c2e; color:#fffb; }
+.subscriptionLogo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.subscriptionCopy { flex:1; min-width:0; margin:0 10px 0 14px; }
+.subscriptionCopy > *, .subscriptionPrice { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.subscriptionCopy strong { font:600 17px/1.1 Commissioner,sans-serif; }
+.subscriptionCopy span, .subscriptionCopy small { font:400 14px/1.18 Commissioner,sans-serif; }
+.subscriptionCopy span { margin-top:5px; color:rgb(255 255 255 / 54%); }
+.subscriptionCopy small { margin-top:7px; color:rgb(255 255 255 / 68%); }
+.subscriptionPrice { max-width:35%; color:rgb(255 255 255 / 82%); font-size:15px; }
+.subscriptionRecord > i { flex:0 0 22px; color:rgb(255 255 255 / 38%); }
