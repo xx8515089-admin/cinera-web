@@ -316,6 +316,11 @@ export default function Characters({
             name="birthday"
             required
             max={new Date().toLocaleDateString("en-CA")}
+            onClick={(event) => {
+              if (navigator.userActivation?.isActive !== false) {
+                event.currentTarget.showPicker?.();
+              }
+            }}
           />
           <button disabled={busy} className="primary">
             Start chatting

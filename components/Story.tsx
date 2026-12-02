@@ -598,7 +598,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     <div className="story" hidden={!playing} data-style={publication?.style ?? detail.style}>
       <iframe
         ref={ref}
-        src="/story/index.html"
+        src={process.env.STORY_PLAYER_ENTRY}
         title={detail.title}
         allow="autoplay; fullscreen"
         onLoad={() => {
