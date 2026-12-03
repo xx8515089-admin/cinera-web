@@ -43,7 +43,9 @@ type Host = Window & {
 type Resume = "loading" | "start" | "continue" | "restart";
 type StoryProps = { membershipExpiry?: string | number; onResume: (mode: Resume) => void; refreshDetail: (mediaId?:string) => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: () => void; detail: Row; scope: string; chapter?: string; playing: boolean };
 export default function Story(props: StoryProps) {
+  const entryKey = props.playing ? new URLSearchParams(location.search).get("entryKey") : null;
   const ids = {
+    ...(entryKey ? {entryKey} : {}),
     capabilities:"hls-fmp4",
     itemKey: props.detail.itemKey,
     publishedReleaseId: props.detail.publishedReleaseId,

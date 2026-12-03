@@ -519,8 +519,12 @@ export function Detail({
   const eps = records(
     type === "2" ? d.dramas : type === "3" ? d.episodes : d.chapters,
   );
-  const n = Number(episode ?? 0),
-    current = eps[n],
+  const targetEpisode = type === "2" && episode?.startsWith("id-") ? episode.slice(3) : "";
+  const n = targetEpisode
+    ? eps.findIndex(ep => String(ep.dramaId ?? ep.episodeId ?? ep.id) === targetEpisode)
+    : Number(episode ?? 0);
+  if (targetEpisode && n < 0) return <><Head title="" /><Empty>Episode unavailable</Empty></>;
+  const current = eps[n],
     saved = collected ?? truth(status.data?.isCollected ?? d.isCollected);
   const play = (i: number) => {
     show(false);
