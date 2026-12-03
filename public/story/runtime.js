@@ -670,7 +670,10 @@ class InteractiveVideoDeck {
         }
     }
     /** Re-enter foreground preparation without playing media or committing choices. */
-    resumePreparation() { this.prepareUpcoming(); }
+    resumePreparation() {
+        if (this.active) this.active.waitPosition = undefined;
+        this.prepareUpcoming();
+    }
     /** Warm upcoming media while keeping the active clip ahead of the download. */
     prepareUpcoming() {
         if (globalThis.contentNativeHls) {
@@ -1013,6 +1016,22 @@ class InteractiveVideoDeck {
             slot.motionStalled = false;
             this.events.canplay?.(video);
         }
+        // Native HLS may report neither the HTTP status nor a media error
+        // after a denied segment. Bound a foreground wait for missing data.
+        if (globalThis.attachStoryHls && slot.source?.format === 'hls' && enabled &&
+            !globalThis.document.hidden && !globalThis.contentPlaybackSuspended && !video.ended &&
+            !slot.failure && !slot.renewing && video.readyState < 3 &&
+            (!video.paused || !slot.metadataDelivered || video.seeking)) {
+            if (slot.waitPosition === undefined || Math.abs(video.currentTime - slot.waitPosition) > .02) {
+                slot.waitPosition = video.currentTime;
+                slot.waitSince = now;
+            } else if (now - slot.waitSince >= 15000) {
+                this.fail(slot, 'Video segment did not load.');
+                return;
+            }
+        } else {
+            slot.waitPosition = undefined;
+        }
         const androidHls = globalThis.contentAndroidHls && (video.contentNativeHls || slot.source?.format === 'hls');
         const recoveryPause = androidHls && (slot.recoverySeconds || (slot.motionStalled && !slot.motionRecoveryStage));
         if (!enabled || globalThis.document.hidden || globalThis.contentPlaybackSuspended ||
@@ -1095,6 +1114,7 @@ class InteractiveVideoDeck {
             source.revoke?.();
             return false;
         }
+        slot.waitPosition = undefined;
         slot.restorePosition = this.position(video);
         slot.displayStartTime = slot.restorePosition;
         slot.source?.revoke?.();

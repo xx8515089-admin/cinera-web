@@ -13,6 +13,35 @@ import { storyOpening } from "../lib/storyEntry";
 import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
 import StoryTree from "./StoryTree";
 import { readStoryValue, sceneDestination, storyCloud } from "../lib/storyProgress";
+function EndingCover({pub, nodeId, edges, fallback}: {
+  pub: Row; nodeId: string; edges: Row[]; fallback: string;
+}) {
+  const doc = pub.manifest.document;
+  const nodes = records(doc.nodes);
+  const clips = records(doc.clips);
+  const incoming = [...edges].reverse().find(edge => edge.to === nodeId);
+  const endingNode = nodes.find(node => node.id === nodeId);
+  const previousNode = incoming && nodes.find(node => node.id === incoming.from);
+  const scene = endingNode?.clipIds?.length || endingNode?.thumbnailMediaId ? endingNode : previousNode;
+  const lastClip = clips.find(clip => clip.id === scene?.clipIds?.at(-1));
+  const imageId = lastClip?.imageMediaId || scene?.thumbnailMediaId;
+  const [branchUrl, setBranchUrl] = useState("");
+  const [failed, setFailed] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!imageId) return;
+    const controller = new AbortController();
+    void storySource(pub, imageId, controller.signal, undefined, false).then(source => {
+      if (!controller.signal.aborted) setBranchUrl(source.url);
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [pub, imageId]);
+
+  const url = [branchUrl, fallback].find(url => url && !failed.includes(url));
+  return url ? <img className="storyEndingCover" alt="" src={url}
+    onError={() => setFailed(previous => [...previous, url])} /> : null;
+}
+
 function ChoiceCountdown({ seconds }: { seconds: number }) {
   const [tick, setTick] = useState({ current: seconds, previous: null as number | null });
   if (tick.current !== seconds) setTick({ current: seconds, previous: tick.current });
@@ -94,8 +123,13 @@ export default function Story(props: StoryProps) {
     return () => { live = false; };
   }, [pub, session.menu, request.error, props.scope, props.detail.itemKey, props.onResume]);
   useEffect(() => {
-    const refresh = () => { if (!document.hidden) request.retry(); };
+    // The mounted engine restores the active visit on visibilitychange. A new
+    // manifest request also changes its React key and discards that decoder.
+    const refresh = () => { if (!document.hidden && (!props.playing || request.error)) request.retry(); };
     document.addEventListener("visibilitychange",refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [props.playing,request.error,request.retry]);
+  useEffect(() => {
     const raw = props.membershipExpiry;
     const numeric = Number(raw);
     const expiry = numeric > 0 ? numeric * (numeric < 1e12 ? 1000 : 1) : Date.parse(String(raw));
@@ -106,7 +140,7 @@ export default function Story(props: StoryProps) {
       else request.retry();
     }
     if (expiry > Date.now()) schedule();
-    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", refresh); };
+    return () => clearTimeout(timer);
   }, [props.membershipExpiry,request.retry]);
   const refreshedMedia = useRef(new Set<string>());
   const [replay, setReplay] = useState<{point:Row|null;generation:number} | null>(null);
@@ -631,7 +665,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           const w = host();
           if (!w) return;
           w.attachStoryHls = (video,url) => {
-            attachHls(video,{url},()=>video.dispatchEvent(new Event("error")));
+            attachHls(video,{url},()=>video.dispatchEvent(new Event("error")), {renewOnDenied:true});
           };
           w.detachStoryHls = detachHls;
           w.setContentMuted(muted);
@@ -693,13 +727,27 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           </button>)}</div>
         </section>
       </>}
-      {(problem || ending) && <div className="storyOutcome">
-        {problem ? <p role="alert">{problem}</p> : <>
-          <small>{detail.title}</small><h2>{state.title}</h2><p>{state.summary}</p>
-        </>}
-        <button onClick={problem ? retryPlayback : restart}>{checkpointRejected.current ? "Restart story" : problem ? "Retry" : "Play Again"}</button>
-        {!problem && <button onClick={openTree}>Explore other paths</button>}
+      {problem && <div className="storyOutcome">
+        <p role="alert">{problem}</p>
+        <button onClick={retryPlayback}>{checkpointRejected.current ? "Restart story" : "Retry"}</button>
         <button onClick={menu}>Story menu</button>
+      </div>}
+      {ending && !problem && !treeOpen && <div className="storyEndingBackdrop">
+        <section className="storyEndingSheet" aria-labelledby="storyEndingTitle">
+          <span className="storyEndingSeal"><FlutterIcon name="check_rounded" size={24} /></span>
+          {currentPub && <EndingCover key={state.visitId} pub={currentPub} nodeId={state.nodeId}
+            edges={records(state.traversedEdges)} fallback={openingPoster} />}
+          <header>
+            <small>{detail.title}</small>
+            <h2 id="storyEndingTitle">This path ends here</h2>
+          </header>
+          {state.summary && <p className="storyEndingSummary">{state.summary}</p>}
+          <button className="storyEndingPaths" onClick={openTree}>
+            Open story tree<FlutterIcon name="caretRight" size={16} />
+          </button>
+          <button className="storyEndingPrimary" onClick={restart}>Restart story<FlutterIcon name="caretRight" size={16} /></button>
+          <button className="storyEndingMenu" onClick={menu}>Back to story details</button>
+        </section>
       </div>}
       {sheet && gate && currentPub && <StoryAccessSheet key={gate.id} publication={currentPub} id={gate.id}
         title={choices.find(c => c.id === gate.option)?.label ?? gateNode?.title ?? ""}

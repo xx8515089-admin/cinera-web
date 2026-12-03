@@ -15,7 +15,7 @@ function nativePlaylist(body: string, base: string) {
   }).join("\n");
 }
 
-export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: () => void) {
+export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: () => void, options: {renewOnDenied?: boolean} = {}) {
   detachHls(video);
   let stopped = false, blob = "", player: import("hls.js").default | undefined;
   const stop = () => {
@@ -55,7 +55,13 @@ export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: (
           for (const [name, value] of headers) xhr.setRequestHeader(name, value);
       }
     } : {})});
-    player.on(Hls.Events.ERROR, (_, error) => { if (!stopped && error.fatal) onError(); });
+    let reported = false;
+    player.on(Hls.Events.ERROR, (_, error) => {
+      const status = error.response?.code;
+      if (stopped || reported || !(error.fatal || (options.renewOnDenied && (status === 401 || status === 403)))) return;
+      reported = true;
+      onError();
+    });
     player.attachMedia(video);
     player.loadSource(source.url);
   }
