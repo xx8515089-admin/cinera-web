@@ -769,7 +769,10 @@ article h2 {
   height: 100%;
   border: 0;
 }
-.story { container-type: size; isolation: isolate; }
+.story { container-type: size; isolation: isolate; background:#101012; }
+.storyOpening { position:absolute; inset:0; pointer-events:none; background:#101012; }
+.storyOpening img { width:100%; height:100%; object-fit:cover; }
+.story:has(.storyOpening) .loadingCenter { animation:none; }
 .storyShade {
   position: absolute;
   inset: 0;
@@ -2907,3 +2910,12 @@ dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
   .codeSentNotice { animation:codeSentNotice 2.2s ease both; }
   @keyframes codeSentNotice { 0%,100% { opacity:0; } 14%,91% { opacity:1; } }
 }
+
+.videoStage { -webkit-touch-callout:none; user-select:none; }
+.fastForwardHint { position:absolute; z-index:3; left:50%; bottom:calc(70px + var(--safe)); transform:translateX(-50%); pointer-events:none; white-space:nowrap; display:flex; align-items:center; gap:8px; padding:8px 20px; border-radius:24px; background:#ffffff26; color:white; font:600 15px Commissioner,sans-serif; letter-spacing:.5px; }
+.fastForwardHint > span { position:relative; display:flex; align-items:center; width:32px; height:24px; }
+.fastForwardHint > span > * { position:absolute; opacity:.3; animation:fastForwardArrow 800ms linear infinite; }
+.fastForwardHint > span > :last-child { left:10px; animation-delay:160ms; }
+@keyframes fastForwardArrow { 0%,40%,100% { opacity:.3; transform:scale(1); } 20% { opacity:1; transform:scale(1.25); } }
+@media (prefers-reduced-motion:reduce) { .fastForwardHint > span > * { animation:none; opacity:1; } }
+.videoStage:has(.fastForwardHint) :is(.rail,.episodeFooter), .playback:has(.fastForwardHint) .episodeNav { visibility:hidden; }

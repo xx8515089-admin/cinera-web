@@ -1,0 +1,77 @@
+"use client";
+import { useEffect, useState, type RefObject } from "react";
+
+export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: boolean, url: string) {
+  const [fast, setFast] = useState(false);
+  useEffect(() => {
+    const video = ref.current;
+    const stage = video?.parentElement;
+    if (!active || !video || !stage) return;
+    let gesture: {id: number; x: number; y: number} | undefined;
+    let previous: {rate: number; paused: boolean} | undefined;
+    let timer: ReturnType<typeof setTimeout>;
+    let consumeClick = false;
+
+    function release() {
+      clearTimeout(timer);
+      gesture = undefined;
+      if (!previous) return;
+      const {rate, paused} = previous;
+      previous = undefined;
+      video!.playbackRate = rate;
+      if (paused) video!.pause();
+      setFast(false);
+    }
+    function down(e: PointerEvent) {
+      if (!e.isPrimary) { release(); return; }
+      consumeClick = false;
+      if (e.button !== 0 || !(e.target instanceof Element) ||
+          e.target.closest("button:not(.centerPlayback),input,a,dialog,.episodeProgress,.rail")) return;
+      release();
+      const press = {id:e.pointerId, x:e.clientX, y:e.clientY};
+      gesture = press;
+      timer = setTimeout(() => {
+        if (gesture !== press || document.hidden || document.querySelector("dialog[open]") ||
+            video!.readyState < 1 || video!.ended || video!.error) return;
+        previous = {rate:video!.playbackRate, paused:video!.paused};
+        video!.playbackRate = 2;
+        consumeClick = true;
+        setFast(true);
+        if (previous.paused) void video!.play().catch(() => { if (gesture === press) release(); });
+      }, 500);
+    }
+    function move(e: PointerEvent) {
+      if (gesture?.id === e.pointerId && Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 12) release();
+    }
+    function end(e: PointerEvent) {
+      if (gesture?.id === e.pointerId) release();
+    }
+    function click(e: MouseEvent) {
+      if (!consumeClick || e.detail === 0) return;
+      consumeClick = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+    function menu(e: MouseEvent) { if (gesture) e.preventDefault(); }
+    stage.addEventListener("pointerdown", down);
+    stage.addEventListener("click", click, true);
+    stage.addEventListener("contextmenu", menu);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    window.addEventListener("blur", release);
+    document.addEventListener("visibilitychange", release);
+    return () => {
+      release();
+      stage.removeEventListener("pointerdown", down);
+      stage.removeEventListener("click", click, true);
+      stage.removeEventListener("contextmenu", menu);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      window.removeEventListener("blur", release);
+      document.removeEventListener("visibilitychange", release);
+    };
+  }, [ref, active, url]);
+  return fast;
+}

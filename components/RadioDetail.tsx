@@ -4,7 +4,7 @@ import { currentLanguage } from "../lib/language";
 import FlutterIcon, { RadioEpisodesIcon } from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, back, session, records, Row, useData } from "../lib/client";
-import RadioMedia, { audioUrl } from "./RadioMedia";
+import RadioMedia, { audioUrl, RadioPreloadQueue } from "./RadioMedia";
 import EpisodeProgress from "./EpisodeProgress";
 import { Cover, Sheet, Spinner } from "./UI";
 
@@ -43,6 +43,9 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pendingSeek = useRef(0);
   const resumeOnLoad = useRef(true);
+  const hasPlayed = useRef(false);
+  const [musicError, setMusicError] = useState(false);
+  const sessionActions = useRef({play: () => {}, pause: () => {}});
   const episode = episodes[index];
   const generation = useRef(0), purchasing = useRef(new Set<string>());
   const [, updatePurchases] = useState(0);
@@ -151,31 +154,48 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   }
   const media = grant?.media, parts = partsOf(grant);
   const standby = playback(1-slot);
+  const [queue] = useState(() => new RadioPreloadQueue());
+  const currentMedia = parts[part]?.media, nextMedia = parts[part + 1]?.media;
+  const nextEpisodeMedia = partsOf(standby)[0]?.media;
+  useEffect(() => {
+    const upcoming = [nextMedia, nextEpisodeMedia].filter(Boolean);
+    queue.retain([currentMedia, ...upcoming], upcoming);
+  }, [queue, currentMedia, nextMedia, nextEpisodeMedia]);
+  useEffect(() => () => queue.retain([], []), [queue]);
   const src = audioUrl(parts[part]?.media?.url);
   const lengths = parts.map((p,i) => Number(p.durationMs || p.media?.durationMs) / 1000 || (i === part ? duration : 0));
   const offset = lengths.slice(0,part).reduce((a,b) => a+b,0);
   const total = lengths.reduce((a,b) => a+b,0) || Number(episode?.durationMs || 0)/1000;
   useEffect(() => {
-    const pause = () => {
-      setForeground(!document.hidden);
-      if (!document.hidden) return;
+    const visible = () => setForeground(!document.hidden);
+    const leave = () => sessionActions.current.pause();
+    document.addEventListener("visibilitychange", visible);
+    window.addEventListener("pagehide", leave);
+    const system = navigator.mediaSession;
+    if (system) {
+      system.setActionHandler("play", () => sessionActions.current.play());
+      system.setActionHandler("pause", leave);
+    }
+    return () => {
       clearTimeout(delay.current);
-      resumeOnLoad.current = false;
-      audio.current?.pause();
-      music.current?.pause();
+      document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("pagehide", leave);
+      if (system) {
+        system.setActionHandler("play", null);
+        system.setActionHandler("pause", null);
+        system.playbackState = "none";
+      }
     };
-    document.addEventListener("visibilitychange",pause);
-    return () => {clearTimeout(delay.current);document.removeEventListener("visibilitychange",pause);};
   }, []);
   function choose(i: number, prompt = true) {
-    if (document.hidden) return;
+    if (document.hidden && prompt) return;
     clearTimeout(delay.current);
     generation.current++;
     promptSelection.current = prompt;
     history.replaceState({...history.state, radioEpisode:episodes[i]?.episodeKey}, "", location.href);
     renewal.current = null; recovered.current = false; musicSeek.current = 0;
     setConfirm(false); setReceipt("");
-    if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) { requests[1-slot].retry(); setSlot(1-slot); }
+    if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) { setSlot(1-slot); }
     else req.retry();
     previewSegment(null);
     pendingSeek.current = 0;
@@ -214,10 +234,35 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       setDuration(Number.isFinite(element.duration) ? element.duration : 0);
       if (pendingSeek.current) { element.currentTime = pendingSeek.current; pendingSeek.current = 0; }
     }
-    if (!document.hidden && resumeOnLoad.current)
-      void element.play().catch(() => { if (audio.current === element) setPlaying(false); });
-    return () => { element.pause(); };
+    if (element.readyState >= 1) startIfReady(element);
   }, [src, index, part, grant]);
+  function startIfReady(element: HTMLAudioElement, userRequested = false) {
+    if (element !== audio.current || !resumeOnLoad.current || !element.paused ||
+        !grant || !fresh(grant) || (document.hidden && !hasPlayed.current && !userRequested)) return;
+    void element.play().catch(() => {
+      if (audio.current === element && element.paused) setPlaying(false);
+    });
+  }
+  function pauseNarration() {
+    resumeOnLoad.current = false;
+    clearTimeout(delay.current);
+    audio.current?.pause();
+    music.current?.pause();
+    setPlaying(false);
+    if (navigator.mediaSession) navigator.mediaSession.playbackState = "paused";
+  }
+  function playNarration() {
+    if (gated || !grant || !fresh(grant) || !audio.current) return;
+    resumeOnLoad.current = true;
+    if (audio.current.ended && part + 1 < parts.length) {
+      clearTimeout(delay.current);
+      setTime(0);
+      setPart(part + 1);
+    } else startIfReady(audio.current, true);
+  }
+  useEffect(() => { sessionActions.current = {play: playNarration, pause: pauseNarration}; });
+  useEffect(() => { setMusicError(false); }, [media?.backgroundMusic?.url]);
+
   function toggle() {
     clearTimeout(delay.current);
     if (signIn) { retainTarget(); login(); return; }
@@ -225,8 +270,8 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     if (req.error || fault || !src || !fresh(grant)) { setFault(""); recovered.current = false; refresh(); return; }
     const a = audio.current;
     if (!a) return;
-    if (!a.paused) { resumeOnLoad.current = false; a.pause(); }
-    else { resumeOnLoad.current = true; void a.play().catch(() => setFault("Unable to play this episode.")); }
+    if (playing || !a.paused) pauseNarration();
+    else playNarration();
   }
   function seek(value: number) {
     clearTimeout(delay.current);
@@ -299,16 +344,36 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
         const source = audioUrl(item.media?.url);
         if (!source) return null;
         const key = JSON.stringify([e.episodeKey,e.publishedVersion,start+j,source]);
-        if (!selected || j > 0) return <RadioMedia key={key} descriptor={item.media} muted preload="auto" />;
-        return <RadioMedia key={key} elementRef={audio} muted={muted} descriptor={item.media} gain={item.gain ?? 1} preload="auto" failed={mediaFailed}
-      onLoadedMetadata={e=>{const a=e.currentTarget;setDuration(Number.isFinite(a.duration)?a.duration:0);if(pendingSeek.current){a.currentTime=pendingSeek.current;pendingSeek.current=0;}if(fresh(grant) && resumeOnLoad.current && !document.hidden)void a.play().catch(()=>setPlaying(false));}}
+        if (!selected || j > 0) return item.media.format !== "hls" ? null : <RadioMedia key={key} descriptor={item.media} muted preload="auto" />;
+        return <RadioMedia key="radio-narration" queue={queue} elementRef={audio} muted={muted} descriptor={item.media} gain={item.gain ?? 1} preload="auto" failed={mediaFailed}
+      onLoadedMetadata={e=>{const a=e.currentTarget;setDuration(Number.isFinite(a.duration)?a.duration:0);if(pendingSeek.current){a.currentTime=pendingSeek.current;pendingSeek.current=0;}startIfReady(a);}}
       onTimeUpdate={e=>{setTime(e.currentTarget.currentTime); if (!e.currentTarget.paused && e.currentTarget.currentTime > 0) recovered.current = false;}}
-      onPlaying={e=>{if(document.hidden){e.currentTarget.pause();return;}resumeOnLoad.current=true;setPlaying(true);remember(index);if(music.current){void music.current.play().catch(()=>{});}}}
-      onPause={()=>{setPlaying(false);music.current?.pause();}}
-      onEnded={()=>{setPlaying(false);music.current?.pause();if(part+1<parts.length)delay.current=setTimeout(()=>{setTime(0);setPart(part+1);},Math.max(0,Number(parts[part].pauseAfterMs)||0));else if(autoplay && index+1<episodes.length)choose(index+1,false);}} />;
+      onPlaying={e => {
+        if (e.currentTarget.paused) return;
+        hasPlayed.current = true;
+        setPlaying(true);
+        if (navigator.mediaSession) navigator.mediaSession.playbackState = "playing";
+        remember(index);
+        if (music.current?.paused) void music.current.play().catch(() => {});
+      }}
+      onPause={e => {
+        const a = e.currentTarget;
+        if (!a.paused || a.ended || a.readyState === 0) return;
+        pauseNarration();
+      }}
+      onEnded={() => {
+        if (!resumeOnLoad.current) return;
+        if (part + 1 < parts.length) {
+          const advance = () => { if (resumeOnLoad.current) { setTime(0); setPart(part + 1); } };
+          const pause = Number(parts[part].pauseAfterMs) || 0;
+          if (pause > 0) delay.current = setTimeout(advance, pause);
+          else advance();
+        } else if (autoplay && index + 1 < episodes.length) choose(index + 1, false);
+        else pauseNarration();
+      }} />;
       });
     })}
-    {media?.backgroundMusic && <RadioMedia elementRef={music} muted={muted} loop gain={media.musicVolume ?? 1} descriptor={media.backgroundMusic} failed={mediaFailed}
+    {media?.backgroundMusic && !musicError && <RadioMedia elementRef={music} muted={muted} loop gain={media.musicVolume ?? 1} descriptor={media.backgroundMusic} failed={() => setMusicError(true)}
       onLoadedMetadata={e=>{if(musicSeek.current){e.currentTarget.currentTime=musicSeek.current;musicSeek.current=0;} if(audio.current && !audio.current.paused) void e.currentTarget.play().catch(()=>{});}} />}
     <footer><button aria-pressed={autoplay} onClick={()=>autoplay ? setConfirmManual(true) : setAutoplay(true)}>Autoplay</button>
       <button disabled={index+1>=episodes.length} onClick={()=>choose(index+1)}>Next</button></footer>

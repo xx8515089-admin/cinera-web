@@ -24,6 +24,7 @@
     if (window.contentNativeHls)
       ContentBridge.postMessage(JSON.stringify({event:'decodedVideo', action:'speed', rate}));
   };
+  let firstFrameVisible = false;
   let presentationTimer;
   let checkpointTimer, checkpointSequence = 0, progressCount = 0;
   let restoring = false, checkpointDisabled = false;
@@ -320,6 +321,10 @@
     video.requestVideoFrameCallback(frame);
   };
   globalThis.contentMediaDiagnostic = sample => {
+    if (sample.event === 'frame' && !firstFrameVisible) {
+      firstFrameVisible = true;
+      publish();
+    }
     const entries = globalThis.contentMediaDiagnostics;
     const measured = {...sample, atMs: performance.now()};
     entries.push(measured);
@@ -333,6 +338,7 @@
   const publish = () => {
     if (!instance?.presentation) return;
     const state = instance.presentation(publishedVisit);
+    state.firstFrameVisible = firstFrameVisible;
     publishedVisit = state.visitId;
     if (globalThis.contentPerformanceEnabled && state.error && state.error !== lastDiagnosticError) {
       lastDiagnosticError = state.error;

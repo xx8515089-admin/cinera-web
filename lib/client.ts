@@ -141,6 +141,7 @@ export function useData(
     return () => controller.abort();
   }, [path, key, id]);
   return {
+    requestKey: id,
     ...(state.id === id ? state : {}),
     loading: !!path && state.id !== id,
     retry,

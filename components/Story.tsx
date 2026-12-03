@@ -3,7 +3,7 @@ import { requestSignal } from "../lib/requestSignal";
 import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, go, link, records, Row, useData } from "../lib/client";
+import { ApiError, go, link, mediaUrl, records, Row, useData } from "../lib/client";
 import { writeHistory } from "../lib/history";
 import { attachHls, detachHls } from "../lib/hlsPlayback";
 import { storySource, storyPrefetch } from "../lib/storyMedia";
@@ -115,7 +115,7 @@ export default function Story(props: StoryProps) {
       if (refreshedMedia.current.has(id)) return;
       refreshedMedia.current.add(id);
       if (code === 409) props.refreshDetail(id); else request.retry();
-    }} request={request} destination={replay?.generation === session.generation ? replay.point : props.chapter ? null : resumeCheck?.point ?? null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={(request.id ?? "loading") + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
+    }} request={request} destination={replay?.generation === session.generation ? replay.point : props.chapter ? null : resumeCheck?.point ?? null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={request.requestKey + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
 }
 function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {restartRequired:boolean; checked:boolean; refreshMedia:(id:string,code:number)=>void;destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
   // Keep the server identity/hash for media and progress. Only the runtime view
@@ -145,10 +145,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   const modalOpen = useRef(false);
   const saveBeforeLeave = useRef<() => void>(() => {});
   const host = () => ref.current?.contentWindow as Host | undefined;
-  const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null> } | null>(null);
+  const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null>; spec: Row } | null>(null);
   useEffect(() => {
-    const pub = publication, w = host();
-    if (!checked || restartRequired || !loaded || !pub || !w || document.hidden) return;
+    const pub = publication;
+    if (!checked || restartRequired || !pub || document.hidden) return;
     const manifest = pub.manifest, hash = pub.manifestHash, release = pub.publishedReleaseId;
     if (pub.itemType !== 4 || pub.itemKey !== detail.itemKey || release !== detail.publishedReleaseId ||
         manifest?.releaseId !== release || !/^[a-f0-9]{64}$/i.test(hash) ||
@@ -167,19 +167,23 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     const clip = records(doc?.clips).find(c => c.id === node?.clipIds?.[clipIndex]);
     if (nodeAccess(node) !== "allowed" || !clip?.mediaId || !records(manifest.media).some(m => m.id === clip.mediaId)) return;
     const ctl = new AbortController();
-    const early = prepared.current;
-    const source = early && early.id === clip.mediaId ? early.source :
-      storySource(pub, clip.mediaId, ctl.signal, engine?.position).catch(() => null);
-    prepared.current = { id: clip.mediaId, source };
-    void source.then(media => {
-      if (!ctl.signal.aborted && media) w.prepareContentResume({
-        ...media, hash, releaseId: release, kind: saved ? "resume" : "entry", nodeId, clipIndex,
-        clipId: clip.id, mediaId: clip.mediaId, position: engine?.position ?? (clip.trimStartMs ?? 0) / 1000,
-        trimStart: (clip.trimStartMs ?? 0) / 1000, trimEnd: clip.trimEndMs == null ? null : clip.trimEndMs / 1000,
-      });
-    });
+    const source = storySource(pub, clip.mediaId, ctl.signal, engine?.position).catch(() => null);
+    prepared.current = {id: clip.mediaId, source, spec: {
+      hash, releaseId: release, kind: saved ? "resume" : "entry", nodeId, clipIndex,
+      clipId: clip.id, mediaId: clip.mediaId, position: engine?.position ?? (clip.trimStartMs ?? 0) / 1000,
+      trimStart: (clip.trimStartMs ?? 0) / 1000, trimEnd: clip.trimEndMs == null ? null : clip.trimEndMs / 1000,
+    }};
     return () => { ctl.abort(); prepared.current = null; };
-  }, [checked, restartRequired, loaded, publication, detail, scope, destination, chapter]);
+  }, [checked, restartRequired, publication, detail, scope, destination, chapter]);
+  useEffect(() => {
+    const entry = prepared.current, w = host();
+    if (playing || !loaded || !entry || !w) return;
+    let live = true;
+    void entry.source.then(media => {
+      if (live && media) w.prepareContentResume({...entry.spec, ...media});
+    });
+    return () => { live = false; };
+  }, [playing, loaded, checked, restartRequired, publication, detail, scope, destination, chapter]);
   useEffect(() => {
     const w = host(),
       pub = publication;
@@ -614,6 +618,8 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (chapter) go(menuPath + "/watch/0");
     else onReplay(null);
   }
+  const openingPoster = mediaUrl(detail.cover) || mediaUrl(detail.banner);
+  const awaitingFrame = !state.firstFrameVisible && !ending && !choosing;
   return (
     <div className="story" hidden={!playing} data-style={publication?.style ?? detail.style}>
       <iframe
@@ -632,6 +638,9 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           ready(true);
         }}
       />
+      {awaitingFrame && <div className="storyOpening" aria-hidden="true">
+        {openingPoster && <img alt="" src={openingPoster} />}
+      </div>}
       <div className="storyShade" />
       {playing && loaded && !gate && !treeOpen && !sheet && !ending && !problem &&
         <SoundChoice onChange={mute => host()?.setContentMuted(mute)} />}
@@ -645,7 +654,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
 
         </>}
       </div>}
-      {loading && <Spinner />}
+      {(loading || (awaitingFrame && !state.paused && !gate && !problem)) && <Spinner />}
       {state.choiceCountdownSeconds > 0 && !choosing && !loading && !problem && !state.paused && !treeOpen &&
         <ChoiceCountdown seconds={state.choiceCountdownSeconds} />}
       {!loading && !problem && state.canPause && toolsVisible && (!choosing || state.paused) && (

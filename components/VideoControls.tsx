@@ -9,8 +9,6 @@ export default function VideoControls({
   episode,
   work,
   login,
-  next,
-  previous,
   selectedRate,
   onRateChange,
 }: {
@@ -18,16 +16,13 @@ export default function VideoControls({
   episode: Row;
   work: string;
   login: () => void;
-  next: () => void;
-  previous?: () => void;
   selectedRate?: number;
   onRateChange?: (value: number) => void;
 }) {
   const [liked, like] = useState(truth(episode.isLiked)),
     [saved, save] = useState(truth(episode.isCollected)),
     [busy, lock] = useState(false);
-  const [fast, speed] = useState(false),
-    [sheet, show] = useState(""),
+  const [sheet, show] = useState(""),
     [reason, select] = useState(""),
     [note, say] = useState("");
   const [selector, openSelector] = useState(""), [localRate, setRate] = useState(1);
@@ -83,78 +78,17 @@ export default function VideoControls({
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    let hold: ReturnType<typeof setTimeout>,
-      last = 0,
-      x = 0,
-      y = 0,
-      held = false, moved = false;
-    function release() {
-      clearTimeout(hold);
-      if (held) {
-        const v = el?.querySelector("video");
-        if (v) v.playbackRate = v.defaultPlaybackRate;
-        speed(false);
-      }
-    }
-    function down(e: PointerEvent) {
-      if (
-        !(e.target instanceof HTMLVideoElement) ||
-        e.offsetY > e.target.clientHeight - 54
-      )
-        return;
-      x = e.clientX;
-      y = e.clientY;
-      held = false;
-      moved = false;
-      hold = setTimeout(() => {
-        const v = el?.querySelector("video");
-        if (v && !v.paused) {
-          v.playbackRate = 2;
-          held = true;
-          speed(true);
-        }
-      }, 500);
-    }
-    function move(e: PointerEvent) {
-      if (Math.max(Math.abs(e.clientY - y), Math.abs(e.clientX - x)) > 8) {
-        moved = true;
-        release();
-      }
-    }
-    function up(e: PointerEvent) {
-      release();
-      if (
-        !(e.target instanceof HTMLVideoElement) ||
-        held ||
-        e.offsetY > e.target.clientHeight - 54
-      )
-        return;
-      if (Math.abs(e.clientY - y) > 65 && Math.abs(e.clientX - x) < 65) {
-        if (previous) {
-          if (e.clientY < y) next();
-          else previous();
-        }
-        return;
-      }
-      if (moved) return;
+    let last = -Infinity;
+    // Completed holds and pager drags suppress the click before it reaches here.
+    function tap(e: MouseEvent) {
+      if (!(e.target instanceof HTMLVideoElement) || e.detail === 0) return;
       const now = performance.now();
       if (now - last < 300) void action("like", true);
       last = now;
     }
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", release);
-    el.addEventListener("pointerleave", release);
-    return () => {
-      release();
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", release);
-      el.removeEventListener("pointerleave", release);
-    };
-  }, [stage, liked, login, next, previous]);
+    el.addEventListener("click", tap);
+    return () => el.removeEventListener("click", tap);
+  }, [stage, liked, login]);
   async function share() {
     try {
       const r = await api(
@@ -232,7 +166,6 @@ export default function VideoControls({
           {emoji}
         </div>
       )}
-      {fast && <div className="toast fastForwardHint"><FlutterIcon name="play_arrow_rounded" size={14} /><FlutterIcon name="play_arrow_rounded" size={14} /> 2×</div>}
       {note && (
         <div className="toast" role="status">
           {note}

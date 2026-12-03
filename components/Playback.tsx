@@ -27,6 +27,7 @@ import { API_BASE } from "../lib/transport";
 import { attachHls } from "../lib/hlsPlayback";
 import { useContentCollection } from "../lib/contentCollection";
 import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
+import { useFastForward } from "./useFastForward";
 import Story from "./Story";
 import EpisodeProgress from "./EpisodeProgress";
 import VideoPager from "./VideoPager";
@@ -73,6 +74,7 @@ function Video({
     [paused, setPaused] = useState(false),
     [buffering, setBuffering] = useState(true),
     [controlsVisible, showControls] = useState(true);
+  const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
   const startFraction = useRef(initialProgress);
   function restorePosition(video: HTMLVideoElement) {
@@ -202,8 +204,11 @@ function Video({
       {active && !err && <SoundChoice onChange={mute => {
         if (ref.current) ref.current.muted = mute;
       }} />}
+      {fast && <div className="fastForwardHint" role="status">Speed: 2.0x
+        <span aria-hidden="true"><FlutterIcon name="play_arrow_rounded" size={20}/><FlutterIcon name="play_arrow_rounded" size={20}/></span>
+      </div>}
       {!err && buffering && !paused && <Spinner />}
-      {!err && (paused || (controlsVisible && !buffering)) && <PlaybackButton paused={paused} onClick={() => {
+      {!fast && !err && (paused || (controlsVisible && !buffering)) && <PlaybackButton paused={paused} onClick={() => {
         const video = ref.current;
         if (!video) return;
         showControls(false);
@@ -424,8 +429,6 @@ export function EpisodePlayer({
             episode={episode}
             work={skitId}
             login={login}
-            next={next}
-            previous={previous}
           />}
         </>
       ) : (
@@ -512,6 +515,12 @@ export function Detail({
   const lastMediaConflict = useRef("");
   const [resume, setResume] = useState<"loading" | "start" | "continue" | "restart">("loading");
   const [completed, setCompleted] = useState(false);
+  if (!d && req.loading && type === "4" && episode !== undefined)
+    return <div className="story">
+      <div className="storyOpening" aria-hidden="true" />
+      <div className="storyTop"><button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button></div>
+      <Spinner />
+    </div>;
   if (!d)
     return (
       <>
