@@ -1,3 +1,4 @@
+import { appendAttribution, attributionHeaders, requestAttribution } from "./attribution";
 import { currentLanguage } from "./language";
 import { records, Row, session } from "./client";
 import { API_BASE, decodeResponse } from "./transport";
@@ -29,8 +30,9 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
     current();
     const url = new URL("interactive/v1/play/" + path, API_BASE);
     url.search = new URLSearchParams(method === "GET" ? {...query,...identity} : query).toString();
-    const res = await fetch(url,{method, credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000),
-      headers:{"X-Package-Name":"com.cinera","R-18":"0",device:"web",language,"X-Request-Id":uuid(),...headers,
+    const attribution = requestAttribution();
+    const res = await fetch(appendAttribution(url, attribution),{method, credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000),
+      headers:{"X-Package-Name":"com.cinera",...attributionHeaders(attribution),device:"web",language,"X-Request-Id":uuid(),...headers,
         ...(body ? {"Content-Type":"application/json"} : {})},body:body && JSON.stringify(body)});
     const data = await decodeResponse(await res.text());
     current();

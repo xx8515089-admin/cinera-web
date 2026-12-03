@@ -60,7 +60,7 @@ export function storyPrefetch(pub:Row, signal:AbortSignal) {
       const ids = [...new Set(group.map(r=>r.id))];
       const response = await api("interactive/v1/play/media/batch",{},{
         itemKey:pub.itemKey, publishedReleaseId:pub.publishedReleaseId, manifestHash:pub.manifestHash,
-        capabilities:"hls-fmp4", mediaIds:ids,
+        capabilities:["hls-fmp4"], mediaIds:ids,
       },signal);
       if (response?.itemKey !== pub.itemKey || response.publishedReleaseId !== pub.publishedReleaseId ||
           response.manifestHash !== pub.manifestHash) throw new ApiError(-409,"Publication changed.");

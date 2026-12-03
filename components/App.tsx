@@ -1,4 +1,5 @@
 "use client";
+import { captureAttribution } from "../lib/attribution";
 import { currentLanguage } from "../lib/language";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
@@ -140,7 +141,8 @@ function Shell({
   login: () => void;
   scope: string;
 }) {
-  const cacheKey = JSON.stringify(["home-init-v1", scope, currentLanguage(), localStorage.getItem("channelId") || ""]);
+  const channelId = localStorage.getItem("channelId")?.trim() || "";
+  const cacheKey = JSON.stringify(["home-init-v1", scope, currentLanguage(), channelId]);
   const cached = useMemo(() => {
     try {
       const value = JSON.parse(localStorage.getItem(cacheKey) || "null");
@@ -149,16 +151,21 @@ function Shell({
       return undefined;
     }
   }, [cacheKey]);
-  const fresh = useData("skit/v2/init"),
-    user = useData(scope === "guest" ? null : "user/info"),
-    info = user.data || {};
+  const user = useData(scope === "guest" ? null : "user/info");
+  const info = user.data || {};
+  const [profileChecked, setProfileChecked] = useState(false);
+  useEffect(() => {
+    if (user.data || user.error) setProfileChecked(true);
+  }, [user.data, user.error]);
+  const waitingForChannel = scope !== "guest" && !channelId && !profileChecked;
+  const fresh = useData(waitingForChannel ? null : "skit/v2/init", channelId ? {channelId} : {});
   useEffect(() => {
     window.addEventListener("walletchange", user.retry);
     return () => window.removeEventListener("walletchange", user.retry);
   }, [user.retry]);
   const valid = records(fresh.data?.init).length > 0;
   const data = valid ? fresh.data : cached;
-  const hasChannel = !!localStorage.getItem("channelId")?.trim();
+  const hasChannel = !!channelId;
   const configuredStyle = data?.mobile?.paymentPageType ?? 0;
   const validStyle = Number.isInteger(configuredStyle) && configuredStyle >= 0 && configuredStyle <= 3;
   const home = data ? { ...fresh, data, loading: false, error: undefined } : fresh;
@@ -177,7 +184,7 @@ function Shell({
     return () => clearTimeout(timer);
   }, [fresh.loading, data, retryHome]);
   useEffect(() => {
-    if (stage !== "initial") return;
+    if (stage !== "initial" || waitingForChannel) return;
     try {
       const first = !localStorage.getItem("launched");
       const deepLink = location.pathname.split("/").filter(Boolean).join("/");
@@ -188,13 +195,14 @@ function Shell({
     } catch {
       onStartupError("Allow site storage in your browser, then retry.");
     }
-  }, [stage, data, hasChannel, setStage, onStartupError, path]);
+  }, [stage, data, hasChannel, waitingForChannel, setStage, onStartupError, path]);
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
   const history =
     stage === "ready" && page === "discover"
       ? readHistory(scope)[0]
       : undefined;
+  if (waitingForChannel) return <Spinner/>;
   if (stage === "initial" && page === "discover" && !hasChannel && !localStorage.getItem("launched"))
     return fresh.error && !data ? <Notice state={fresh}/> : <Spinner/>;
   if (stage === "interests")
@@ -337,9 +345,8 @@ export default function App() {
     const stored = (e: StorageEvent) => {
       if (e.key === "auth_token" || e.key === null) void account();
     };
-    const channel = new URLSearchParams(location.search).get("channelId");
     try {
-      if (channel) localStorage.setItem("channelId", channel);
+      captureAttribution(new URLSearchParams(location.search));
       migrateLegacyLink();
     } catch {
       setStartupError("Browser privacy settings prevented startup. Open this page in your browser and retry.");

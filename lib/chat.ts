@@ -1,3 +1,4 @@
+import { appendAttribution, attributionHeaders, requestAttribution } from "./attribution";
 import { API_BASE, accountScope } from "./transport";
 import { Row, session, ApiError } from "./client";
 const key = "digital.com.cinera.guest";
@@ -22,7 +23,8 @@ async function request(
     aiService ? new URL("/ai-chat/", API_BASE) : API_BASE,
   );
   if (query) url.search = new URLSearchParams(query).toString();
-  const r = await fetch(url, {
+  const attribution = requestAttribution();
+  const r = await fetch(appendAttribution(url, attribution), {
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
     cache: "no-store",
     redirect: "error",
@@ -30,7 +32,7 @@ async function request(
     method: body ? "POST" : "GET",
     headers: {
       "X-Package-Name": "com.cinera",
-      "R-18": "0",
+      ...attributionHeaders(attribution),
       ...(path === "coins/balance" ? { device: "web" } : {}),
       ...(token ? { Authorization: token } : {}),
       ...(body ? { "content-type": "application/json" } : {}),
@@ -155,14 +157,15 @@ export async function streamReply(
   const owner = session(),
     token = await identity();
   if (owner !== session()) throw Error("Session changed.");
+  const attribution = requestAttribution();
   const r = await fetch(
-    new URL("/ai-chat/api/v1/conversations/messages/stream", API_BASE),
+    appendAttribution(new URL("/ai-chat/api/v1/conversations/messages/stream", API_BASE), attribution),
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "X-Package-Name": "com.cinera",
-        "R-18": "0",
+        ...attributionHeaders(attribution),
         Authorization: token,
         Accept: "text/event-stream, application/json",
       },

@@ -1,4 +1,5 @@
 "use client";
+import { attributionHeaders, requestAttribution, fillMissingChannel } from "../lib/attribution";
 import { currentLanguage, languageOptions } from "../lib/language";
 import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
@@ -81,14 +82,15 @@ export function Login({ close, success = close }: { close: () => void; success?:
     try {
       const owner = session();
       const prepareId = await prepareChatLogin();
+      const attribution = requestAttribution();
       const response = await fetch("/api/auth/" + provider, {
         method: "POST",
-        headers: {"Content-Type": "application/json"},
+        headers: {"Content-Type": "application/json", ...attributionHeaders(attribution)},
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
         body: JSON.stringify({
           credential, prepareId,
           language: currentLanguage(),
-          channelId: localStorage.getItem("channelId") || "",
+          ...attribution,
         }),
       });
       if (!response.headers.get("content-type")?.includes("application/json")) {
@@ -98,6 +100,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
       if (!response.ok || typeof result.token !== "string" || !result.token)
         throw Error(result.message || "Sign-in was not confirmed.");
       if (!request.signal.aborted && session() === owner) {
+        fillMissingChannel(result.channelId);
         session(result.token);
         success();
       }
@@ -148,6 +151,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
         "user/register",
         {},
         {
+          ...requestAttribution(),
           type: "email",
           accountId: email,
           email,
@@ -157,6 +161,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
       );
       const t = tokenFrom(r);
       if (!t) throw Error("Sign-in was not confirmed.");
+      fillMissingChannel(r?.info?.channelId ?? r?.channelId);
       session(t);
       success();
     } catch (e) {

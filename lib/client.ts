@@ -1,4 +1,5 @@
 "use client";
+import { appendAttribution, attributionHeaders, requestAttribution, captureAttribution, fillMissingChannel } from "./attribution";
 import { currentLanguage, supportedLanguage } from "./language";
 import { useCallback, useEffect, useState } from "react";
 import { API_BASE, decodeResponse } from "./transport";
@@ -50,9 +51,8 @@ export async function api(
 ) {
   const owner = session(),
     language = query.language === undefined ? currentLanguage() : supportedLanguage(query.language);
-  const channelId = localStorage.getItem("channelId") || "";
+  const attribution = requestAttribution();
   const params = new URLSearchParams({
-    ...(channelId ? { channelId } : {}),
     ...query,
     language,
   });
@@ -60,7 +60,7 @@ export async function api(
   if (url.origin !== new URL(API_BASE).origin || !url.href.startsWith(API_BASE))
     throw Error("Invalid API path.");
   url.search = params.toString();
-  const r = await fetch(url, {
+  const r = await fetch(appendAttribution(url, attribution), {
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
       : AbortSignal.timeout(15000),
@@ -70,10 +70,9 @@ export async function api(
     headers: {
       ...(body ? { "content-type": "application/json" } : {}),
       "X-Package-Name": "com.cinera",
-      "R-18": "0",
+      ...attributionHeaders(attribution),
       device: "web",
       language,
-      channelId,
       ...(owner ? { authorization: owner } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -111,6 +110,8 @@ export async function api(
       String(v?.message || v?.msg || "Request failed. Please retry."),
     );
   const result = v && "data" in v ? v.data : v;
+  if (path === "user/info" && owner && !signal?.aborted)
+    fillMissingChannel(result?.channelId ?? result?.info?.channelId);
   if ((play || path === "skit/buyDrama") && result && typeof result === "object") return {...result, requestId:result.requestId || requestId};
   return result;
 }
@@ -148,6 +149,8 @@ export function useData(
 }
 export function go(path: string, replace = false) {
   if (path === location.pathname + location.search && !location.hash) return;
+  const target = new URL(path, location.href);
+  if (target.origin === location.origin && target.search) captureAttribution(target.searchParams);
   if (replace) history.replaceState({ cinera: !!history.state?.cinera }, "", path);
   else history.pushState({ cinera: true }, "", path);
 }
