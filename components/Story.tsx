@@ -13,33 +13,56 @@ import { storyOpening } from "../lib/storyEntry";
 import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
 import StoryTree from "./StoryTree";
 import { readStoryValue, sceneDestination, storyCloud } from "../lib/storyProgress";
-function EndingCover({pub, nodeId, edges, fallback}: {
-  pub: Row; nodeId: string; edges: Row[]; fallback: string;
+function BranchEtching() {
+  return <svg className="branchEtching" width="168" height="76" viewBox="0 0 168 76" aria-hidden="true">
+      <path d="M120 8l21.6 30-21.6 30-21.6-30z M120 21l12.24 17-12.24 17-12.24-17z M120 2v72 M90 38h60 M15 5l12 12-12 12L3 17z M15 47l12 12-12 12L3 59z M38 3l12 12-12 12 12 12-12 12 12 12-12 12"/>
+    </svg>;
+}
+
+function StoryChoiceContent({index, branchCut, label}: {index: number; branchCut: boolean; label: string}) {
+  return <>
+    <span className="choiceBadge">{index < 26 ? String.fromCharCode(65 + index) : index + 1}</span>
+    {branchCut ? <>
+      <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{label}</b></span>
+      <BranchEtching />
+    </> : label}
+  </>;
+}
+
+function EndingActionContent({branchCut, label}: {branchCut: boolean; label: string}) {
+  return <>
+    {branchCut && <BranchEtching />}
+    <span className="endingActionLabel">{label}</span>
+    <svg className="endingActionArrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3 5 5-5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  </>;
+}
+
+function EndingActions({branchCut, openTree, restart}: {
+  branchCut: boolean; openTree: () => void; restart: () => void;
 }) {
-  const doc = pub.manifest.document;
-  const nodes = records(doc.nodes);
-  const clips = records(doc.clips);
-  const incoming = [...edges].reverse().find(edge => edge.to === nodeId);
-  const endingNode = nodes.find(node => node.id === nodeId);
-  const previousNode = incoming && nodes.find(node => node.id === incoming.from);
-  const scene = endingNode?.clipIds?.length || endingNode?.thumbnailMediaId ? endingNode : previousNode;
-  const lastClip = clips.find(clip => clip.id === scene?.clipIds?.at(-1));
-  const imageId = lastClip?.imageMediaId || scene?.thumbnailMediaId;
-  const [branchUrl, setBranchUrl] = useState("");
-  const [failed, setFailed] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
-  useEffect(() => {
-    if (!imageId) return;
-    const controller = new AbortController();
-    void storySource(pub, imageId, controller.signal, undefined, false).then(source => {
-      if (!controller.signal.aborted) setBranchUrl(source.url);
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [pub, imageId]);
+  function activate(label: string, action: () => void) {
+    if (timer.current !== undefined) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return action();
+    setSelected(label);
+    timer.current = setTimeout(() => {
+      timer.current = undefined;
+      setSelected(null);
+      if (!document.hidden) action();
+    }, branchCut ? 580 : 1320);
+  }
 
-  const url = [branchUrl, fallback].find(url => url && !failed.includes(url));
-  return url ? <img className="storyEndingCover" alt="" src={url}
-    onError={() => setFailed(previous => [...previous, url])} /> : null;
+  return <div className="storyEndingActions" data-accepted={selected !== null}>
+    {[{label: "Open story tree", action: openTree}, {label: "Restart story", action: restart}].map(({label, action}) =>
+      <button key={label} className="storyChoiceButton" aria-label={label} disabled={selected !== null}
+        data-selected={selected === label} onClick={() => activate(label, action)}>
+        <EndingActionContent branchCut={branchCut} label={label} />
+      </button>
+    )}
+  </div>;
 }
 
 function ChoiceCountdown({ seconds }: { seconds: number }) {
@@ -714,16 +737,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
             <strong>{panel.title?.trim() || (branchCut ? "CHOOSE YOUR PATH" : "")}</strong>
             {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(Math.max(0, state.remainingMs) / 1000)}{branchCut ? "" : "s"}</time>}
           </header>
-          <div className="storyChoiceList">{(forced ? records(panel.choices).filter(c=>nodes.some(n=>n.id===c.targetNodeId)) : visibleChoices(panel)).map((c, i) => <button aria-label={branchCut ? branchLabel(c.label,nodes.find(n=>n.id===c.targetNodeId)) : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
+          <div className="storyChoiceList">{(forced ? records(panel.choices).filter(c=>nodes.some(n=>n.id===c.targetNodeId)) : visibleChoices(panel)).map((c, i) => <button className="storyChoiceButton" aria-label={branchCut ? branchLabel(c.label,nodes.find(n=>n.id===c.targetNodeId)) : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
             style={branchCut ? { animationDelay: Math.min(i * 50, 248) + "ms", animationDuration: (620 - Math.min(i * 50, 248)) + "ms" } : undefined}
             disabled={!!displayedFeedback || (!forced && (state.paused || state.buffering))} onClick={() => choose(c.id)}>
-            <span className="choiceBadge">{i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
-            {branchCut ? <>
-              <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{branchLabel(c.label, nodes.find(n => n.id === c.targetNodeId))}</b></span>
-              <svg className="branchEtching" width="168" height="76" viewBox="0 0 168 76" aria-hidden="true">
-                <path d="M120 8l21.6 30-21.6 30-21.6-30z M120 21l12.24 17-12.24 17-12.24-17z M120 2v72 M90 38h60 M15 5l12 12-12 12L3 17z M15 47l12 12-12 12L3 59z M38 3l12 12-12 12 12 12-12 12 12 12-12 12"/>
-              </svg>
-            </> : branchLabel(c.label, nodes.find(n => n.id === c.targetNodeId))}
+            <StoryChoiceContent index={i} branchCut={branchCut} label={branchLabel(c.label, nodes.find(n => n.id === c.targetNodeId))} />
           </button>)}</div>
         </section>
       </>}
@@ -732,20 +749,14 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         <button onClick={retryPlayback}>{checkpointRejected.current ? "Restart story" : "Retry"}</button>
         <button onClick={menu}>Story menu</button>
       </div>}
-      {ending && !problem && !treeOpen && <div className="storyEndingBackdrop">
+      {playing && ending && !problem && !treeOpen && <div className="storyEndingBackdrop">
         <section className="storyEndingSheet" aria-labelledby="storyEndingTitle">
-          <span className="storyEndingSeal"><FlutterIcon name="check_rounded" size={24} /></span>
-          {currentPub && <EndingCover key={state.visitId} pub={currentPub} nodeId={state.nodeId}
-            edges={records(state.traversedEdges)} fallback={openingPoster} />}
           <header>
             <small>{detail.title}</small>
             <h2 id="storyEndingTitle">This path ends here</h2>
           </header>
           {state.summary && <p className="storyEndingSummary">{state.summary}</p>}
-          <button className="storyEndingPaths" onClick={openTree}>
-            Open story tree<FlutterIcon name="caretRight" size={16} />
-          </button>
-          <button className="storyEndingPrimary" onClick={restart}>Restart story<FlutterIcon name="caretRight" size={16} /></button>
+          <EndingActions key={state.visitId} branchCut={branchCut} openTree={openTree} restart={restart} />
           <button className="storyEndingMenu" onClick={menu}>Back to story details</button>
         </section>
       </div>}
