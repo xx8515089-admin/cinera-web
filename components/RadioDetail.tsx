@@ -4,7 +4,7 @@ import { currentLanguage } from "../lib/language";
 import FlutterIcon, { RadioEpisodesIcon } from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, back, session, records, Row, useData } from "../lib/client";
-import RadioMedia, { audioUrl, RadioPreloadQueue } from "./RadioMedia";
+import RadioMedia, { audioUrl } from "./RadioMedia";
 import EpisodeProgress from "./EpisodeProgress";
 import { Cover, Sheet, Spinner } from "./UI";
 
@@ -154,14 +154,12 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   }
   const media = grant?.media, parts = partsOf(grant);
   const standby = playback(1-slot);
-  const [queue] = useState(() => new RadioPreloadQueue());
-  const currentMedia = parts[part]?.media, nextMedia = parts[part + 1]?.media;
-  const nextEpisodeMedia = partsOf(standby)[0]?.media;
-  useEffect(() => {
-    const upcoming = [nextMedia, nextEpisodeMedia].filter(Boolean);
-    queue.retain([currentMedia, ...upcoming], upcoming);
-  }, [queue, currentMedia, nextMedia, nextEpisodeMedia]);
-  useEffect(() => () => queue.retain([], []), [queue]);
+  const [firstDecoder, setFirstDecoder] = useState(0);
+  // Some browsers grant audible playback to only the element the user started.
+  const [singleDecoder, setSingleDecoder] = useState<number | null>(null);
+  const lastPlayingDecoder = useRef<number | null>(null);
+  const activeDecoder = singleDecoder ?? ((firstDecoder + part) % 2);
+  const upcoming = parts[part + 1] ?? (autoplay && standby && fresh(standby) ? partsOf(standby)[0] : undefined);
   const src = audioUrl(parts[part]?.media?.url);
   const lengths = parts.map((p,i) => Number(p.durationMs || p.media?.durationMs) / 1000 || (i === part ? duration : 0));
   const offset = lengths.slice(0,part).reduce((a,b) => a+b,0);
@@ -203,6 +201,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     setFault(""); showSheet(false);
     audio.current?.pause(); music.current?.pause();
     if (i !== index || part !== 0) { setDuration(0); setPlaying(false); }
+    if (i === index + 1 && !parts[part + 1] && upcoming) setFirstDecoder(1 - activeDecoder);
     setTime(0); setPart(0); select(i);
   }
   function renew() {
@@ -230,17 +229,21 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       if (!same && part !== 0) { setPart(0); return; }
     }
     if (!element || !src || !fresh(grant)) return;
+    if (element.error) return;
     if (element.readyState >= 1) {
       setDuration(Number.isFinite(element.duration) ? element.duration : 0);
       if (pendingSeek.current) { element.currentTime = pendingSeek.current; pendingSeek.current = 0; }
     }
     if (element.readyState >= 1) startIfReady(element);
-  }, [src, index, part, grant]);
+  }, [src, index, part, grant, activeDecoder]);
   function startIfReady(element: HTMLAudioElement, userRequested = false) {
     if (element !== audio.current || !resumeOnLoad.current || !element.paused ||
         !grant || !fresh(grant) || (document.hidden && !hasPlayed.current && !userRequested)) return;
-    void element.play().catch(() => {
-      if (audio.current === element && element.paused) setPlaying(false);
+    void element.play().catch(error => {
+      if (audio.current !== element || !element.paused || !resumeOnLoad.current || error?.name === "AbortError") return;
+      if (error?.name === "NotAllowedError" && lastPlayingDecoder.current !== null && lastPlayingDecoder.current !== activeDecoder) {
+        setSingleDecoder(lastPlayingDecoder.current);
+      } else setPlaying(false);
     });
   }
   function pauseNarration() {
@@ -336,20 +339,17 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
         }}>Return</button><button onClick={()=>startSegment(previewPart)}>Start Here</button></div>}
       </article>
     </div>
-    {slots.flatMap((e,i) => {
-      if (!e) return [];
-      const selected = i === slot, items = partsOf(playback(i));
-      const start = selected ? part : 0;
-      return items.slice(start, start + (selected && foreground ? 2 : 1)).map((item,j) => {
-        const source = audioUrl(item.media?.url);
-        if (!source) return null;
-        const key = JSON.stringify([e.episodeKey,e.publishedVersion,start+j,source]);
-        if (!selected || j > 0) return item.media.format !== "hls" ? null : <RadioMedia key={key} descriptor={item.media} muted preload="auto" />;
-        return <RadioMedia key="radio-narration" queue={queue} elementRef={audio} muted={muted} descriptor={item.media} gain={item.gain ?? 1} preload="auto" failed={mediaFailed}
+    {[0, 1].map(decoder => {
+      const active = decoder === activeDecoder;
+      const item = active ? parts[part] : upcoming;
+      const mediaProps = {descriptor:item?.media, gain:item?.gain ?? 1, preload:"auto" as const};
+      if (!active) return <RadioMedia key={decoder} {...mediaProps} muted />;
+      return <RadioMedia key={decoder} {...mediaProps} elementRef={audio} muted={muted} failed={mediaFailed}
       onLoadedMetadata={e=>{const a=e.currentTarget;setDuration(Number.isFinite(a.duration)?a.duration:0);if(pendingSeek.current){a.currentTime=pendingSeek.current;pendingSeek.current=0;}startIfReady(a);}}
       onTimeUpdate={e=>{setTime(e.currentTarget.currentTime); if (!e.currentTarget.paused && e.currentTarget.currentTime > 0) recovered.current = false;}}
       onPlaying={e => {
         if (e.currentTarget.paused) return;
+        lastPlayingDecoder.current = decoder;
         hasPlayed.current = true;
         setPlaying(true);
         if (navigator.mediaSession) navigator.mediaSession.playbackState = "playing";
@@ -371,7 +371,6 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
         } else if (autoplay && index + 1 < episodes.length) choose(index + 1, false);
         else pauseNarration();
       }} />;
-      });
     })}
     {media?.backgroundMusic && !musicError && <RadioMedia elementRef={music} muted={muted} loop gain={media.musicVolume ?? 1} descriptor={media.backgroundMusic} failed={() => setMusicError(true)}
       onLoadedMetadata={e=>{if(musicSeek.current){e.currentTarget.currentTime=musicSeek.current;musicSeek.current=0;} if(audio.current && !audio.current.paused) void e.currentTarget.play().catch(()=>{});}} />}

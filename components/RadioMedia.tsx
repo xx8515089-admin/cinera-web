@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type AudioHTMLAttributes, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type AudioHTMLAttributes, type RefObject } from "react";
 import { mediaUrl, type Row } from "../lib/client";
 import { attachHls } from "../lib/hlsPlayback";
 import { API_BASE } from "../lib/transport";
@@ -9,56 +9,41 @@ export function audioUrl(value: unknown) {
   try { return mediaUrl(new URL(value, API_BASE).href); } catch { return ""; }
 }
 
-// Each radio page owns its queue. Keep signed media only while its segment is
-// current or queued, and reuse the download even if the handoff happens early.
-export class RadioPreloadQueue {
-  private entries = new Map<Row, {controller: AbortController; result: Promise<Blob | undefined>}>();
-  retain(descriptors: Row[], upcoming: Row[]) {
-    for (const [descriptor, entry] of this.entries) {
-      if (!descriptors.includes(descriptor)) {
-        entry.controller.abort();
-        this.entries.delete(descriptor);
-      }
-    }
-    for (const descriptor of upcoming) {
-      const url = audioUrl(descriptor.url);
-      if (!url || descriptor.format === "hls" || this.entries.has(descriptor)) continue;
-      const controller = new AbortController();
-      const result = fetch(url, {headers: descriptor.httpHeaders, signal: controller.signal, credentials: "omit"})
-        .then(response => response.ok ? response.blob() : undefined).catch(() => undefined);
-      this.entries.set(descriptor, {controller, result});
-    }
-  }
-  get(descriptor: Row) { return this.entries.get(descriptor)?.result; }
-}
-
-export default function RadioMedia({ descriptor, elementRef, queue, gain = 1, failed, ...props }: AudioHTMLAttributes<HTMLAudioElement> & {
-  descriptor: Row; queue?: RadioPreloadQueue; elementRef?: RefObject<HTMLAudioElement | null>; gain?: number; failed?: () => void;
+export default function RadioMedia({ descriptor, elementRef, gain = 1, failed, ...props }: AudioHTMLAttributes<HTMLAudioElement> & {
+  descriptor?: Row; elementRef?: RefObject<HTMLAudioElement | null>; gain?: number; failed?: () => void;
 }) {
   const internal = useRef<HTMLAudioElement>(null);
-  const ref = elementRef ?? internal;
+  const bind = useCallback((node: HTMLAudioElement | null) => {
+    internal.current = node;
+    if (elementRef) elementRef.current = node;
+  }, [elementRef]);
+  useLayoutEffect(() => {
+    const el = internal.current;
+    if (elementRef || !el) return;
+    el.pause();
+    if (el.readyState >= 1 && el.currentTime > 0) el.currentTime = 0;
+  }, [elementRef]);
   const failure = useRef(failed);
   failure.current = failed;
-  const url = audioUrl(descriptor.url);
+  const failedSource = useRef<Row | null>(null);
+  const url = audioUrl(descriptor?.url);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || !url) return;
+    const el = internal.current;
+    if (!el || !url || !descriptor) return;
     const controller = new AbortController();
     let blob = "", detach: (() => void) | undefined;
-    const fail = () => { if (!controller.signal.aborted) failure.current?.(); };
+    failedSource.current = null;
+    const fail = () => {
+      if (controller.signal.aborted) return;
+      failedSource.current = descriptor;
+      failure.current?.();
+    };
     el.addEventListener("error", fail);
     const headers = descriptor.httpHeaders;
     if (descriptor.format === "hls") detach = attachHls(el, {url, headers}, fail);
+    else if (!Object.keys(headers ?? {}).length) el.src = url;
     else {
-      const queued = queue?.get(descriptor);
       const loadProgressive = async () => {
-        const prepared = await queued;
-        if (controller.signal.aborted) return;
-        if (prepared) {
-          el.src = blob = URL.createObjectURL(prepared);
-          return;
-        }
-        if (!Object.keys(headers ?? {}).length) { el.src = url; return; }
         const res = await fetch(url, {headers, signal:controller.signal, credentials:"omit"});
         if (!res.ok) throw Error("Media unavailable");
         const data = await res.blob();
@@ -74,13 +59,17 @@ export default function RadioMedia({ descriptor, elementRef, queue, gain = 1, fa
       el.load();
       if (blob) URL.revokeObjectURL(blob);
     };
-  }, [descriptor, queue, ref, url]);
+  }, [descriptor, url]);
+  const active = !!failed;
+  useEffect(() => {
+    if (active && descriptor && failedSource.current === descriptor) failure.current?.();
+  }, [active, descriptor]);
   const amplifier = useRef<{context: AudioContext; volume: GainNode} | null>(null);
   useEffect(() => () => {
     if (amplifier.current) void amplifier.current.context.close();
     amplifier.current = null;
   }, []);
-  return <audio {...props} ref={ref} crossOrigin={gain > 1 ? "anonymous" : undefined}
+  return <audio {...props} ref={bind} crossOrigin={gain > 1 ? "anonymous" : undefined}
     onVolumeChange={event => {
       const amp = amplifier.current;
       if (amp) {
@@ -90,7 +79,7 @@ export default function RadioMedia({ descriptor, elementRef, queue, gain = 1, fa
     }}
     onPlay={event => {
       const el = event.currentTarget;
-      if (gain > 1 && !amplifier.current) {
+      if (gain > 1 && !amplifier.current && typeof AudioContext === "function") {
         const context = new AudioContext(), volume = context.createGain();
         context.createMediaElementSource(el).connect(volume).connect(context.destination);
         amplifier.current = {context, volume};
