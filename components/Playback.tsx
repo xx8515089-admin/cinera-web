@@ -520,11 +520,21 @@ export function Detail({
   const eps = records(
     type === "2" ? d.dramas : type === "3" ? d.episodes : d.chapters,
   );
-  const targetEpisode = type === "2" && episode?.startsWith("id-") ? episode.slice(3) : "";
-  const n = targetEpisode
-    ? eps.findIndex(ep => String(ep.dramaId ?? ep.episodeId ?? ep.id) === targetEpisode)
-    : Number(episode ?? 0);
-  if (targetEpisode && n < 0) return <><Head title="" /><Empty>Episode unavailable</Empty></>;
+  let n = 0;
+  if (episode !== undefined && type !== "4") {
+    const index = Number(episode);
+    if (type === "3" && /^0[0-9]+$/.test(episode)) {
+      n = eps.findIndex((ep, i) => Number(ep.episodeNumber ?? i + 1) === index);
+    } else if (/^(0|[1-9]\d*)$/.test(episode) && eps[index]) {
+      n = index;
+    } else if (type === "2") {
+      const episodeId = episode.replace(/^id-/, "");
+      n = eps.findIndex(ep => String(ep.dramaId ?? ep.episodeId ?? ep.id) === episodeId);
+    } else {
+      n = eps.findIndex(ep => String(ep.episodeKey) === episode);
+    }
+    if (n < 0) return <><Head title="" /><Empty>Episode unavailable</Empty></>;
+  }
   const current = eps[n],
     saved = collected ?? truth(status.data?.isCollected ?? d.isCollected);
   const play = (i: number) => {
@@ -566,7 +576,7 @@ export function Detail({
     info.vipExpireAt ?? info.subscriptionExpireTime ?? info.subscriptionExpireAt ?? info.subscriptionEndTime ?? info.subscriptionEndAt;
   const chapter = episode?.startsWith("chapter-")
     ? episode.slice(8)
-    : undefined;
+    : episode && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(episode) ? episode.toLowerCase() : undefined;
   if (type === "4")
     return (
       <>
