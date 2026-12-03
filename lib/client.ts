@@ -158,8 +158,15 @@ export function back() {
   if (history.state?.cinera) history.back();
   else go("/discover", true);
 }
+// Public route types 1/2/3 correspond to API item types 2/3/4.
+const detailItemTypes = ["2", "3", "4"] as const;
+export function itemTypeForDetailRoute(routeType: string) {
+  return detailItemTypes.find((_, index) => String(index + 1) === routeType);
+}
 export function link(item: Row) {
-  return "/detail/" + item.itemType + "/" + encodeURIComponent(item.itemKey);
+  const index = detailItemTypes.findIndex(type => type === String(item.itemType));
+  if (index < 0) return "/unavailable";
+  return "/detail/" + (index + 1) + "/" + encodeURIComponent(item.itemKey);
 }
 function flag(value: unknown, nonzero = false): boolean | undefined {
   if (typeof value === "boolean") return value;

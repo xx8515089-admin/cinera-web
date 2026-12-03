@@ -2,7 +2,7 @@
 import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, go, records, Row, useData } from "../lib/client";
+import { ApiError, go, link, records, Row, useData } from "../lib/client";
 import { writeHistory } from "../lib/history";
 import { attachHls, detachHls } from "../lib/hlsPlayback";
 import { storySource, storyPrefetch } from "../lib/storyMedia";
@@ -545,7 +545,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   const current = chapters.find(c => c.id === state.chapterId);
   const chapterLabel = current?.number ? "Chapter " + current.number : current?.title;
   const toolsVisible = controlsVisible || state.paused;
-  const menuPath = "/detail/4/" + encodeURIComponent(detail.itemKey);
+  const menuPath = link(detail);
   const menu = () => { saveBeforeLeave.current(); go(menuPath, true); };
   const pendingReplay = useRef<Row|null>(null);
   function openTree() {

@@ -7,7 +7,7 @@ import { readHistory } from "../lib/history";
 import VideoPager from "./VideoPager";
 import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { go, link, records, Row, session, useData } from "../lib/client";
+import { go, itemTypeForDetailRoute, link, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
 import PaymentSkeleton from "./PaymentSkeleton";
 import Store from "./Store";
@@ -115,7 +115,7 @@ function Feed({
             feedFooter={<div className="feedTitle"><b>{title}</b>
               {genres.length > 0 && <small>{genres.join(" / ")}</small>}
               {description && <p>{description}</p>}
-              <button onClick={()=>go("/detail/2/"+work)}>Watch now</button></div>}
+              <button onClick={()=>go(link({itemType:2, itemKey:work}))}>Watch now</button></div>}
             next={() => move(i + 1)} />;
         }} />
       ) : (
@@ -198,6 +198,7 @@ function Shell({
   }, [stage, data, hasChannel, waitingForChannel, setStage, onStartupError, path]);
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
+  const detailType = page === "detail" ? itemTypeForDetailRoute(a) : undefined;
   const history =
     stage === "ready" && page === "discover"
       ? readHistory(scope)[0]
@@ -217,16 +218,16 @@ function Shell({
       return <>{onBack && <Head title="" onBack={onBack}/>} {fresh.loading ? <div className="rechargeContent"><PaymentSkeleton kind={type === "coin" ? "coin" : "member"} styleId={1}/></div>
         : <Notice state={{error:"Unable to load payment options.", retry:fresh.retry}} />}</>;
     return <Store scope={scope} key={JSON.stringify([type,scope])} type={type} styleId={hasChannel ? configuredStyle : 4}
-      requireUnlockedCoins={page === "detail" && a === "3" && type === "coin"}
+      requireUnlockedCoins={detailType === "3" && type === "coin"}
       manageSubscriptions={() => session() ? go("/me/subscriptions") : loginThen("/me/subscriptions")}
       login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
   }
-  const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (page === "detail" && a === "2"));
+  const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (detailType === "2"));
   return (
     <>
       <main
         data-page={page}
-        key={page === "detail" && a === "4" ? [scope, page, a, b].join("/") : page === "detail" && a === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
+        key={detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
         className={nav ? "withNav" : ""}
       >
         {needsPlaybackAccount && (user.loading || user.error) ? (
@@ -242,9 +243,11 @@ function Shell({
           <Search genres={records(home.data?.genre)} />
         ) : page === "characters" ? (
           <Characters key={JSON.stringify([scope,a,b])} work={a} scope={scope} character={b} loginThen={loginThen}/>
-        ) : page === "detail" ? (
+        ) : page === "detail" && a === "0" ? (
+          renderStore("member")
+        ) : detailType && b ? (
           <Detail
-            type={a}
+            type={detailType}
             id={b}
             info={info}
             login={login}
@@ -328,7 +331,7 @@ export default function App() {
       setScope(scope);
       setStartupError("");
       setAuth(hadSession && scope === "guest" && (location.pathname === "/store/sparks" ||
-        ((event as CustomEvent | undefined)?.detail?.expired && /^\/detail\/[34]\//.test(location.pathname))));
+        ((event as CustomEvent | undefined)?.detail?.expired && /^\/detail\/[23]\//.test(location.pathname))));
       hadSession = scope !== "guest";
       bump((v) => v + 1);
       init(true);

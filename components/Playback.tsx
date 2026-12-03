@@ -13,6 +13,7 @@ import {
   ApiError,
   go,
   isMember,
+  link,
   mediaUrl,
   records,
   Row,
@@ -529,7 +530,7 @@ export function Detail({
   const play = (i: number) => {
     show(false);
     setCompleted(false);
-    const path = "/detail/" + type + "/" + encodeURIComponent(id) + "/watch/" + i;
+    const path = link(d) + "/watch/" + i;
     go(path, type === "2" && episode !== undefined);
   };
   async function collect() {

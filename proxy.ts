@@ -37,7 +37,7 @@ export function proxy(request: NextRequest) {
       }
       if (type === "3" && tail.length && !params.has("entryKey"))
         params.set("entryKey", decode(tail.join("_")));
-      url.pathname = "/detail/" + (Number(type) + 1) + "/" + id + "/watch/" + episode;
+      url.pathname = "/detail/" + type + "/" + id + "/watch/" + episode;
     }
   } catch (error) {
     if (error instanceof URIError) return new NextResponse("Invalid campaign link", {status:400});
