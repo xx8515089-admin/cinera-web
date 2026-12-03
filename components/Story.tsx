@@ -1,4 +1,5 @@
 "use client";
+import { requestSignal } from "../lib/requestSignal";
 import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -232,10 +233,12 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     async function loadSubtitles(nodeId?: string) {
       if (!nodeId || subtitleCues.has(nodeId) || fetchingSubtitles.has(nodeId)) return;
       const source = records(manifest.document.nodes).find(node => node.id === nodeId)?.subtitleUrl;
-      if (typeof source !== "string" || !URL.canParse(source) || new URL(source).protocol !== "https:") return;
+      if (typeof source !== "string") return;
       fetchingSubtitles.add(nodeId);
       try {
-        const response = await fetch(source, { credentials: "omit", signal: AbortSignal.any([ctl.signal, AbortSignal.timeout(10000)]) });
+        const url = new URL(source);
+        if (url.protocol !== "https:") return;
+        const response = await fetch(url, { credentials: "omit", signal: requestSignal(10000, ctl.signal) });
         if (!response.ok) return;
         const cues = parseStorySrt(await response.text());
         if (!ctl.signal.aborted && cues.length) subtitleCues.set(nodeId, cues);

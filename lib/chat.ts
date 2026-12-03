@@ -1,3 +1,4 @@
+import { requestSignal } from "./requestSignal";
 import { appendAttribution, attributionHeaders, requestAttribution } from "./attribution";
 import { API_BASE, accountScope } from "./transport";
 import { Row, session, ApiError } from "./client";
@@ -25,7 +26,7 @@ async function request(
   if (query) url.search = new URLSearchParams(query).toString();
   const attribution = requestAttribution();
   const r = await fetch(appendAttribution(url, attribution), {
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    signal: requestSignal(15000, signal),
     cache: "no-store",
     redirect: "error",
     credentials: "omit",
@@ -172,21 +173,22 @@ export async function streamReply(
       body: JSON.stringify(body),
       redirect: "error",
       credentials: "omit",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]),
+      signal: requestSignal(180000, signal),
     },
   );
   if (!r.ok || !r.headers.get("content-type")?.includes("text/event-stream")) {
     const v = await r.json();
     throw streamError(v);
   }
-  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader();
+  if (!r.body) throw Error("Reply interrupted. Refresh to check its status.");
+  const reader = r.body.getReader();
+  const decoder = new TextDecoder();
   let pending = "",
     done = false;
   try {
     while (!done) {
       const chunk = await reader.read();
-      if (chunk.done) break;
-      pending += chunk.value;
+      pending += decoder.decode(chunk.value, {stream: !chunk.done});
       for (let m; (m = /\r?\n\r?\n/.exec(pending));) {
         const packet = pending.slice(0, m.index);
         pending = pending.slice(m.index + m[0].length);
@@ -213,6 +215,7 @@ export async function streamReply(
         receive(event, v);
         if (event === "done") done = true;
       }
+      if (chunk.done) break;
       if (pending.length > 4194304) throw Error("Chat response is too large.");
     }
     if (!done) throw Error("Reply interrupted. Refresh to check its status.");

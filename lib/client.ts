@@ -1,4 +1,5 @@
 "use client";
+import { requestSignal } from "./requestSignal";
 import { appendAttribution, attributionHeaders, requestAttribution, captureAttribution, fillMissingChannel } from "./attribution";
 import { currentLanguage, supportedLanguage } from "./language";
 import { useCallback, useEffect, useState } from "react";
@@ -61,9 +62,7 @@ export async function api(
     throw Error("Invalid API path.");
   url.search = params.toString();
   const r = await fetch(appendAttribution(url, attribution), {
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
-      : AbortSignal.timeout(15000),
+    signal: requestSignal(15000, signal),
     credentials: "omit",
     cache: "no-store",
     method: body ? "POST" : "GET",

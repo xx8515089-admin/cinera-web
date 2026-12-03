@@ -35,6 +35,10 @@ export async function decodeResponse(raw: unknown): Promise<any> {
   try {
     const bytes = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
     if (bytes[0] === 31 && bytes[1] === 139) {
+      if (typeof DecompressionStream !== "function" || typeof Blob.prototype.stream !== "function") {
+        const { gunzipSync } = await import("fflate");
+        return JSON.parse(decoder.decode(gunzipSync(bytes)));
+      }
       const stream = new Blob([bytes])
         .stream()
         .pipeThrough(new DecompressionStream("gzip"));

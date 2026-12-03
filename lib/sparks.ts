@@ -43,7 +43,7 @@ export function useSparksBalance(scope: string | null) {
       const request = new AbortController();
       balanceRequest = request;
       try {
-        const result = await chat("coins/balance", AbortSignal.any([request.signal, life.signal]));
+        const result = await chat("coins/balance", request.signal);
         if (!Number.isSafeInteger(result?.remainingCoins) || result.remainingCoins < 0) throw Error("Invalid balance");
         if (!current() || request.signal.aborted) return;
         value = result.remainingCoins;

@@ -1,4 +1,5 @@
 "use client";
+import { requestSignal } from "../lib/requestSignal";
 import { attributionHeaders, requestAttribution, fillMissingChannel } from "../lib/attribution";
 import { currentLanguage, languageOptions } from "../lib/language";
 import FacebookLoginButton from "./FacebookLoginButton";
@@ -87,7 +88,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
       const response = await fetch("/api/auth/" + provider, {
         method: "POST",
         headers: {"Content-Type": "application/json", ...attributionHeaders(attribution)},
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)]),
+        signal: requestSignal(20000, request.signal),
         body: JSON.stringify({
           credential, prepareId,
           language: currentLanguage(),
