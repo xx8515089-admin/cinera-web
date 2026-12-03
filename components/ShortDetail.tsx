@@ -2,7 +2,7 @@
 import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { back, type Row } from "../lib/client";
-import { Cover, EpisodeSheet } from "./UI";
+import { Cover, EpisodeSheet, type AccessMarker } from "./UI";
 export default function ShortDetail({
   detail,
   episodes, currentEpisode,
@@ -11,7 +11,7 @@ export default function ShortDetail({
   collect,
   watch,
   preview,
-  locked,
+  marker,
   error,
 }: {
   detail: Row;
@@ -21,7 +21,7 @@ export default function ShortDetail({
   collect: () => void;
   watch: (i?: number) => void;
   preview: ReactNode;
-  locked: (e: Row) => boolean;
+  marker: (e: Row) => AccessMarker;
   error: string;
 }) {
   const root = useRef<HTMLDivElement>(null),
@@ -170,7 +170,7 @@ export default function ShortDetail({
         <button onClick={() => showSheet(true)}>Episodes</button>
       </div>
       {sheet && (
-        <EpisodeSheet episodes={episodes} current={currentEpisode} locked={locked} close={() => showSheet(false)} play={watch} />
+        <EpisodeSheet episodes={episodes} current={currentEpisode} marker={marker} close={() => showSheet(false)} play={watch} />
       )}
     </div>
   );

@@ -841,6 +841,8 @@ article h2 {
 .storyChoiceButton { display: flex; align-items: center; text-align: left; gap: 16px; min-height: 58px; padding: 12px 14px; border: 1px solid #f5f5f238; background: #060606b8; backdrop-filter: blur(14px); font: 500 13px/1.2 Commissioner,sans-serif; letter-spacing: 1.1px; border-radius: 0; }
 .storyChoiceButton .choiceBadge { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid #f5f5f238; border-radius: 50%; font-size: 10px; }
 .storyChoiceList { display: contents; }
+.storyChoiceText { min-width: 0; overflow-wrap: anywhere; }
+.storyChoiceAccess { position: relative; margin-left: auto; flex: none; display: inline-flex; align-items: center; font-weight: 600; }
 .story[data-style="1"] .storyChoices {
   left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
   margin-inline: auto; max-width: 600px; max-height: 72%; overflow: hidden;
@@ -873,7 +875,7 @@ article h2 {
 .branchChoiceCopy em { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; transform: skewX(-9deg); transform-origin: left center; color: var(--caption); font: 600 11px/1.1 Commissioner,sans-serif; letter-spacing: 1.1px; }
 .branchChoiceCopy b { display: flex; align-items: center; gap: 11px; overflow-wrap: anywhere; text-transform: uppercase; font: 700 14px/1.1 Commissioner,sans-serif; }
 .branchChoiceCopy b::after { content: ""; flex: 0 0 18px; height: 1px; background: linear-gradient(to right,#d3b36c99,transparent); }
-.story[data-style="1"] .storyChoices .storyChoiceButton::after { content: ""; flex: 0 0 11px; height: 11px; background: var(--mark); clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); }
+.story[data-style="1"] .storyChoices .storyChoiceButton:not(:has(.storyChoiceAccess))::after { content: ""; flex: 0 0 11px; height: 11px; background: var(--mark); clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); }
 .branchEtching { position: absolute; right: 0; top: 50%; translate: 0 -50%; fill: none; stroke: var(--etch); pointer-events: none; }
 .story[data-style="1"] .storyChoiceButton::before { content: ""; position: absolute; inset: 3px 102px 3px auto; width: 1px; background: var(--etch); pointer-events: none; }
 

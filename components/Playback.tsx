@@ -21,7 +21,7 @@ import {
   truth,
   useData,
 } from "../lib/client";
-import { Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
+import { PlaybackAccessMarker, Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import { attachHls } from "../lib/hlsPlayback";
@@ -441,7 +441,7 @@ export function EpisodePlayer({
           <div className="gate">
             {block === "login" ? (
               <button className="primary" onClick={login}>
-                Sign In
+                Login
               </button>
             ) : block === "unlock" ? (
               <button className="primary" disabled={busy} onClick={unlock}>
@@ -631,6 +631,12 @@ export function Detail({
       </div>}
       </>
     );
+  function episodeMarker(ep: Row) {
+    const gate = access(ep, !!session(), isMember(info));
+    if (gate === "play") return null;
+    return access(ep, true, false) === "unlock" ? "unlock" : "login";
+  }
+
   if (type === "2" && episode === undefined) {
     const last =
       Number(
@@ -650,7 +656,7 @@ export function Detail({
         collect={collect}
         error={error}
         watch={(i) => play(i ?? currentEpisode)}
-        locked={(e) => access(e, !!session(), isMember(info)) !== "play"}
+        marker={episodeMarker}
         preview={
           previewUrl ? (
             <div className="videoStage">
@@ -691,9 +697,7 @@ export function Detail({
           key={i}
           onClick={() => play(i)}
         >
-          {type === "2" && access(e, !!session(), isMember(info)) !== "play"
-            ? <img src="/images/lock.png" width="14" height="14" alt="" />
-            : ""}
+          {type === "2" && <PlaybackAccessMarker kind={episodeMarker(e)} />}
           {e.episodeNumber ?? e.sort ?? i + 1}
         </button>
       ))}
@@ -763,7 +767,7 @@ export function Detail({
       )}
       {error && <p role="alert">{error}</p>}
       {sheet && (
-        <EpisodeSheet episodes={eps} current={n} locked={e => access(e, !!session(), isMember(info)) !== "play"} play={play} close={() => show(false)} />
+        <EpisodeSheet episodes={eps} current={n} marker={episodeMarker} play={play} close={() => show(false)} />
       )}
     </>
   );

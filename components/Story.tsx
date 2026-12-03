@@ -7,7 +7,7 @@ import { ApiError, go, link, mediaUrl, records, Row, useData } from "../lib/clie
 import { writeHistory } from "../lib/history";
 import { attachHls, detachHls } from "../lib/hlsPlayback";
 import { storySource, storyPrefetch } from "../lib/storyMedia";
-import { PlaybackButton, Spinner } from "./UI";
+import { PlaybackAccessMarker, PlaybackButton, Spinner } from "./UI";
 import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
 import { storyOpening } from "../lib/storyEntry";
 import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
@@ -19,13 +19,18 @@ function BranchEtching() {
     </svg>;
 }
 
-function StoryChoiceContent({index, branchCut, label}: {index: number; branchCut: boolean; label: string}) {
+function StoryChoiceContent({index, branchCut, label, node}: {index: number; branchCut: boolean; label: string; node?: Row}) {
+  const access = nodeAccess(node);
+  const text = branchLabel(label, node);
   return <>
     <span className="choiceBadge">{index < 26 ? String.fromCharCode(65 + index) : index + 1}</span>
     {branchCut ? <>
-      <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{label}</b></span>
+      <span className="branchChoiceCopy"><em>ODYSSEY QUEST</em><b>{text}</b></span>
       <BranchEtching />
-    </> : label}
+    </> : <span className="storyChoiceText">{text}</span>}
+    {(access === "login" || access === "purchase") && <span className="storyChoiceAccess">
+      <PlaybackAccessMarker kind={access === "purchase" ? "unlock" : "login"} size={20} />
+    </span>}
   </>;
 }
 
@@ -737,10 +742,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
             <strong>{panel.title?.trim() || (branchCut ? "CHOOSE YOUR PATH" : "")}</strong>
             {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(Math.max(0, state.remainingMs) / 1000)}{branchCut ? "" : "s"}</time>}
           </header>
-          <div className="storyChoiceList">{(forced ? records(panel.choices).filter(c=>nodes.some(n=>n.id===c.targetNodeId)) : visibleChoices(panel)).map((c, i) => <button className="storyChoiceButton" aria-label={branchCut ? branchLabel(c.label,nodes.find(n=>n.id===c.targetNodeId)) : undefined} key={c.id} data-selected={displayedFeedback?.id === c.id}
+          <div className="storyChoiceList">{(forced ? records(panel.choices).filter(c=>nodes.some(n=>n.id===c.targetNodeId)) : visibleChoices(panel)).map((c, i) => <button className="storyChoiceButton" key={c.id} data-selected={displayedFeedback?.id === c.id}
             style={branchCut ? { animationDelay: Math.min(i * 50, 248) + "ms", animationDuration: (620 - Math.min(i * 50, 248)) + "ms" } : undefined}
             disabled={!!displayedFeedback || (!forced && (state.paused || state.buffering))} onClick={() => choose(c.id)}>
-            <StoryChoiceContent index={i} branchCut={branchCut} label={branchLabel(c.label, nodes.find(n => n.id === c.targetNodeId))} />
+            <StoryChoiceContent index={i} branchCut={branchCut} label={c.label} node={nodes.find(n => n.id === c.targetNodeId)} />
           </button>)}</div>
         </section>
       </>}

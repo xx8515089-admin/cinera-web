@@ -17,7 +17,6 @@ export function nodeAccess(node?: Row) {
 export function branchLabel(label: string, node?: Row) {
   if (node?.earlyAccess === 1) label += " · Early access";
   const access = nodeAccess(node);
-  if (access === "login") return label + " · Sign in to watch for free";
   if (access === "purchase") return label + " · " + node!.coin + (node!.coin === 1 ? " coin" : " coins");
   return label;
 }

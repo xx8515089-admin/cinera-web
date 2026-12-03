@@ -138,8 +138,15 @@ export function Cards({
     </div>
   );
 }
-export function EpisodeSheet({ episodes, current, locked, play, close }: {
-  episodes: Row[]; current: number; locked: (episode: Row) => boolean;
+export type AccessMarker = "login" | "unlock" | null;
+export function PlaybackAccessMarker({kind, size = 14}: {kind: AccessMarker; size?: number}) {
+  if (kind === "login") return <span>Login</span>;
+  if (kind === "unlock") return <img src="/images/playback-lock.png" width={size} height={size} alt="Locked" />;
+  return null;
+}
+
+export function EpisodeSheet({ episodes, current, marker, play, close }: {
+  episodes: Row[]; current: number; marker: (episode: Row) => AccessMarker;
   play: (index: number) => void; close: () => void;
 }) {
   const numberAt = (episode: Row, index: number) => Number(episode.episodeNumber) || index + 1;
@@ -152,8 +159,9 @@ export function EpisodeSheet({ episodes, current, locked, play, close }: {
     <div className="episodeTiles">{episodes.map((ep, i) => {
       const number = numberAt(ep, i);
       if (Math.floor((number - 1) / 20) !== group) return null;
+      const kind = marker(ep);
       return <button key={ep.dramaId ?? i} aria-pressed={i === current} onClick={() => play(i)}>
-        {locked(ep) && <small aria-label="Locked"><img src="/images/lock.png" width="14" height="14" alt="" /></small>}{number}
+        {kind && <small><PlaybackAccessMarker kind={kind} /></small>}{number}
       </button>;
     })}</div>
   </Sheet>;
