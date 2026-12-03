@@ -4,13 +4,21 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Sheet } from "./UI";
 
+const soundPreferenceKey = "playbackSoundAllowed";
+
 type SoundMode = "muted" | "audible";
 const Sound = createContext<{mode: SoundMode | null; choose: (mode: SoundMode) => void}>({
   mode: null, choose: () => {},
 });
 
 export function PlaybackSound({children}: {children: ReactNode}) {
-  const [mode, choose] = useState<SoundMode | null>(null);
+  const [mode, choose] = useState<SoundMode | null>(() => {
+    try {
+      return localStorage.getItem(soundPreferenceKey) === "1" ? "audible" : null;
+    } catch {
+      return null;
+    }
+  });
   return <Sound.Provider value={{mode, choose}}>{children}</Sound.Provider>;
 }
 
@@ -20,21 +28,23 @@ export function usePlaybackSound() {
 
 export function SoundChoice({onChange}: {onChange: (muted: boolean) => void}) {
   const {mode, choose} = useContext(Sound);
-  function select(next: SoundMode) {
-    onChange(next === "muted");
-    choose(next);
+  if (mode !== null) return null;
+  const dismiss = () => choose("muted");
+  function allowSound() {
+    onChange(false);
+    choose("audible");
+    try {
+      localStorage.setItem(soundPreferenceKey, "1");
+    } catch {
+      // The current player still honors consent when storage is unavailable.
+    }
   }
-  if (mode === null) {
-    return createPortal(
-      <Sheet title="Enable playback sound?" close={() => choose("muted")}>
-        <p className="soundPromptText">Playback starts muted. Allow sound for this player?</p>
-        <button type="button" className="primary" onClick={() => select("audible")}>Enable sound</button>
-      </Sheet>,
-      document.body,
-    );
-  }
-  return <button type="button" className="playbackSoundToggle" onClick={event => {
-    event.stopPropagation();
-    select(mode === "muted" ? "audible" : "muted");
-  }}>{mode === "muted" ? "Turn sound on" : "Mute sound"}</button>;
+  return createPortal(
+    <Sheet variant="confirmation" title="Enable playback sound?" close={dismiss}>
+      <p>Allow sound for this and future visits on this browser?</p>
+      <button type="button" onClick={dismiss}>Not now</button>
+      <button type="button" className="primary" onClick={allowSound}>Enable sound</button>
+    </Sheet>,
+    document.body,
+  );
 }
