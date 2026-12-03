@@ -270,7 +270,7 @@ export default function RadioDetail({ detail, episodes, initial, startPlaying, s
       <div className="radioControls">
         <button onClick={() => showSheet(true)} aria-label="Episodes List"><RadioEpisodesIcon /></button>
         <button onClick={toggle} disabled={!episode || (active && req.loading)} aria-label={signIn ? "Sign in" : canBuy ? "Unlock episode" : playing ? "Pause" : "Play"}>{active && req.loading ? <Spinner /> : signIn ? "Sign in" : canBuy ? "Unlock" : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
-        <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}><FlutterIcon name={saved ? "star_rounded" : "star_border_rounded"} /></button>
+        <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}><FlutterIcon size={24} name={saved ? "star_rounded" : "star_border_rounded"} /></button>
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>

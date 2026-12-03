@@ -306,6 +306,8 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
 }
 export default function App() {
   const route = usePathname();
+  const afterSignIn = useRef<(() => Promise<void>) | undefined>(undefined);
+  const [actionError, setActionError] = useState("");
   const [mounted, init] = useState(false),
     [stage, setStage] = useState("initial"),
     [startupError, setStartupError] = useState(""),
@@ -369,7 +371,7 @@ export default function App() {
       removeEventListener("languagechange", lang);
     };
   }, []);
-  useEffect(() => { setAuth(false); }, [route]);
+  useEffect(() => { setAuth(false); afterSignIn.current = undefined; setActionError(""); }, [route]);
   const guestOrders = mounted && scope === "guest" && /^\/me\/orders\/?$/.test(route) && !session();
   return (
     <div className="device">
@@ -383,15 +385,23 @@ export default function App() {
           key={revision}
           path={guestOrders ? ["me"] : route.split("/").filter(Boolean)}
           scope={scope}
-          loginThen={path=>{setAfterLogin(path);setAuth(true);}}
-          login={()=>{setAfterLogin("");setAuth(true);}}
+          loginThen={path=>{afterSignIn.current = undefined;setAfterLogin(path);setAuth(true);}}
+          login={(action?: () => Promise<void>)=>{
+            afterSignIn.current = typeof action === "function" ? action : undefined;
+            setActionError(""); setAfterLogin(""); setAuth(true);
+          }}
         />
       ) : <Spinner/>}
+      {actionError && <button className="toast" role="alert" onClick={() => setActionError("")}>{actionError}</button>}
       {(auth || guestOrders) && <Login close={() => {
         setAuth(false);
+        afterSignIn.current = undefined;
         if (guestOrders) go("/me", true);
       }} success={() => {
         setAuth(false);
+        const action = afterSignIn.current;
+        afterSignIn.current = undefined;
+        if (action) void action().catch(error => setActionError(error.message));
         if (!guestOrders && afterLogin) go(afterLogin);
       }} />}
     </div>

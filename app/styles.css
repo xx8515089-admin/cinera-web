@@ -1190,6 +1190,7 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
 }
 .storyMenuNav button { display: inline-flex; align-items: center; justify-content: center; }
 .storyMenuNav > :first-child { width: 48px; height: 48px; padding: 0; }
+.storyMenuNav .storyCollect { margin-left:auto; margin-right:8px; width:44px; height:44px; }
 .storyChatEntry {
   gap: 8px;
   padding: 12px 15px;
@@ -1394,7 +1395,7 @@ main[data-page="play"] {
   height: clamp(330px, calc(129.15cqw - 18.9px), 600px);
   border-radius: 26px;
   overflow: hidden;
-  background: #181818;
+  background: #18161d;
 }
 .cardArt {
   position: absolute;
@@ -1402,6 +1403,7 @@ main[data-page="play"] {
   width: 100%;
   padding: 0;
 }
+.cardArt .cover { width:100%; height:100%; object-fit:cover; object-position:top center; }
 .cardArt:after {
   content: "";
   position: absolute;
@@ -1414,10 +1416,11 @@ main[data-page="play"] {
   top: 16px;
   border-radius: 20px;
   padding: 7px 10px;
-  background: #131418cf;
+  display:inline-flex; align-items:center; gap:5px;
+  background: #0c0c0fc0;
   font-size: 8px;
-  letter-spacing: 0.4px;
-  font-weight: 800;
+  letter-spacing: 0.5px;
+  font-weight: 600;
   pointer-events: none;
 }
 .cardInfo {
@@ -1429,19 +1432,23 @@ main[data-page="play"] {
   pointer-events: none;
 }
 .cardInfo h2 {
-  margin: 5px 0 10px;
+  margin: 5px 0 12px;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;
   font-size: 23px;
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.6px;
   pointer-events: auto;
 }
+.storyMetrics { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; color:#d2cdd6; font-size:12px; line-height:1.3; }
 .rating {
-  padding: 2px 6px;
-  background: #fc3;
-  color: #21190a;
-  border-radius: 4px;
-  margin-right: 6px;
+  padding: 2px 5px;
+  background: #ffd60a;
+  color: black;
+  font-weight:800;
+  border-radius: 6px;
+  font-size:11px;
+  line-height:1.2;
 }
 .cardActions {
   display: flex;
@@ -1453,13 +1460,15 @@ main[data-page="play"] {
   border-radius: 24px;
   background: #ff2d37;
   flex: 1;
-  height: 40px;
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  font-size:0.8125rem; padding:0 12px; min-width:0;
+  height:clamp(40px, calc(1px + 2.4375rem), 100px);
   font-weight: 700;
 }
 .cardActions button + button {
   flex: 0 0 58px;
   background: white;
-  color: #121212;
+  color: #111;
   font-size: 22px;
 }
 .me h3,
@@ -2175,7 +2184,7 @@ main[data-page="discover"] .shelf .card {
 .radioDetail header button { width: 44px; height: 44px; font-size: 26px; }
 .radioBody { position: absolute; inset: max(60px,45.2%) 28px calc(90px + var(--safe)) 31px; display: flex; flex-direction: column; }
 .radioControls { display: flex; justify-content: center; align-items: center; gap: 24px; }
-.radioControls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; backdrop-filter: blur(12px); background: #33333360; color: white; font-size: 24px; }
+.radioControls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; backdrop-filter: blur(12px); background: #33333325; color: white; font-size: 24px; }
 .radioControls button:nth-child(2) { position: relative; width: 68px; height: 68px; background: white; color: black; font-size: 32px; }
 .radioProgress { margin: 8px 0; display: flex; justify-content: space-between; flex-wrap: wrap; }
 .radioProgress .episodeProgress { flex: 0 0 100%; height: 36px; }

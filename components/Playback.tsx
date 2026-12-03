@@ -25,6 +25,7 @@ import { Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinne
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import { attachHls } from "../lib/hlsPlayback";
+import { useContentCollection } from "../lib/contentCollection";
 import Story from "./Story";
 import EpisodeProgress from "./EpisodeProgress";
 import VideoPager from "./VideoPager";
@@ -491,10 +492,7 @@ export function Detail({
 }) {
   const req = useData("skit/v2/detail", { itemType: type, itemKey: id }),
     d = req.data;
-  const status = useData(
-    session() && type !== "2" ? "skit/v2/actionStatus" : null,
-    { itemType: type, itemKey: id },
-  );
+  const collection = useContentCollection(type, id, login);
   const [sheet, show] = useState(false),
     [busy, lock] = useState(false),
     [collected, mark] = useState<boolean>(),
@@ -536,7 +534,7 @@ export function Detail({
     if (n < 0) return <><Head title="" /><Empty>Episode unavailable</Empty></>;
   }
   const current = eps[n],
-    saved = collected ?? truth(status.data?.isCollected ?? d.isCollected);
+    saved = collected ?? truth(d.isCollected);
   const play = (i: number) => {
     show(false);
     setCompleted(false);
@@ -551,21 +549,8 @@ export function Detail({
     if (busy) return;
     lock(true);
     try {
-      if (type === "2") {
-        await api(
-          "skit/collect",
-          {},
-          { skitId: Number(id), status: saved ? 0 : 1 },
-        );
-        mark(!saved);
-      } else {
-        const result = await api(
-          "skit/v2/collect",
-          {},
-          { itemType: +type, itemKey: id, status: saved ? 0 : 1 },
-        );
-        mark(truth(result.isCollected));
-      }
+      await api("skit/collect", {}, { skitId: Number(id), status: saved ? 0 : 1 });
+      mark(!saved);
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -593,9 +578,14 @@ export function Detail({
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
           <button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button>
+          <button className="storyCollect" aria-label={collection.collected ? "Remove from collection" : "Add to collection"}
+            aria-pressed={collection.collected} disabled={collection.busy} onClick={collection.toggle}>
+            <FlutterIcon name={collection.collected ? "star_rounded" : "star_border_rounded"} />
+          </button>
           <CharacterEntry key={id} work={id} />
         </header>
         <div className="storyMenuScroll"><article>
+          {collection.error && <p role="alert">{collection.error}</p>}
           <h1 data-long={d.title?.length > 20}>{d.title}</h1>
           <small>INTERACTIVE STORY</small>
           {d.description && <p>{d.description}</p>}
@@ -665,7 +655,7 @@ export function Detail({
     return <RadioDetail key={scope + ":" + id + ":" + episode} detail={d} episodes={eps}
       login={login} coinStore={coinStore} refreshDirectory={req.retry}
       initial={eps[initial] ? initial : 0} startPlaying={episode !== undefined}
-      saved={saved} busy={busy} collect={collect} error={error} remember={i => remember(scope, d, i)} />;
+      saved={collection.collected} busy={collection.busy} collect={collection.toggle} error={collection.error || ""} remember={i => remember(scope, d, i)} />;
   }
   const buttons = (
     <div className="episodeGrid">

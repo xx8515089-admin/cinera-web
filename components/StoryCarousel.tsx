@@ -1,56 +1,28 @@
 "use client";
 import FlutterIcon from "./FlutterIcon";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, go, link, Row, session, truth, useData } from "../lib/client";
-import { Cover } from "./UI";
+import { useLayoutEffect, useRef, useState } from "react";
+import { go, link, Row } from "../lib/client";
+import { useContentCollection } from "../lib/contentCollection";
+import { compactEngagementCount, Cover } from "./UI";
 
 function StoryCard({ item, login }: { item: Row; login: () => void }) {
-  const id = { itemType: "4", itemKey: item.itemKey };
-  const status = useData(session() ? "skit/v2/actionStatus" : null, id);
-  const [saved, setSaved] = useState<boolean>(),
-    [busy, setBusy] = useState(false),
-    [error, fail] = useState("");
-  const collected = saved ?? truth(status.data?.isCollected);
-  async function toggle() {
-    if (!session()) {
-      login();
-      return;
-    }
-    if (busy) return;
-    setBusy(true);
-    fail("");
-    try {
-      const result = await api(
-        "skit/v2/collect",
-        {},
-        { ...id, itemType: 4, status: collected ? 0 : 1 },
-      );
-      setSaved(truth(result.isCollected));
-    } catch (e) {
-      fail((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const {collected, busy, error, toggle} = useContentCollection("4", String(item.itemKey), login);
+  const rawViews = item.viewTimes;
+  const views = typeof rawViews === "number" ? Math.trunc(rawViews)
+    : typeof rawViews === "string" && /^[+-]?\d+$/.test(rawViews.trim()) ? Number(rawViews) : NaN;
   const open = () => go(link(item));
   return (
     <article className="featuredCard">
       <button className="cardArt" aria-label={item.title} onClick={open}>
         <Cover src={item.cover || item.banner} />
       </button>
-      <span className="pick"><FlutterIcon name="sparkle" size={10} /> EDITOR’S PICK</span>
+      <span className="pick"><FlutterIcon name="sparkle" size={10} />EDITOR’S PICK</span>
       <div className="cardInfo">
-        <div>
+        <div className="storyMetrics">
           {+item.score > 0 && +item.score <= 10 && (
             <b className="rating">{Number(item.score).toFixed(1)}</b>
           )}
-          {item.viewTimes != null
-            ? new Intl.NumberFormat("en", {
-                notation: "compact",
-                maximumFractionDigits: 1,
-              }).format(item.viewTimes) + " · "
-            : ""}
-          Browse
+          <span>{Number.isFinite(views) ? compactEngagementCount(views) + " · Browse" : "Browse"}</span>
         </div>
         <h2 onClick={open}>{item.title}</h2>
         <div className="cardActions">
@@ -63,7 +35,7 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
             disabled={busy}
             onClick={toggle}
           >
-            <FlutterIcon name={collected ? "check_rounded" : "add_rounded"} />
+            <FlutterIcon size={23} name={collected ? "check_rounded" : "add_rounded"} />
           </button>
         </div>
         {error && <small role="alert">{error}</small>}

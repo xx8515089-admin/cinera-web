@@ -27,6 +27,7 @@ import {
 import { Cover, Empty, Head, Notice, Sheet } from "./UI";
 import { usePagedRecords } from "./PagedRecords";
 import { legacyCards } from "./Catalog";
+import { setContentCollected } from "../lib/contentCollection";
 import { readHistory } from "../lib/history";
 function LoginField({name, children, ...input}: React.InputHTMLAttributes<HTMLInputElement> & {name:string}) {
   return <div className="loginField" data-filled={!!input.value}>
@@ -489,6 +490,7 @@ const libraryTabs = ["Collect", "History", "Like"];
 export function MyList({ scope, login }: { scope: string; login: () => void }) {
   const [active, setActive] = useState(0);
   const track = useRef<HTMLDivElement>(null);
+  const [collectionType, setCollectionType] = useState("2");
   return (
     <div className="library">
       <h3>My List</h3>
@@ -520,13 +522,23 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
         }
       >
         {libraryTabs.map((tab, i) => (
+          <div className="libraryPanel" key={tab} aria-hidden={active !== i} inert={active !== i}>
+          {tab === "Collect" && session() && <div className="tabs" aria-label="Collection type">
+            {["Short Dramas", "Audio Dramas", "Interactive Stories"].map((label, n) => {
+              const type = String(n + 2);
+              return <button key={type} className={collectionType === type ? "on" : ""}
+                aria-pressed={collectionType === type} onClick={() => setCollectionType(type)}>{label}</button>;
+            })}
+          </div>}
           <LibraryPanel
-            key={tab}
+            key={tab === "Collect" ? collectionType : tab}
+            collectionType={tab === "Collect" ? collectionType : "2"}
             tab={tab}
             active={active === i}
             scope={scope}
             login={login}
           />
+          </div>
         ))}
       </div>
     </div>
@@ -534,11 +546,13 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
 }
 function LibraryPanel({
   tab,
+  collectionType,
   active,
   scope,
   login,
 }: {
   tab: string;
+  collectionType: string;
   active: boolean;
   scope: string;
   login: () => void;
@@ -548,6 +562,7 @@ function LibraryPanel({
     [selected, choose] = useState<string[]>([]),
     [busy, lock] = useState(false),
     [error, fail] = useState("");
+  const contentList = tab === "Collect" && collectionType !== "2";
   async function remove() {
     if (!selected.length || busy) return;
     lock(true);
@@ -561,6 +576,11 @@ function LibraryPanel({
             ),
           ),
         );
+      } else if (contentList) {
+        for (const key of selected) {
+          await setContentCollected(collectionType, key.slice(key.indexOf(":") + 1), false);
+          choose(previous => previous.filter(value => value !== key));
+        }
       } else {
         await api(
           "skit/batchCancelCollectLike",
@@ -582,11 +602,11 @@ function LibraryPanel({
       lock(false);
     }
   }
-  const path = tab === "Like" ? "skit/myLikeList" : "skit/myCollectList";
-  const {state:r, rows, loadMore, refresh} = usePagedRecords(active && session() && tab !== "History" ? path : null);
-  const items: Row[] = tab === "History" ? readHistory(scope) : legacyCards(rows);
+  const path = contentList ? "skit/v2/myCollectList" : tab === "Like" ? "skit/myLikeList" : "skit/myCollectList";
+  const {state:r, rows, loadMore, refresh} = usePagedRecords(active && session() && tab !== "History" ? path : null, contentList ? { itemType: collectionType } : {});
+  const items: Row[] = tab === "History" ? readHistory(scope) : contentList ? rows : legacyCards(rows);
   return (
-    <div className="libraryPanel" aria-hidden={!active} inert={!active}>
+    <>
       <Notice state={r} />
       {!!items.length && (
         <>
@@ -594,7 +614,7 @@ function LibraryPanel({
             <span>
               {editing
                 ? selected.length + " Selected"
-                : items.length + " Short Dramas In The List"}
+                : items.length + (contentList ? " In The List" : " Short Dramas In The List")}
             </span>
             <button
               aria-label={editing ? "Done" : "Edit"}
@@ -623,7 +643,7 @@ function LibraryPanel({
               return (
                 <button
                   key={k}
-                  disabled={busy}
+                  disabled={busy || (!editing && contentList && i.available === false)}
                   aria-label={i.title}
                   aria-pressed={editing ? checked : undefined}
                   onClick={() => {
@@ -710,6 +730,6 @@ function LibraryPanel({
           </button>
         </div>
       )}
-    </div>
+    </>
   );
 }

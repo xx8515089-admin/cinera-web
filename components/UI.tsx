@@ -55,7 +55,7 @@ export function Cover({ src, alt = "" }: { src: unknown; alt?: string }) {
     <span className="cover" />
   );
 }
-function trendingCount(value: number) {
+export function compactEngagementCount(value: number) {
   if (value >= 1e9) return (value / 1e9).toFixed(1) + "b";
   if (value >= 1e6) return (value / 1e6).toFixed(1) + "m";
   if (value >= 1e3) return (value / 1e3).toFixed(1) + "k";
@@ -79,7 +79,7 @@ function TrendingCard({ item, mixed }: { item: Row; mixed: boolean }) {
                 { count: item.collectCount, icon: "star2", label: "Favorites" },
                 { count: item.likeCount, icon: "heart2", label: "Likes" },
               ].filter(({ count }) => Number(count) > 0).map(({ count, icon, label }) => (
-                <span key={icon}><img src={"/images/" + icon + ".png"} alt={label} />{trendingCount(Number(count))}</span>
+                <span key={icon}><img src={"/images/" + icon + ".png"} alt={label} />{compactEngagementCount(Number(count))}</span>
               ))}
             </span>
           )}
