@@ -2919,3 +2919,10 @@ dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
 @keyframes fastForwardArrow { 0%,40%,100% { opacity:.3; transform:scale(1); } 20% { opacity:1; transform:scale(1.25); } }
 @media (prefers-reduced-motion:reduce) { .fastForwardHint > span > * { animation:none; opacity:1; } }
 .videoStage:has(.fastForwardHint) :is(.rail,.episodeFooter), .playback:has(.fastForwardHint) .episodeNav { visibility:hidden; }
+
+.storyRating { margin-top:16px; font-size:13px; }
+.storyRatingStats, .storyRatingStars { display:flex; align-items:center; flex-wrap:wrap; }
+.storyRatingStats { gap:4px 16px; }
+.storyRatingStars { margin-top:4px; }
+.storyRatingStars > span { margin-right:8px; }
+.storyRatingStars button { display:grid; place-items:center; min-width:36px; height:44px; padding:0; color:#e9c778; }

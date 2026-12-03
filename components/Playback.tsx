@@ -29,6 +29,7 @@ import { useContentCollection } from "../lib/contentCollection";
 import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
 import { useFastForward } from "./useFastForward";
 import Story from "./Story";
+import StoryRating from "./StoryRating";
 import EpisodeProgress from "./EpisodeProgress";
 import VideoPager from "./VideoPager";
 import RadioDetail from "./RadioDetail";
@@ -507,6 +508,8 @@ export function Detail({
   const req = useData("skit/v2/detail", { itemType: type, itemKey: id }),
     d = req.data;
   const collection = useContentCollection(type, id, login);
+  const [myScore, setMyScore] = useState<number>();
+  const [ratingTotals, setRatingTotals] = useState<{source: Row; totals: Row}>();
   const [sheet, show] = useState(false),
     [busy, lock] = useState(false),
     [collected, mark] = useState<boolean>(),
@@ -610,6 +613,9 @@ export function Detail({
           <small>INTERACTIVE STORY</small>
           {d.description && <p>{d.description}</p>}
           {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
+          <StoryRating detail={d} totals={ratingTotals && ratingTotals.source === d ? ratingTotals.totals : d}
+            myScore={myScore ?? collection.myScore} login={login} onSaved={setMyScore}
+            onTotals={totals => setRatingTotals({source:d, totals})} refreshDetail={req.retry} />
           <div className="storyMenuActions">
             <button disabled={resume === "loading"} onClick={() => {
               play(0);

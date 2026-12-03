@@ -60,5 +60,5 @@ export function useContentCollection(itemType: string, itemKey: string, login: (
       lock(false);
     }
   }
-  return { collected: status.data?.isCollected === 1, busy: busy || status.loading, error: error || status.error, toggle };
+  return { myScore: status.data?.myScore, collected: status.data?.isCollected === 1, busy: busy || status.loading, error: error || status.error, toggle };
 }
