@@ -6,6 +6,11 @@
   let requestId = 0;
   let instance;
   window.contentPlaybackPrepareNextDecoder = true;
+  window.contentMuted = true;
+  window.setContentMuted = muted => {
+    window.contentMuted = muted;
+    instance?.setMuted(muted);
+  };
   window.contentPlaybackRate = 1;
   window.contentApplyPlaybackRate = media => {
     if (!media) return;

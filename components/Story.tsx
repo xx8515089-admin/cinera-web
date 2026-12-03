@@ -21,6 +21,8 @@ function ChoiceCountdown({ seconds }: { seconds: number }) {
   </strong></div>;
 }
 
+import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
+
 type Host = Window & {
   attachStoryHls: (video: HTMLMediaElement, url: string) => void;
   detachStoryHls: typeof detachHls;
@@ -30,6 +32,7 @@ type Host = Window & {
   contentRefreshNodeAccess: (id: string, doc: Row) => boolean;
   contentCloudLockedNode?: string;
   ContentBridge: { postMessage: (s: string) => void; saveCheckpoint: (checkpoint: Row, kind: string) => void };
+  setContentMuted: (muted: boolean) => void;
   setContentPlaybackRate: (speed: number) => void;
   startContent: (m: Row, h: string, s: Row | null) => void;
   contentMediaReply: (id: number, result: Row) => void;
@@ -121,6 +124,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (!doc) return pub;
     return {...pub, manifest:{...pub.manifest, document:{...doc, entryNodeId:storyOpening(doc)}}};
   }, [request.data]);
+  const {muted} = usePlaybackSound();
   const ref = useRef<HTMLIFrameElement>(null),
     [loaded, ready] = useState(false),
     [state, set] = useState<Row>({}),
@@ -621,10 +625,13 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
             attachHls(video,{url},()=>video.dispatchEvent(new Event("error")));
           };
           w.detachStoryHls = detachHls;
+          w.setContentMuted(muted);
           ready(true);
         }}
       />
       <div className="storyShade" />
+      {playing && loaded && !gate && !treeOpen && !sheet && !ending && !problem &&
+        <SoundChoice onChange={mute => host()?.setContentMuted(mute)} />}
       {purchaseNotice && <div className="storyReceipt" role="status">{purchaseNotice}</div>}
       {!ending && <div className="storyTop">
         <button aria-label="Back" onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>

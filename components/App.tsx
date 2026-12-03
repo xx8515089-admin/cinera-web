@@ -4,6 +4,7 @@ import { currentLanguage } from "../lib/language";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
+import { PlaybackSound } from "./PlaybackSound";
 import VideoPager from "./VideoPager";
 import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -230,6 +231,7 @@ function Shell({
         key={detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
         className={nav ? "withNav" : ""}
       >
+        <PlaybackSound>
         {needsPlaybackAccount && (user.loading || user.error) ? (
           <Notice state={user} />
         ) : ["discover", "play", "more"].includes(page) ? (
@@ -273,6 +275,7 @@ function Shell({
             <button onClick={() => go("/discover")}>Discover</button>
           </Empty>
         )}
+        </PlaybackSound>
       </main>
       {history && <ContinuePlaying key={scope + ":" + history.viewedAt} entry={history} scope={scope} />}
       {nav && <Nav active={page} />}

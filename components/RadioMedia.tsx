@@ -48,6 +48,13 @@ export default function RadioMedia({ descriptor, elementRef, gain = 1, failed, .
     amplifier.current = null;
   }, []);
   return <audio {...props} ref={ref} crossOrigin={gain > 1 ? "anonymous" : undefined}
+    onVolumeChange={event => {
+      const amp = amplifier.current;
+      if (amp) {
+        amp.volume.gain.value = event.currentTarget.muted ? 0 : Math.max(0, gain);
+        if (!event.currentTarget.muted) void amp.context.resume().catch(() => {});
+      }
+    }}
     onPlay={event => {
       const el = event.currentTarget;
       if (gain > 1 && !amplifier.current) {
@@ -57,8 +64,8 @@ export default function RadioMedia({ descriptor, elementRef, gain = 1, failed, .
       }
       if (amplifier.current) {
         el.volume = 1;
-        amplifier.current.volume.gain.value = Math.max(0, gain);
-        void amplifier.current.context.resume().catch(()=>{});
+        amplifier.current.volume.gain.value = el.muted ? 0 : Math.max(0, gain);
+        if (!el.muted) void amplifier.current.context.resume().catch(()=>{});
       } else el.volume = Math.max(0, Math.min(1, gain));
       props.onPlay?.(event);
     }} />;

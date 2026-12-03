@@ -2907,3 +2907,6 @@ dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
   .codeSentNotice { animation:codeSentNotice 2.2s ease both; }
   @keyframes codeSentNotice { 0%,100% { opacity:0; } 14%,91% { opacity:1; } }
 }
+
+.soundPromptText { margin:0 0 20px; color:#ccc; }
+.playbackSoundToggle { position:absolute; z-index:4; top:calc(70px + env(safe-area-inset-top)); left:16px; min-height:44px; padding:8px 14px; border-radius:22px; background:#292929; color:white; font-size:13px; pointer-events:auto; }

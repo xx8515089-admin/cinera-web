@@ -26,6 +26,7 @@ import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import { attachHls } from "../lib/hlsPlayback";
 import { useContentCollection } from "../lib/contentCollection";
+import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
 import Story from "./Story";
 import EpisodeProgress from "./EpisodeProgress";
 import VideoPager from "./VideoPager";
@@ -72,6 +73,7 @@ function Video({
     [paused, setPaused] = useState(false),
     [buffering, setBuffering] = useState(true),
     [controlsVisible, showControls] = useState(true);
+  const {muted} = usePlaybackSound();
   const startFraction = useRef(initialProgress);
   function restorePosition(video: HTMLVideoElement) {
     const fraction = startFraction.current;
@@ -123,7 +125,11 @@ function Video({
       if (document.hidden || !resumeWhenVisible) return;
       resumeWhenVisible = false;
       video.play().catch(e => {
-        if (cancelled || e.name === "AbortError") return;
+        if (cancelled) return;
+        if (e.name === "AbortError") {
+          resumeWhenVisible = true;
+          return;
+        }
         if (e.name === "NotAllowedError") setPaused(true);
         else setErr(true);
       });
@@ -132,9 +138,10 @@ function Video({
       if (document.hidden) {
         resumeWhenVisible = resumeWhenVisible || !video.paused;
         video.pause();
-      } else if (video.readyState >= 3) start();
+      } else if (video.readyState >= 1) start();
     };
-    if (video.readyState >= 3) start();
+    if (video.readyState >= 1) start();
+    video.addEventListener("loadedmetadata", start);
     video.addEventListener("canplay", start);
     document.addEventListener("visibilitychange", visibility);
     return () => {
@@ -142,17 +149,18 @@ function Video({
       save();
       video.removeEventListener("timeupdate", sample);
       window.removeEventListener("pagehide", save);
+      video.removeEventListener("loadedmetadata", start);
       video.removeEventListener("canplay", start);
       document.removeEventListener("visibilitychange", visibility);
       video.pause();
     };
-  }, [active, url, format]);
+  }, [active, url, format, playlist]);
   return (
     <>
       <video
         ref={ref}
         playsInline
-        muted={!active}
+        muted={!active || muted}
         data-chrome={paused || controlsVisible ? "visible" : "hidden"}
         poster={poster || undefined}
         onLoadedMetadata={e => restorePosition(e.currentTarget)}
@@ -191,6 +199,9 @@ function Video({
         }}
         onEnded={() => { if (active && !document.hidden) next(); }}
       />
+      {active && !err && <SoundChoice onChange={mute => {
+        if (ref.current) ref.current.muted = mute;
+      }} />}
       {!err && buffering && !paused && <Spinner />}
       {!err && (paused || (controlsVisible && !buffering)) && <PlaybackButton paused={paused} onClick={() => {
         const video = ref.current;
@@ -654,7 +665,7 @@ export function Detail({
     const initial = episode === undefined ? Number(last?.episode || 0) : n;
     return <RadioDetail key={scope + ":" + id + ":" + episode} detail={d} episodes={eps}
       login={login} coinStore={coinStore} refreshDirectory={req.retry}
-      initial={eps[initial] ? initial : 0} startPlaying={episode !== undefined}
+      initial={eps[initial] ? initial : 0}
       saved={collection.collected} busy={collection.busy} collect={collection.toggle} error={collection.error || ""} remember={i => remember(scope, d, i)} />;
   }
   const buttons = (

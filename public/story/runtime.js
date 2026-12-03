@@ -195,7 +195,7 @@ function startOfflinePlayerV1() {
         if (paused || !picture.paused || globalThis.document.hidden || clock && !clock.finished)
             return;
         const epoch = mediaEpoch, attempt = ++videoPlayRevision, target = picture;
-        void target.play().catch(failure => { if (epoch === mediaEpoch && attempt === videoPlayRevision && !paused && !buffering && failure?.name !== 'AbortError') {
+        void target.play().catch(failure => { if (epoch === mediaEpoch && attempt === videoPlayRevision && !paused && (!buffering || failure?.name === 'NotAllowedError') && failure?.name !== 'AbortError') {
             paused = true;
             if (failure?.name !== 'NotAllowedError') error.textContent = '无法播放，请点击播放继续';
         } });
@@ -297,6 +297,7 @@ function startOfflinePlayerV1() {
             if (epoch !== mediaEpoch)
                 return;
             const audio = new Audio();
+            audio.muted = globalThis.contentMuted === true;
             globalThis.contentApplyPlaybackRate?.(audio);
             audio.crossOrigin = 'anonymous';
             audio.src = resolved.url;
@@ -338,7 +339,7 @@ function startOfflinePlayerV1() {
             subtitle.textContent = (0, interactiveSubtitles_1.interactiveSubtitle)(clip.subtitles, time);
             for (const track of tracks) {
                 const relative = (time - track.startMs) / 1000;
-                if (relative < 0 || paused || picture.paused || Number.isFinite(track.audio.duration) && relative >= track.audio.duration)
+                if (globalThis.contentMuted || relative < 0 || paused || picture.paused || Number.isFinite(track.audio.duration) && relative >= track.audio.duration)
                     track.audio.pause();
                 else {
                     if (Math.abs(track.audio.currentTime - relative) > 0.15)
@@ -503,7 +504,13 @@ function startOfflinePlayerV1() {
         else return false;
         return true;
     }
-    return { finishShotBeforeGate, checkpoint, restoreCheckpoint, presentation, command, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(picture); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; ++mediaEpoch; window.pauseContent(); deck.destroy(); tracks.forEach(track => { track.audio.pause(); void track.context.close(); }); } };
+    return { finishShotBeforeGate, checkpoint, restoreCheckpoint, presentation, command, setMuted(muted) {
+        if (picture.dataset.playback === 'active') picture.muted = muted;
+        for (const track of tracks) {
+            track.audio.muted = muted;
+            if (!muted) void track.context.resume().catch(() => {});
+        }
+    }, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(picture); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; ++mediaEpoch; window.pauseContent(); deck.destroy(); tracks.forEach(track => { track.audio.pause(); void track.context.close(); }); } };
 }
 
 },
@@ -848,7 +855,7 @@ class InteractiveVideoDeck {
         next.metadataDelivered = false;
         next.video.preload = 'auto';
         next.video.dataset.playback = 'active';
-        next.video.muted = false;
+        next.video.muted = globalThis.contentMuted === true;
         globalThis.contentApplyPlaybackRate?.(next.video);
         bind(next.video);
         this.diagnostic('activate', next);
@@ -2257,7 +2264,7 @@ function mountInteractiveV2Player(root, manifest, options) {
         void target.play().catch(failure => {
             // pause() rejects pending play() promises with AbortError. A later
             // resume owns a new attempt, so an obsolete rejection cannot stop it.
-            if (destroyed || ticket !== epoch || suspensionRevision !== pauseRevision || attempt !== videoPlayRevision || paused || buffering || controller.ready || failure?.name === 'AbortError') return;
+            if (destroyed || ticket !== epoch || suspensionRevision !== pauseRevision || attempt !== videoPlayRevision || paused || controller.ready || failure?.name === 'AbortError' || (buffering && failure?.name !== 'NotAllowedError')) return;
             if (failure?.name === 'NotAllowedError') {
                 paused = true;
                 updateRunning();
@@ -2320,7 +2327,7 @@ function mountInteractiveV2Player(root, manifest, options) {
             return;
         for (const track of tracks) {
             const time = video.currentTime - (current.trimStartMs ?? 0) / 1000 - track.startMs / 1000;
-            if (paused || buffering || video.paused || time < 0 || Number.isFinite(track.audio.duration) && time >= track.audio.duration) {
+            if (globalThis.contentMuted || paused || buffering || video.paused || time < 0 || Number.isFinite(track.audio.duration) && time >= track.audio.duration) {
                 track.playRevision = (track.playRevision ?? 0) + 1;
                 track.playPending = false;
                 track.audio.pause();
@@ -2454,6 +2461,7 @@ function mountInteractiveV2Player(root, manifest, options) {
                     continue;
                 }
                 const audio = new Audio();
+            audio.muted = globalThis.contentMuted === true;
             globalThis.contentApplyPlaybackRate?.(audio);
                 if (options.publicMedia)
                     audio.crossOrigin = 'anonymous';
@@ -2859,7 +2867,13 @@ function mountInteractiveV2Player(root, manifest, options) {
         else return false;
         return true;
     }
-    return { finishShotBeforeGate, checkpoint, restoreCheckpoint, snapshot, restore, presentation, command, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(video); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; cancelAnimationFrame(frame); controller.setRunning(now(), false); resetMedia(); deck.destroy(); window.removeEventListener('blur', interrupt); window.removeEventListener('resize', resize); dom.removeEventListener('visibilitychange', visibility); root.replaceChildren(); } };
+    return { finishShotBeforeGate, checkpoint, restoreCheckpoint, snapshot, restore, presentation, command, setMuted(muted) {
+        if (video.dataset.playback === 'active') video.muted = muted;
+        for (const track of tracks) {
+            track.audio.muted = muted;
+            if (!muted) void track.context.resume().catch(() => {});
+        }
+    }, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(video); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; cancelAnimationFrame(frame); controller.setRunning(now(), false); resetMedia(); deck.destroy(); window.removeEventListener('blur', interrupt); window.removeEventListener('resize', resize); dom.removeEventListener('visibilitychange', visibility); root.replaceChildren(); } };
 }
 
 },
