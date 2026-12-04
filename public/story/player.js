@@ -335,9 +335,14 @@
     }
   };
   window.addEventListener('blur', () => globalThis.contentMediaDiagnostic({event: 'web-blur', hidden: document.hidden, hostSuspended: globalThis.contentPlaybackSuspended}));
+  let savedChoiceVisit;
   const publish = () => {
     if (!instance?.presentation) return;
     const state = instance.presentation(publishedVisit);
+    if (state.choiceReady && savedChoiceVisit !== state.visitId && !restoring) {
+      publishCheckpoint();
+      savedChoiceVisit = state.visitId;
+    }
     state.firstFrameVisible = firstFrameVisible;
     publishedVisit = state.visitId;
     if (globalThis.contentPerformanceEnabled && state.error && state.error !== lastDiagnosticError) {

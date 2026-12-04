@@ -226,8 +226,8 @@ function startOfflinePlayerV1() {
         const clip = document.clips.find(item => item.id === node.clipIds[clipIndex]);
         const visit = state.visitId;
         const epoch = mediaEpoch;
-        if (restored?.resumeAfterAccess && restored.finished && clipIndex === node.clipIds.length - 1 &&
-            (node.type === 'choice' || node.type === 'normal')) {
+        if (restored?.finished && clipIndex === node.clipIds.length - 1 &&
+            (node.type === 'choice' || (node.type === 'normal' && restored.resumeAfterAccess))) {
             // Start after mount so that a resulting transition is recorded by the bridge.
             queueMicrotask(() => {
                 if (destroyed || epoch !== mediaEpoch || state.visitId !== visit) return;
@@ -2412,8 +2412,9 @@ function mountInteractiveV2Player(root, manifest, options) {
     async function renderClip(restored) {
         resetMedia();
         const current = clip(), ticket = epoch;
-        if (restored?.resumeAfterAccess && restored.finished && clipIndex === controller.node.clipIds.length - 1 &&
-            (controller.node.type === 'choice' || controller.node.type === 'normal')) {
+        const waitingForChoice = controller.node.type === 'choice' && restored?.ready;
+        if (restored?.finished && clipIndex === controller.node.clipIds.length - 1 &&
+            (waitingForChoice || (restored.resumeAfterAccess && ['normal', 'choice'].includes(controller.node.type)))) {
             queueMicrotask(() => {
                 if (destroyed || ticket !== epoch) return;
                 checkpointLoading = false;
