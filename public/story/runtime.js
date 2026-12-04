@@ -2802,7 +2802,13 @@ function mountInteractiveV2Player(root, manifest, options) {
         };
         return events;
     }
-    window.addEventListener('blur', interrupt);
+    // Host controls receive focus outside the iframe. Visibility and the host
+    // lifecycle command handle actual playback suspension in embedded mode.
+    function onWindowBlur() {
+        if (window.parent === window || dom.hidden || globalThis.contentPlaybackSuspended) interrupt();
+        else { controller.cancelGesture(); keyboardDrag = false; dragPointer = undefined; if (cursor) cursor.hidden = true; }
+    }
+    window.addEventListener('blur', onWindowBlur);
     window.addEventListener('resize', resize);
     dom.addEventListener('visibilitychange', visibility);
     /** Update only text on animation frames; timeouts and hold completion generate a single rules event. */
@@ -2893,7 +2899,7 @@ function mountInteractiveV2Player(root, manifest, options) {
             track.audio.muted = muted;
             if (!muted) void track.context.resume().catch(() => {});
         }
-    }, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(video); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; cancelAnimationFrame(frame); controller.setRunning(now(), false); resetMedia(); deck.destroy(); window.removeEventListener('blur', interrupt); window.removeEventListener('resize', resize); dom.removeEventListener('visibilitychange', visibility); root.replaceChildren(); } };
+    }, setPlaybackRate() { globalThis.contentApplyPlaybackRate?.(video); tracks.forEach(track => globalThis.contentApplyPlaybackRate?.(track.audio)); }, prepareMedia: () => deck.resumePreparation(), destroy: () => { destroyed = true; cancelAnimationFrame(frame); controller.setRunning(now(), false); resetMedia(); deck.destroy(); window.removeEventListener('blur', onWindowBlur); window.removeEventListener('resize', resize); dom.removeEventListener('visibilitychange', visibility); root.replaceChildren(); } };
 }
 
 },

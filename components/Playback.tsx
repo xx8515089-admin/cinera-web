@@ -615,11 +615,11 @@ export function Detail({
           {collection.error && <p role="alert">{collection.error}</p>}
           <h1 data-long={d.title?.length > 20}>{d.title}</h1>
           <small>{translate("INTERACTIVE STORY")}</small>
-          {d.description && <p>{d.description}</p>}
-          {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
           <StoryRating detail={d} totals={ratingTotals && ratingTotals.source === d ? ratingTotals.totals : d}
             myScore={myScore ?? collection.myScore} login={login} onSaved={setMyScore}
             onTotals={totals => setRatingTotals({source:d, totals})} refreshDetail={req.retry} />
+          {d.description && <p>{d.description}</p>}
+          {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
           <div className="storyMenuActions">
             <button disabled={resume === "loading"} onClick={() => {
               play(0);

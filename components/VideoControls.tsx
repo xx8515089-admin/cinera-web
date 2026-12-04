@@ -31,7 +31,9 @@ export default function VideoControls({
   const rate = selectedRate ?? localRate;
   useEffect(() => {
     const video = stage.current?.querySelector("video");
-    if (video) video.defaultPlaybackRate = video.playbackRate = rate;
+    if (!video) return;
+    if (video.defaultPlaybackRate !== rate) video.defaultPlaybackRate = rate;
+    if (video.playbackRate !== rate) video.playbackRate = rate;
   }, [stage, rate]);
   const [subtitle, setSubtitle] = useState("");
   const sources = subtitleSources(episode.subtitles);
@@ -188,8 +190,6 @@ export default function VideoControls({
               <button className="row" aria-expanded={selector === "speed"} onClick={() => openSelector(selector === "speed" ? "" : "speed")}>{translate("Playback Speed")} <small>{rate}×</small></button>
               {selector === "speed" && <div className="sheetChips">{[0.5,0.75,1,1.25,1.5,2].map(value =>
                 <button key={value} aria-pressed={rate === value} onClick={() => {
-                  const video = stage.current?.querySelector("video");
-                  if (video) video.defaultPlaybackRate = video.playbackRate = value;
                   setRate(value);
                   onRateChange?.(value);
                   openSelector("");

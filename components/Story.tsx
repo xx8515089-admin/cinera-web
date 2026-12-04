@@ -350,6 +350,13 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       const saved = JSON.stringify({ ...checkpoint,
         pendingBranch:pending && pending.from === engine.state.currentNodeId ? pending : undefined, entryChapter:chapter, cloudRunId:run?.id, events, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
       playbackCache.setItem(key, saved);
+      const loginChoice = history.state?.storyAccess;
+      if (loginChoice?.requiresLogin && scope !== "guest" && loginChoice.item === detail.itemKey &&
+          loginChoice.hash === hash && loginChoice.target === engine.state.currentNodeId) {
+        const next = {...history.state};
+        delete next.storyAccess;
+        history.replaceState(next, "");
+      }
       if (!node) return;
       const sceneKey = key + ":scene:" + node.id;
       if ((kind === "entry" || (!engine.finished && !engine.clipIndex && engine.position === 0)) &&
@@ -409,13 +416,14 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           }
         }
         const choice = resumeChoice.current;
-        if (choice && !document.hidden && (!latest.paused || choice === purchasedChoice.current) && !latest.buffering && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
+        if (choice && !document.hidden && (!latest.paused || choice.requiresLogin || choice === purchasedChoice.current) && !latest.buffering && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
           c.id === choice.option && c.targetNodeId === choice.target)) {
           resumeChoice.current = null;
           queueMicrotask(() => {
             if (ctl.signal.aborted || latest.nodeId !== choice.from) return;
             if (latest.paused) w!.contentPlaybackCommand({type:"toggle", visitId:latest.visitId});
-            w!.contentPlaybackCommand({type:"choose", id:choice.option, visitId:latest.visitId});
+            const accepted = w!.contentPlaybackCommand({type:"choose", id:choice.option, visitId:latest.visitId});
+            if (!accepted && latest.nodeId === choice.from && !gateRef.current) resumeChoice.current = choice;
           });
         }
         set(latest);
@@ -480,12 +488,16 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       const handoff = history.state?.storyAccess ?? (checkoutReturn && JSON.parse(checkoutReturn));
       if (handoff?.item === detail.itemKey && handoff.hash === hash && (!handoff.requiresLogin || scope !== "guest") &&
           (handoff.scope === scope || (handoff.scope === "guest" && scope !== "guest"))) {
-        if (scope !== "guest") window.dispatchEvent(new Event("walletchange"));
+        if (scope !== "guest" && !handoff.requiresLogin) window.dispatchEvent(new Event("walletchange"));
         saved = handoff.point ?? saved;
         resumeChoice.current = handoff;
-        const nextState = {...history.state};
-        delete nextState.storyAccess;
-        history.replaceState(nextState, "");
+        if (handoff.requiresLogin) {
+          unlockedTarget.current = handoff.target;
+        } else {
+          const nextState = {...history.state};
+          delete nextState.storyAccess;
+          history.replaceState(nextState, "");
+        }
       }
       const pending = saved?.pendingBranch;
       if (pending?.option && pending.from === saved?.engine?.state?.currentNodeId &&

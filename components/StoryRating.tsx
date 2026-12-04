@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { api, ApiError, session, type Row } from "../lib/client";
 import { requestAttribution } from "../lib/attribution";
 import { currentLanguage } from "../lib/language";
+import { fiveStarScore } from "../lib/storyScore";
 import FlutterIcon from "./FlutterIcon";
 
 export default function StoryRating({ detail, totals, myScore, login, onSaved, onTotals, refreshDetail }: {
@@ -12,6 +13,8 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
 }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const pending = useRef(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [selected, select] = useState(5);
   async function rate(score: number) {
     if (!session()) { login(); return; }
     if (pending.current) return;
@@ -29,6 +32,7 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
         throw Error("Unable to confirm your rating.");
       saved = true;
       onSaved(result.myScore);
+      dialog.current?.close();
       const updated = await api("skit/v2/detail", {itemType:"4", itemKey:String(detail.itemKey)});
       if (updated?.itemType !== 4 || updated.itemKey !== detail.itemKey) throw Error("Invalid story details.");
       onTotals(updated);
@@ -43,21 +47,43 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
       setBusy(false);
     }
   }
-  const count = totals.ratingCount;
-  return <section className="storyRating" aria-label={translate("Story ratings")}>
-    <div className="storyRatingStats">
-      {detail.score != null && <span>{translate("Story score")} <strong>{detail.score}</strong></span>}
-      <span>{totals.userAverageScore == null ? translate("No user ratings yet") : <>{translate("User rating")} <strong>{totals.userAverageScore} / 5</strong></>}
-        {Number.isInteger(count) && <> · {count} {count === 1 ? translate("rating") : translate("ratings")}</>}</span>
-    </div>
-    <div className="storyRatingStars" role="group" aria-label={translate("Your rating")} aria-busy={busy}>
-      <span>{translate("Your rating")}</span>
-      {[1, 2, 3, 4, 5].map(value => <button key={value} type="button" disabled={busy}
-        aria-label={value + (value === 1 ? " " + translate("star") : " " + translate("stars"))} aria-pressed={value === myScore}
-        onClick={() => void rate(value)}>
-        <FlutterIcon size={23} name={value <= (myScore ?? 0) ? "star_rounded" : "star_border_rounded"} />
-      </button>)}
-    </div>
-    {error && <p role="alert">{translate(error)}</p>}
+  const score = fiveStarScore(totals.score);
+  const label = translate("Rate this story");
+  return <section className="storyRating">
+    <button className="storyRatingSummary" aria-label={score == null ? label : label + " · " + score + " / 5"}
+      aria-haspopup="dialog" disabled={busy} onClick={() => {
+        select(myScore ?? 5);
+        setError("");
+        dialog.current?.showModal();
+      }}>
+      {[0, 1, 2, 3, 4].map(index => <span className="ratingFraction" key={index}>
+        <FlutterIcon name="star_rounded" size={28} />
+        <span style={{width: Math.min(1, Math.max(0, (score ?? 0) - index)) * 100 + "%"}}>
+          <FlutterIcon name="star_rounded" size={28} />
+        </span>
+      </span>)}
+      {score != null && <strong>{score.toFixed(2).replace(/0$/, "")}</strong>}
+      <span className="ratingEdit"><FlutterIcon name="edit_rounded" size={18} /></span>
+    </button>
+    {error && !dialog.current?.open && <p role="alert">{translate(error)}</p>}
+    <dialog ref={dialog} className="storyRatingDialog" aria-label={label}
+      onCancel={event => { if (busy) event.preventDefault(); }}
+      onClick={event => { if (event.target === dialog.current && !busy) dialog.current?.close(); }}>
+      <div className="ratingDialogBody">
+        <header><b>{label}</b><button aria-label={translate("Close")} disabled={busy} onClick={() => dialog.current?.close()}>
+          <FlutterIcon name="close_rounded" size={24} />
+        </button></header>
+        <output>{selected.toFixed(1)}</output>
+        <div className="ratingOptions" role="group" aria-label={translate("Your rating")}>
+          {[1, 2, 3, 4, 5].map(value => <button key={value} disabled={busy} aria-pressed={selected === value}
+            data-filled={value <= selected} aria-label={value + " " + translate(value === 1 ? "star" : "stars")}
+            onClick={() => select(value)}><FlutterIcon size={32} name="star_rounded" /></button>)}
+        </div>
+        {error && <p role="alert">{translate(error)}</p>}
+        <button className="submitRating" disabled={busy} aria-busy={busy} aria-label={translate("Submit rating")} onClick={() => void rate(selected)}>
+          {busy ? <span className="spinner" /> : translate("Submit rating")}
+        </button>
+      </div>
+    </dialog>
   </section>;
 }

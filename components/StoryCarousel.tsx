@@ -1,5 +1,6 @@
 "use client";
 import { translate } from "../lib/messages";
+import { fiveStarScore } from "../lib/storyScore";
 import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState } from "react";
 import { go, link, Row } from "../lib/client";
@@ -8,6 +9,7 @@ import { compactEngagementCount, Cover } from "./UI";
 
 function StoryCard({ item, login }: { item: Row; login: () => void }) {
   const {collected, busy, error, toggle} = useContentCollection("4", String(item.itemKey), login);
+  const score = fiveStarScore(item.score);
   const rawViews = item.viewTimes;
   const views = typeof rawViews === "number" ? Math.trunc(rawViews)
     : typeof rawViews === "string" && /^[+-]?\d+$/.test(rawViews.trim()) ? Number(rawViews) : NaN;
@@ -20,8 +22,8 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
       <span className="pick"><FlutterIcon name="sparkle" size={10} />{translate("EDITOR’S PICK")}</span>
       <div className="cardInfo">
         <div className="storyMetrics">
-          {+item.score > 0 && +item.score <= 10 && (
-            <b className="rating">{Number(item.score).toFixed(1)}</b>
+          {score != null && (
+            <b className="rating">{score.toFixed(1)}</b>
           )}
           <span>{Number.isFinite(views) ? compactEngagementCount(views) + " · " + translate("Browse") : translate("Browse")}</span>
         </div>

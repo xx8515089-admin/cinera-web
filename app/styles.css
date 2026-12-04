@@ -1,5 +1,5 @@
 @font-face { font-family: FlutterPhosphor; src: url(/fonts/FlutterPhosphor.ttf) format("truetype"); }
-@font-face { font-family: FlutterMaterial; src: url(/fonts/FlutterMaterial.otf?v=76876585) format("opentype"); }
+@font-face { font-family: FlutterMaterial; src: url(/fonts/FlutterMaterial.otf?v=614b67ce) format("opentype"); }
 @font-face { font-family: Commissioner; src: url(/fonts/Commissioner-Medium.ttf); font-weight: 500; }
 @font-face { font-family: Anton; src: url(/fonts/Anton-Regular.ttf); }
 @font-face { font-family: Roboto; src: url(/fonts/Roboto-Bold.ttf); font-weight: 700; }
@@ -2954,9 +2954,20 @@ dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
 @media (prefers-reduced-motion:reduce) { .fastForwardHint > span > * { animation:none; opacity:1; } }
 .videoStage:has(.fastForwardHint) :is(.rail,.episodeFooter), .playback:has(.fastForwardHint) .episodeNav { visibility:hidden; }
 
-.storyRating { margin-top:16px; font-size:13px; }
-.storyRatingStats, .storyRatingStars { display:flex; align-items:center; flex-wrap:wrap; }
-.storyRatingStats { gap:4px 16px; }
-.storyRatingStars { margin-top:4px; }
-.storyRatingStars > span { margin-right:8px; }
-.storyRatingStars button { display:grid; place-items:center; min-width:36px; height:44px; padding:0; color:#e9c778; }
+.storyRating { margin-top:4px; }
+.storyRatingSummary { display:inline-flex; align-items:center; flex-wrap:wrap; min-height:52px; max-width:100%; border-radius:20px; background:transparent; color:white; padding:0; }
+.ratingFraction { position:relative; display:flex; color:#636366; }
+.ratingFraction > span { position:absolute; inset:0 auto 0 0; overflow:hidden; display:flex; color:#ff2d2d; }
+.storyRatingSummary strong { margin:0 4px 0 10px; font-size:20px; font-weight:600; }
+.ratingEdit { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#1c1c1e; }
+dialog.storyRatingDialog { inset:0; margin:auto; width:min(328px,calc(100% - 40px)); max-height:calc(100dvh - 32px); border-radius:24px; background:#1c1c1e; text-align:center; }
+.storyRatingDialog::backdrop { background:#0008; }
+.ratingDialogBody { padding:10px 14px 22px; }
+.ratingDialogBody header { position:relative; min-height:48px; display:grid; place-items:center; padding-inline:42px; font-size:18px; }
+.ratingDialogBody header button { position:absolute; inset-inline-end:0; width:44px; height:44px; color:#ffffffb3; }
+.ratingDialogBody output { display:block; margin:10px 0; font-size:16px; font-weight:600; }
+.ratingOptions { display:flex; justify-content:center; flex-wrap:wrap; }
+.ratingOptions button { width:48px; height:48px; padding:0; color:#636366; }
+.ratingOptions [data-filled=true] { color:#ff2d2d; }
+.ratingDialogBody .submitRating { display:grid; place-items:center; margin:20px 10px 0; width:calc(100% - 20px); min-height:44px; border-radius:22px; background:#ff2d2d; color:white; font-weight:600; }
+.submitRating .spinner { width:20px; height:20px; border-color:#fff4; border-top-color:white; }
