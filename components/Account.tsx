@@ -1,4 +1,5 @@
 "use client";
+import { playbackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
 import { attributionHeaders, requestAttribution, fillMissingChannel } from "../lib/attribution";
@@ -566,7 +567,7 @@ function LibraryPanel({
     lock(true);
     try {
       if (tab === "History") {
-        localStorage.setItem(
+        playbackCache.setItem(
           "history:" + scope,
           JSON.stringify(
             readHistory(scope).filter(

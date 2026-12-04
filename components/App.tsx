@@ -1,4 +1,5 @@
 "use client";
+import { playbackCache, preparePlaybackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { captureAttribution, isAdPlaybackEntry } from "../lib/attribution";
 import { currentLanguage } from "../lib/language";
@@ -151,7 +152,7 @@ function Shell({
   const cacheKey = JSON.stringify(["home-init-v1", scope, language, channelId]);
   const cached = useMemo(() => {
     try {
-      const value = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      const value = JSON.parse(playbackCache.getItem(cacheKey) || "null");
       return records(value?.init).length ? value : undefined;
     } catch {
       return undefined;
@@ -184,7 +185,7 @@ function Shell({
   useEffect(() => {
     if (!valid) return;
     try {
-      localStorage.setItem(cacheKey, JSON.stringify(fresh.data));
+      playbackCache.setItem(cacheKey, JSON.stringify(fresh.data));
     } catch {
       // A full storage quota should not block this visit.
     }
@@ -339,7 +340,7 @@ export default function App() {
       const n = ++generation;
       let scope: string;
       try {
-        scope = await accountScope(session());
+        [scope] = await Promise.all([accountScope(session()), preparePlaybackCache()]);
       } catch (error) {
         if (generation === n) {
           setStartupError(error instanceof Error ? error.message : "Could not start your session.");

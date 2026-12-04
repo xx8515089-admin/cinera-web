@@ -1,4 +1,5 @@
 "use client";
+import { playbackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
 import { currentLanguage } from "../lib/language";
@@ -129,7 +130,7 @@ export default function Story(props: StoryProps) {
   const [session, setSession] = useState({ playing: props.playing, generation: 0, menu:0 });
   if (session.playing !== props.playing)
     setSession({ menu:session.menu + (props.playing ? 0 : 1), playing: props.playing, generation: session.generation + (props.playing ? 0 : 1) });
-  const [resumeCheck, setResumeCheck] = useState<{pub:Row; mode:Resume; menu:number; point?:Row}>();
+  const [resumeCheck, setResumeCheck] = useState<{pub:Row; mode:Resume; menu:number; playing:boolean; point?:Row}>();
   const pub = request.data;
   useEffect(() => {
     if (!pub?.manifest?.document) { props.onResume(request.error ? "start" : "loading"); return; }
@@ -138,7 +139,7 @@ export default function Story(props: StoryProps) {
     const point = readStoryValue<Row|null>(key,null);
     const node = point?.engine?.state?.currentNodeId;
     const resolve = (mode:Resume, point?:Row) => {
-      if (live) { setResumeCheck({pub,mode,menu:session.menu,point}); props.onResume(mode); }
+      if (live) { setResumeCheck({pub,mode,menu:session.menu,playing:props.playing,point}); props.onResume(mode); }
     };
     const doc = pub.manifest.document;
     const visible = (id:string) => records(doc.nodes).some(n=>n.id === id);
@@ -148,7 +149,7 @@ export default function Story(props: StoryProps) {
         pending.item === props.detail.itemKey && pending.hash === pub.manifestHash &&
         pending.point?.engine?.state?.currentNodeId === pending.from && visible(pending.from)) {
       resolve("continue", pending.point);
-    } else if (point?.engine?.finished) resolve("start");
+    } else if (point?.engine?.finished && records(doc.nodes).some(n => n.id === node && n.type === "ending")) resolve("start");
     else if (node && !visible(node)) resolve("restart");
     else {
       const cloud = storyCloud(pub,key);
@@ -189,7 +190,7 @@ export default function Story(props: StoryProps) {
   }, [props.membershipExpiry,request.retry]);
   const refreshedMedia = useRef(new Set<string>());
   const [replay, setReplay] = useState<{point:Row|null;generation:number} | null>(null);
-  return <StoryPlayer restartRequired={resumeCheck?.mode === "restart"} checked={!!pub && resumeCheck?.pub === pub && resumeCheck?.menu === session.menu}
+  return <StoryPlayer restartRequired={resumeCheck?.mode === "restart"} checked={!!pub && resumeCheck?.pub === pub && resumeCheck?.menu === session.menu && resumeCheck.playing === props.playing}
     refreshMedia={(id,code) => {
       if (refreshedMedia.current.has(id)) return;
       refreshedMedia.current.add(id);
@@ -348,17 +349,17 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       if (pending && engine.state.currentNodeId === pending.target) purchasedChoice.current = null;
       const saved = JSON.stringify({ ...checkpoint,
         pendingBranch:pending && pending.from === engine.state.currentNodeId ? pending : undefined, entryChapter:chapter, cloudRunId:run?.id, events, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
-      localStorage.setItem(key, saved);
+      playbackCache.setItem(key, saved);
       if (!node) return;
       const sceneKey = key + ":scene:" + node.id;
       if ((kind === "entry" || (!engine.finished && !engine.clipIndex && engine.position === 0)) &&
-          !localStorage.getItem(sceneKey)) localStorage.setItem(sceneKey, saved);
+          !playbackCache.getItem(sceneKey)) playbackCache.setItem(sceneKey, saved);
 
       // Playback position changes between saves. The history and tree only change on visits.
       const visit = engine.state.visitId;
       if (visit && visit === indexedVisit) return;
       const chapterKey = key + ":chapter:" + node.chapterId;
-      if (node.chapterId && !localStorage.getItem(chapterKey)) localStorage.setItem(chapterKey, saved);
+      if (node.chapterId && !playbackCache.getItem(chapterKey)) playbackCache.setItem(chapterKey, saved);
       writeHistory(scope, { itemType: 4, itemKey: detail.itemKey, title: detail.title,
         cover: detail.cover || detail.banner, episode: 0, episodeName: chapters.get(node.chapterId)?.title || node.title || "Continue story" });
 
@@ -381,7 +382,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         from.next = [...(from.next || []), to];
         changed = true;
       }
-      if (changed) localStorage.setItem(journalKey, JSON.stringify([...scenes.values()]));
+      if (changed) playbackCache.setItem(journalKey, JSON.stringify([...scenes.values()]));
       indexedVisit = visit;
     }
     async function receive(raw: string) {
@@ -428,7 +429,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           const {fromNodeId,toNodeId,optionId,edgeIndex,edgeId,outcome} = event;
           const edge = {fromNodeId,toNodeId,optionId,edgeIndex,edgeId,outcome};
           if (!edges.some(e=>JSON.stringify(e)===JSON.stringify(edge))) {
-            localStorage.setItem(key+":edges",JSON.stringify([...edges,edge]));
+            playbackCache.setItem(key+":edges",JSON.stringify([...edges,edge]));
           }
         }
       }
@@ -472,7 +473,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     let saved: Row | null = null;
     try {
       saved = destination ?? playbackCheckpoint(key, chapter, manifest.document);
-      if (saved?.engine?.finished && !destination && !chapter) saved = null;
+      if (saved?.engine?.finished && nodes.get(saved.engine.state.currentNodeId)?.type === "ending" && !destination && !chapter) saved = null;
       const returnKey = "story-checkout:" + location.pathname;
       const checkoutReturn = sessionStorage.getItem(returnKey);
       sessionStorage.removeItem(returnKey);
@@ -731,7 +732,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   }
   function restart() {
     discardingCheckpoint.current = true;
-    localStorage.removeItem(
+    playbackCache.removeItem(
       [
         "story",
         scope,

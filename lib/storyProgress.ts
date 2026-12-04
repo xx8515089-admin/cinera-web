@@ -1,3 +1,4 @@
+import { playbackCache } from "./playbackCache";
 import { requestSignal } from "./requestSignal";
 import { appendAttribution, attributionHeaders, requestAttribution } from "./attribution";
 import { currentLanguage } from "./language";
@@ -12,7 +13,7 @@ function uuid() {
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
 }
 export function readStoryValue<T>(key: string, fallback: T): T {
-  try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; }
+  try { return JSON.parse(playbackCache.getItem(key) || "null") ?? fallback; } catch { return fallback; }
 }
 const flushing = new Map<string, Promise<void>>();
 export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) => void) {
@@ -59,17 +60,17 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
     const graph = await wire("state","GET");
     if (!Number.isInteger(graph.revision) || !Array.isArray(graph.journey?.discoveredNodeIds) ||
         !Array.isArray(graph.journey.traversedEdges)) throw Error("Invalid graph");
-    if (graph.revision >= readStoryValue<Row>(graphKey,{}).revision || !localStorage.getItem(graphKey))
-      localStorage.setItem(graphKey, JSON.stringify(graph));
+    if (graph.revision >= readStoryValue<Row>(graphKey,{}).revision || !playbackCache.getItem(graphKey))
+      playbackCache.setItem(graphKey, JSON.stringify(graph));
     return readStoryValue<Row>(graphKey,{});
   }
   const runPrefix = prefix + ":run:";
   const cursorKey = prefix + ":cursor";
   function finishRun(runKey:string, run:Row) {
-    if (run.sessionId && localStorage.getItem(prefix + ":active") === runKey)
-      localStorage.setItem(cursorKey, JSON.stringify({key:runKey, sessionId:run.sessionId,
+    if (run.sessionId && playbackCache.getItem(prefix + ":active") === runKey)
+      playbackCache.setItem(cursorKey, JSON.stringify({key:runKey, sessionId:run.sessionId,
         revision:run.revision, runRevision:run.runRevision, sequence:run.sequence}));
-    localStorage.removeItem(runKey);
+    playbackCache.removeItem(runKey);
   }
   async function flushRun(runKey:string) {
     while (true) {
@@ -79,7 +80,7 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
         if (!run.events.length) return;
         run.pending = {...query,...identity,requestId:uuid(),sessionId:run.sessionId,baseRevision:run.revision,
           baseRunRevision:run.runRevision,events:run.events.slice(0,50)};
-        localStorage.setItem(runKey,JSON.stringify(run));
+        playbackCache.setItem(runKey,JSON.stringify(run));
       }
       const sent = run.pending, creating = !run.sessionId;
       const ack = await wire(creating ? "sessions":"state",creating ? "POST":"PUT",sent);
@@ -93,7 +94,7 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
       latest.sessionId=ack.sessionId;latest.revision=ack.revision;latest.runRevision=ack.runRevision;
       latest.events=latest.events.slice(events.length);delete latest.pending;
       if (!latest.events.length && latest.closed) {finishRun(runKey, latest);return;}
-      localStorage.setItem(runKey,JSON.stringify(latest));
+      playbackCache.setItem(runKey,JSON.stringify(latest));
       if (!latest.events.length) return;
     }
   }
@@ -107,19 +108,19 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
   }
   async function flush() {
     if (!owner) return;
-    for (const k of Object.keys(localStorage).filter(k=>k.startsWith(runPrefix))) await flushKey(k);
+    for (const k of playbackCache.keys().filter(k=>k.startsWith(runPrefix))) await flushKey(k);
   }
   function run(seed:Row[], chapter?:string, savedId?:string) {
     const priorKey = savedId && runPrefix + savedId;
     const cursor = readStoryValue<Row|null>(cursorKey, null);
-    const prior = priorKey && owner && localStorage.getItem(prefix + ":active") === priorKey
+    const prior = priorKey && owner && playbackCache.getItem(prefix + ":active") === priorKey
       ? readStoryValue<Row|null>(priorKey, null) ?? (cursor?.key === priorKey ? cursor : null) : null;
     const continuing = !!prior && prior.sequence === seed.length;
     const id = continuing ? savedId! : uuid(), k = runPrefix + id;
     let sequence = continuing ? seed.length : 0, valid = true;
-    if (owner) localStorage.setItem(prefix + ":active", k);
+    if (owner) playbackCache.setItem(prefix + ":active", k);
     if (continuing) {
-      localStorage.setItem(k, JSON.stringify({...prior, events:prior.events ?? [], closed:false}));
+      playbackCache.setItem(k, JSON.stringify({...prior, events:prior.events ?? [], closed:false}));
     }
     function append(batch:Row[]) {
       if (!batch.length || !owner || owner !== session() || !valid) return;
@@ -133,7 +134,7 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
       const r = readStoryValue<Row>(k,{pending:{...query,...identity,requestId:id,...(chapter ? {chapterId:chapter} : {})},events:[]});
       r.sequence = sequence;
       r.events.push(...additions);
-      localStorage.setItem(k,JSON.stringify(r));
+      playbackCache.setItem(k,JSON.stringify(r));
       void flushKey(k).catch(()=>{});
     }
     function record(event:Row) { append([event]); }
@@ -141,7 +142,7 @@ export function storyCloud(pub: Row, key: string, onLocked?: (nodeId: string) =>
     return {id, record,close() {
       const r=readStoryValue<Row|null>(k,null);
       if (r) {if (!r.pending && !r.events.length) finishRun(k, r);
-        else {r.closed=true;localStorage.setItem(k,JSON.stringify(r));void flushKey(k).catch(()=>{});}}
+        else {r.closed=true;playbackCache.setItem(k,JSON.stringify(r));void flushKey(k).catch(()=>{});}}
     }};
   }
   return {run,flush,refresh,cached:()=>readStoryValue<Row>(graphKey,{}), authenticated:!!owner};
