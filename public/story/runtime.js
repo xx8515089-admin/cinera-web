@@ -188,7 +188,7 @@ function startOfflinePlayerV1() {
         }
     }
     /** Resume a newly ready clip only while the viewer still intends to play this media epoch. */
-    let videoPlayRevision = 0;
+    let videoPlayRevision = 0, autoplayBlocked = false;
     function resumeVideo() {
         if (!deck.canPlay())
             return;
@@ -197,7 +197,8 @@ function startOfflinePlayerV1() {
         const epoch = mediaEpoch, attempt = ++videoPlayRevision, target = picture;
         void target.play().catch(failure => { if (epoch === mediaEpoch && attempt === videoPlayRevision && !paused && (!buffering || failure?.name === 'NotAllowedError') && failure?.name !== 'AbortError') {
             paused = true;
-            if (failure?.name !== 'NotAllowedError') error.textContent = '无法播放，请点击播放继续';
+            autoplayBlocked = failure?.name === 'NotAllowedError';
+            if (!autoplayBlocked) error.textContent = '无法播放，请点击播放继续';
         } });
     }
     /** Accept pointer/keyboard input only before the effective deadline, with no repeated-key or synthetic-click counting. */
@@ -225,6 +226,16 @@ function startOfflinePlayerV1() {
         const clip = document.clips.find(item => item.id === node.clipIds[clipIndex]);
         const visit = state.visitId;
         const epoch = mediaEpoch;
+        if (restored?.resumeAfterAccess && restored.finished && clipIndex === node.clipIds.length - 1 &&
+            (node.type === 'choice' || node.type === 'normal')) {
+            // Start after mount so that a resulting transition is recorded by the bridge.
+            queueMicrotask(() => {
+                if (destroyed || epoch !== mediaEpoch || state.visitId !== visit) return;
+                checkpointLoading = false;
+                finishClip();
+            });
+            return;
+        }
         if (!clip) {
             checkpointLoading = false;
             deck.hold(node.type === 'choice');
@@ -458,7 +469,7 @@ function startOfflinePlayerV1() {
             chapterId: node.chapterId, title: node.title ?? '', summary: node.summary ?? '',
             ...(() => { const cue = !clipFinished && picture.readyState >= 2 ? interactiveSubtitles_1.nodeSubtitleCue(node, document.clips, clipIndex, picture.currentTime) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
             choiceCountdownSeconds: choiceCountdownSeconds(node, clipIndex, document.clips.find(clip => clip.id === node.clipIds[clipIndex]), picture, clipFinished),
-            paused: choiceReady ? choiceSuspended : paused,
+            paused: choiceReady ? choiceSuspended : paused, autoplayBlocked: paused && autoplayBlocked && !choiceReady,
             buffering: buffering || (node.clipIds.length > 0 && !clipFinished && picture.readyState < 2),
             ready: choiceReady || node.type === 'ending' && (clipFinished || !node.clipIds.length), choiceReady,
             canPause: node.type !== 'ending' || (!clipFinished && node.clipIds.length > 0),
@@ -480,6 +491,7 @@ function startOfflinePlayerV1() {
             const visit = state.visitId; act(message.id, visit); return state.visitId !== visit;
         }
         else if (message.type === 'toggle') {
+            autoplayBlocked = false;
             hostSuspended = false;
             if (node.type === 'choice' && clipFinished) { choiceSuspended = !choiceSuspended; if (!choiceSuspended) deck.resumePreparation(); return true; }
             if (clipFinished || node.type === 'ending' && !node.clipIds.length) return false;
@@ -2236,6 +2248,7 @@ function mountInteractiveV2Player(root, manifest, options) {
     root.replaceChildren(style, host);
     let destroyed = false, frame = 0, epoch = 0, clipIndex = 0, atEnd = false, paused = true, buffering = false;
     let hostSuspended = globalThis.contentPlaybackSuspended === true, pauseRevision = 0, videoPlayRevision = 0;
+    let autoplayBlocked = false;
     let timer, metric, keyboardDrag = false;
     let keyboardPoint = { x: .5, y: .5 }, cursor, dragPointer;
     let tracks = [];
@@ -2286,6 +2299,7 @@ function mountInteractiveV2Player(root, manifest, options) {
             // resume owns a new attempt, so an obsolete rejection cannot stop it.
             if (destroyed || ticket !== epoch || suspensionRevision !== pauseRevision || attempt !== videoPlayRevision || paused || controller.ready || failure?.name === 'AbortError' || (buffering && failure?.name !== 'NotAllowedError')) return;
             if (failure?.name === 'NotAllowedError') {
+                autoplayBlocked = true;
                 paused = true;
                 updateRunning();
                 return;
@@ -2398,6 +2412,15 @@ function mountInteractiveV2Player(root, manifest, options) {
     async function renderClip(restored) {
         resetMedia();
         const current = clip(), ticket = epoch;
+        if (restored?.resumeAfterAccess && restored.finished && clipIndex === controller.node.clipIds.length - 1 &&
+            (controller.node.type === 'choice' || controller.node.type === 'normal')) {
+            queueMicrotask(() => {
+                if (destroyed || ticket !== epoch) return;
+                checkpointLoading = false;
+                finishClip();
+            });
+            return;
+        }
         overlay.replaceChildren();
         timer = undefined;
         metric = undefined;
@@ -2854,7 +2877,7 @@ function mountInteractiveV2Player(root, manifest, options) {
         return { nodeId: node.id, visitId: state.visitId, nodeType: node.type,
             chapterId: node.chapterId, title: node.title ?? '', summary: node.summary ?? '',
             ...(() => { const cue = !atEnd && video.readyState >= 2 ? interactiveSubtitles_1.nodeSubtitleCue(node, document.clips, clipIndex, video.currentTime) : {text: '', speaker: ''}; return {subtitleText: cue.text, subtitleSpeaker: cue.speaker}; })(),
-            paused, buffering: buffering || (!!clip()?.mediaId && !controller.ready && video.readyState < 2), ready: controller.ready, choiceReady,
+            paused, autoplayBlocked: paused && autoplayBlocked && !controller.ready, buffering: buffering || (!!clip()?.mediaId && !controller.ready && video.readyState < 2), ready: controller.ready, choiceReady,
             canPause: (node.type !== 'ending' || !controller.ready) && state.interaction.status !== 'failed',
             choices: choiceReady ? interactiveRuntime_1.interactiveChoices(document, state).map(option => ({id: option.id, label: option.label, hotspot: option.hotspot, targetNodeId: option.targetNodeId})) : [],
             choiceCountdownSeconds: choiceCountdownSeconds(node, clipIndex, clip(), video, atEnd || controller.ready),
@@ -2873,6 +2896,7 @@ function mountInteractiveV2Player(root, manifest, options) {
             const visit = controller.state.visitId; act(message.id); return controller.state.visitId !== visit;
         }
         else if (message.type === 'toggle') {
+            autoplayBlocked = false;
             if (controller.node.type === 'ending' && controller.ready || controller.state.interaction.status === 'failed') return false;
             hostSuspended = false;
             paused = !paused; updateRunning();

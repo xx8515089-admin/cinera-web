@@ -149,6 +149,9 @@ export default function Story(props: StoryProps) {
         pending.item === props.detail.itemKey && pending.hash === pub.manifestHash &&
         pending.point?.engine?.state?.currentNodeId === pending.from && visible(pending.from)) {
       resolve("continue", pending.point);
+    } else if (props.playing && node && point?.pendingBranch?.from === node && visible(node) &&
+        records(doc.nodes).some(n => n.id === point.pendingBranch.target && nodeAccess(n) === "allowed")) {
+      resolve("continue", point);
     } else if (point?.engine?.finished && records(doc.nodes).some(n => n.id === node && n.type === "ending")) resolve("start");
     else if (node && !visible(node)) resolve("restart");
     else {
@@ -500,11 +503,18 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         }
       }
       const pending = saved?.pendingBranch;
-      if (pending?.option && pending.from === saved?.engine?.state?.currentNodeId &&
+      if (pending?.target && pending.from === saved?.engine?.state?.currentNodeId &&
           nodeAccess(nodes.get(pending.target)) === "allowed") {
         purchasedChoice.current = pending;
         resumeChoice.current = pending;
         unlockedTarget.current = pending.target;
+      }
+      const choice = resumeChoice.current;
+      if (choice?.target && nodes.has(choice.target) && saved?.engine?.finished &&
+          saved.engine.state.currentNodeId === choice.from) {
+        // The runtime still evaluates the transition and gates its destination
+        // against the current viewer's manifest before activating target media.
+        saved = {...saved, engine:{...saved.engine, resumeAfterAccess:true}};
       }
       const openingChapter = records(manifest.document.nodes).find(node => node.id === manifest.document.entryNodeId)?.chapterId;
       if (chapter && !saved && chapter !== openingChapter) {
@@ -675,7 +685,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   const current = chapters.find(c => c.id === state.chapterId);
   const chapterLabel = current?.number ? translate("Chapter") + " " + current.number : current?.title;
   const [controlTap, recordControlTap] = useState(0);
-  const centerButtonVisible = controlsVisible && !treeOpen && !loading && !problem &&
+  const centerButtonVisible = (controlsVisible || state.autoplayBlocked) && !gate && !sheet && !treeOpen && !loading && !problem &&
     !!state.canPause && (!choosing || state.paused);
   const controlsCanExpire = controlsVisible && !treeOpen && (state.paused || !state.buffering);
   useEffect(() => {
@@ -843,12 +853,12 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       {sheet && gate && currentPub && <StoryAccessSheet key={gate.id} publication={currentPub} id={gate.id}
         title={choices.find(c => c.id === gate.option)?.label ?? gateNode?.title ?? ""}
         onPurchased={() => {
-          if (!gate.option) return;
+          if (!state.nodeId || gate.cloud) return;
           purchasedChoice.current = {from:state.nodeId, option:gate.option, target:gate.id};
           saveBeforeLeave.current();
         }}
         close={closeGate} grant={grantNode} changed={() => {saveBeforeLeave.current(); refreshDetail();}}
-        login={() => {handoff(); login();}} coinStore={close => coinStore(() => {
+        login={() => {handoff(gate.option, gate.id, scope === "guest"); login();}} coinStore={close => coinStore(() => {
           handoff();
           sessionStorage.setItem("story-checkout:" + location.pathname, JSON.stringify(history.state.storyAccess));
         }, close)} />}
