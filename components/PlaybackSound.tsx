@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { createPortal } from "react-dom";
@@ -11,7 +12,7 @@ const Sound = createContext<{mode: SoundMode | null; choose: (mode: SoundMode) =
   mode: null, choose: () => {},
 });
 
-export function PlaybackSound({children}: {children: ReactNode}) {
+export function PlaybackSound({children, adEntry}: {children: ReactNode; adEntry: boolean}) {
   const [mode, choose] = useState<SoundMode | null>(() => {
     try {
       return localStorage.getItem(soundPreferenceKey) === "1" ? "audible" : null;
@@ -19,7 +20,7 @@ export function PlaybackSound({children}: {children: ReactNode}) {
       return null;
     }
   });
-  return <Sound.Provider value={{mode, choose}}>{children}</Sound.Provider>;
+  return <Sound.Provider value={{mode: mode ?? (adEntry ? null : "audible"), choose}}>{children}</Sound.Provider>;
 }
 
 export function usePlaybackSound() {
@@ -40,10 +41,10 @@ export function SoundChoice({onChange}: {onChange: (muted: boolean) => void}) {
     }
   }
   return createPortal(
-    <Sheet variant="confirmation" title="Enable playback sound?" close={dismiss}>
-      <p>Allow sound for this and future visits on this browser?</p>
-      <button type="button" onClick={dismiss}>Not now</button>
-      <button type="button" className="primary" onClick={allowSound}>Enable sound</button>
+    <Sheet variant="confirmation" title={translate("Enable playback sound?")} close={dismiss}>
+      <p>{translate("Allow sound for this and future visits on this browser?")}</p>
+      <button type="button" onClick={dismiss}>{translate("Not now")}</button>
+      <button type="button" className="primary" onClick={allowSound}>{translate("Enable sound")}</button>
     </Sheet>,
     document.body,
   );

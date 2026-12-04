@@ -1,3 +1,4 @@
+import { currentLanguage } from "./language";
 import { requestSignal } from "./requestSignal";
 import { appendAttribution, attributionHeaders, requestAttribution } from "./attribution";
 import { API_BASE, accountScope } from "./transport";
@@ -34,6 +35,7 @@ async function request(
     headers: {
       "X-Package-Name": "com.cinera",
       ...attributionHeaders(attribution),
+      language: currentLanguage(),
       ...(path === "coins/balance" ? { device: "web" } : {}),
       ...(token ? { Authorization: token } : {}),
       ...(body ? { "content-type": "application/json" } : {}),
@@ -167,6 +169,7 @@ export async function streamReply(
         "Content-Type": "application/json",
         "X-Package-Name": "com.cinera",
         ...attributionHeaders(attribution),
+        language: currentLanguage(),
         Authorization: token,
         Accept: "text/event-stream, application/json",
       },

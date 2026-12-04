@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState } from "react";
 import { go, link, Row } from "../lib/client";
@@ -16,20 +17,20 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
       <button className="cardArt" aria-label={item.title} onClick={open}>
         <Cover src={item.cover || item.banner} />
       </button>
-      <span className="pick"><FlutterIcon name="sparkle" size={10} />EDITOR’S PICK</span>
+      <span className="pick"><FlutterIcon name="sparkle" size={10} />{translate("EDITOR’S PICK")}</span>
       <div className="cardInfo">
         <div className="storyMetrics">
           {+item.score > 0 && +item.score <= 10 && (
             <b className="rating">{Number(item.score).toFixed(1)}</b>
           )}
-          <span>{Number.isFinite(views) ? compactEngagementCount(views) + " · Browse" : "Browse"}</span>
+          <span>{Number.isFinite(views) ? compactEngagementCount(views) + " · " + translate("Browse") : translate("Browse")}</span>
         </div>
         <h2 onClick={open}>{item.title}</h2>
         <div className="cardActions">
-          <button onClick={open}><FlutterIcon name="play_arrow_rounded" size={18} /> Start your story</button>
+          <button onClick={open}><FlutterIcon name="play_arrow_rounded" size={18} /> {translate("Start your story")}</button>
           <button
             aria-label={
-              collected ? "Remove from collection" : "Add to collection"
+              collected ? translate("Remove from collection") : translate("Add to collection")
             }
             aria-pressed={collected}
             disabled={busy}
@@ -38,7 +39,7 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
             <FlutterIcon size={23} name={collected ? "check_rounded" : "add_rounded"} />
           </button>
         </div>
-        {error && <small role="alert">{error}</small>}
+        {error && <small role="alert">{translate(error)}</small>}
       </div>
     </article>
   );

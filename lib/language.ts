@@ -11,5 +11,10 @@ export function supportedLanguage(value: unknown) {
 }
 
 export function currentLanguage() {
-  return supportedLanguage(localStorage.getItem("language") || navigator.language);
+  if (typeof window === "undefined") return "en";
+  try {
+    return supportedLanguage(localStorage.getItem("language") || navigator.language);
+  } catch {
+    return supportedLanguage(navigator.language);
+  }
 }

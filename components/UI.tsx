@@ -1,11 +1,12 @@
 "use client";
+import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { back, go, link, mediaUrl, Row } from "../lib/client";
 export function Head({ title, action, onBack = back }: { title: string; action?: React.ReactNode; onBack?: () => void }) {
   return (
     <header className="bar">
-      <button aria-label="Back" onClick={onBack}>
+      <button aria-label={translate("Back")} onClick={onBack}>
         <img src="/images/CaretLeft.png" width="24" height="24" alt="" />
       </button>
       <strong>{title}</strong>
@@ -14,12 +15,12 @@ export function Head({ title, action, onBack = back }: { title: string; action?:
   );
 }
 export function Spinner() {
-  return <div className="loadingCenter" role="status" aria-label="Loading"><span className="spinner" /></div>;
+  return <div className="loadingCenter" role="status" aria-label={translate("Loading")}><span className="spinner" /></div>;
 }
 
 export function PlaybackButton({ paused, onClick }: { paused: boolean; onClick: () => void }) {
   return (
-    <button type="button" className="centerPlayback" aria-label={paused ? "Resume" : "Pause"} onClick={onClick}>
+    <button type="button" className="centerPlayback" aria-label={paused ? translate("Resume") : translate("Pause")} onClick={onClick}>
       <FlutterIcon name={paused ? "play_arrow_rounded" : "pause_rounded"} />
     </button>
   );
@@ -34,8 +35,8 @@ export function Notice({
     <Spinner />
   ) : state.error ? (
     <div className="empty" role="alert">
-      <p>{state.error}</p>
-      <button onClick={state.retry}>Retry</button>
+      <p>{translate(state.error)}</p>
+      <button onClick={state.retry}>{translate("Retry")}</button>
     </div>
   ) : null;
 }
@@ -140,8 +141,8 @@ export function Cards({
 }
 export type AccessMarker = "login" | "unlock" | null;
 export function PlaybackAccessMarker({kind, size = 14}: {kind: AccessMarker; size?: number}) {
-  if (kind === "login") return <span>Login</span>;
-  if (kind === "unlock") return <img src="/images/playback-lock.png" width={size} height={size} alt="Locked" />;
+  if (kind === "login") return <span>{translate("Login")}</span>;
+  if (kind === "unlock") return <img src="/images/playback-lock.png" width={size} height={size} alt={translate("Locked")} />;
   return null;
 }
 
@@ -152,7 +153,8 @@ export function EpisodeSheet({ episodes, current, marker, play, close }: {
   const numberAt = (episode: Row, index: number) => Number(episode.episodeNumber) || index + 1;
   const [group, selectGroup] = useState(() => episodes[current] ? Math.floor((numberAt(episodes[current], current) - 1) / 20) : 0);
   const groups = Math.ceil(episodes.reduce((max, ep, i) => Math.max(max, numberAt(ep, i)), 0) / 20);
-  return <Sheet variant="episodes" title="Episodes List" close={close}>
+  return <Sheet variant="episodes" title={translate("Episodes List")} close={close}>
+    {!episodes.length && <p>{translate("No episodes available")}</p>}
     {groups > 1 && <div className="episodeGroups">{Array.from({length: groups}, (_, i) =>
       <button key={i} aria-pressed={i === group} onClick={() => selectGroup(i)}>{i * 20 + 1} - {(i + 1) * 20}</button>
     )}</div>}
@@ -263,9 +265,9 @@ export function Sheet({ title, close, backAction, children, variant = "actions" 
             if (variant === "completion" && drag.current && event.clientY - drag.current.y > drag.current.height / 3) close();
           }}
           onLostPointerCapture={() => { drag.current = null; dialog.current?.style.removeProperty("--completion-drag"); }}>
-          {backAction && <button className="loginBack" aria-label="Back" onClick={backAction}><FlutterIcon name="arrowLeft" size={18} /></button>}
+          {backAction && <button className="loginBack" aria-label={translate("Back")} onClick={backAction}><FlutterIcon name="arrowLeft" size={18} /></button>}
           <h2 id={titleId}>{title}</h2>
-          {variant !== "confirmation" && <button aria-label="Close" onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}
+          {variant !== "confirmation" && <button aria-label={translate("Close")} onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}
         </div>}
         <div className="sheetBody">{children}</div>
       </div>
@@ -315,7 +317,7 @@ export function Nav({ active }: { active: string }) {
         onClick={() => go("/play")}
       >
         <FlutterIcon name="gameController" size={26} />
-        Play
+        {translate("Play")}
       </button>
       <div
         className="glass capsule"
@@ -335,7 +337,7 @@ export function Nav({ active }: { active: string }) {
         />
         {tabs.map(([id, label, icon]) => (
           <button
-            aria-label={label}
+            aria-label={translate(label)}
             aria-current={active === id ? "page" : undefined}
             key={id}
             className={active === id ? "selected" : ""}
@@ -349,7 +351,7 @@ export function Nav({ active }: { active: string }) {
               }
               alt=""
             />
-            {active === id && <b>{label}</b>}
+            {active === id && <b>{translate(label)}</b>}
           </button>
         ))}
       </div>

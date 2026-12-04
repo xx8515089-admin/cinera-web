@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { useEffect, useRef, useState } from "react";
 import { records, Row, useData } from "../lib/client";
 import { Empty, Notice } from "./UI";
@@ -22,12 +23,12 @@ export function usePagedRecords(path:string | null, query:Record<string,string> 
   function refresh() {
     keep([]); setPage(1); state.retry();
   }
-  const loadMore = more && <button ref={next} className="listMore" onClick={() => {keep(rows);setPage(page+1);}}>Load more</button>;
+  const loadMore = more && <button ref={next} className="listMore" onClick={() => {keep(rows);setPage(page+1);}}>{translate("Load more")}</button>;
   return {rows,state,loadMore,refresh};
 }
 export default function PagedRecords({path, query = {}, empty, children}: {
   path:string; query?:Record<string,string>; empty:string; children:(rows:Row[]) => React.ReactNode;
 }) {
   const {rows,state,loadMore} = usePagedRecords(path,query);
-  return <>{children(rows)}<Notice state={state}/>{state.data && !rows.length && <Empty>{empty}</Empty>}{loadMore}</>;
+  return <>{children(rows)}<Notice state={state}/>{state.data && !rows.length && <Empty>{translate(empty)}</Empty>}{loadMore}</>;
 }

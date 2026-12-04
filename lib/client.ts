@@ -50,12 +50,12 @@ export async function api(
   body?: Row,
   signal?: AbortSignal,
 ) {
-  const owner = session(),
-    language = query.language === undefined ? currentLanguage() : supportedLanguage(query.language);
+  const owner = session();
+  const language = currentLanguage();
   const attribution = requestAttribution();
   const params = new URLSearchParams({
     ...query,
-    language,
+    language: query.language === undefined ? language : supportedLanguage(query.language),
   });
   const url = new URL(path, API_BASE);
   if (url.origin !== new URL(API_BASE).origin || !url.href.startsWith(API_BASE))
@@ -106,7 +106,9 @@ export async function api(
   if (!r.ok || typeof v !== "object" || !v || (pointsApi ? v.code !== 0 : ![0, 200].includes(code)))
     throw new ApiError(
       code,
-      String(v?.message || v?.msg || "Request failed. Please retry."),
+      (v?.message || v?.msg) === "当前内容不存在或不可用"
+        ? "This content does not exist or is unavailable."
+        : String(v?.message || v?.msg || "Request failed. Please retry."),
     );
   const result = v && "data" in v ? v.data : v;
   if (path === "user/info" && owner && !signal?.aborted)

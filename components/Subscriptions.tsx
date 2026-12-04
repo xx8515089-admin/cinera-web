@@ -1,4 +1,6 @@
 "use client";
+import { currentLanguage } from "../lib/language";
+import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useState } from "react";
 import { api, records, Row, useData } from "../lib/client";
@@ -15,8 +17,8 @@ function subscriptionTimeline(item: Row) {
     const raw = String(item[field] ?? "").trim();
     if (!raw) continue;
     const date = new Date(raw.replace(" ", "T"));
-    return label + " " + (Number.isNaN(date.getTime()) ? raw :
-      date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: /Z$|[+-]\d{2}:?\d{2}$|^\d{4}-\d{2}-\d{2}$/.test(raw) ? "UTC" : undefined }));
+    return translate(label) + " " + (Number.isNaN(date.getTime()) ? raw :
+      date.toLocaleDateString(currentLanguage(), { month: "long", day: "numeric", year: "numeric", timeZone: /Z$|[+-]\d{2}:?\d{2}$|^\d{4}-\d{2}-\d{2}$/.test(raw) ? "UTC" : undefined }));
   }
   return "";
 }
@@ -78,17 +80,17 @@ export default function Subscriptions({
       {state.data && !state.loading && !state.error && ["active", "inactive"].map(group => {
         const items = records(state.data?.[group]);
         return <section key={group}>
-          <h2>{group === "active" ? "Active" : "Inactive"}</h2>
+          <h2>{group === "active" ? translate("Active") : translate("Inactive")}</h2>
           <div className="subscriptionGroup">
-            {items.length === 0 && <p>No {group} subscriptions</p>}
+            {items.length === 0 && <p>{translate(group === "active" ? "No active subscriptions" : "No inactive subscriptions")}</p>}
             {items.map(item => <button className="subscriptionRecord" key={item.orderId} onClick={() => {inspect(item); fail("");}}>
               <span className="subscriptionLogo">
                 <FlutterIcon name="subscriptions_rounded" size={25} />
                 {/^https?:\/\//i.test(logo) && <img key={logo} src={logo} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
               </span>
               <span className="subscriptionCopy">
-                <strong>{state.data?.name || item.name || "Subscription"}</strong>
-                <span>{item.description || item.payName || item.name || "Subscription"}</span>
+                <strong>{state.data?.name || item.name || translate("Subscription")}</strong>
+                <span>{item.description || item.payName || item.name || translate("Subscription")}</span>
                 <small>{subscriptionTimeline(item)}</small>
               </span>
               <span className="subscriptionPrice">{subscriptionPrice(item)}</span>
@@ -97,26 +99,27 @@ export default function Subscriptions({
           </div>
         </section>;
       })}
-      {detail && !action && !options && <Sheet title={detail.name || "Subscription"} variant="subscription" close={()=>inspect(undefined)}>
+      {detail && !action && !options && <Sheet title={detail.name || translate("Subscription")} variant="subscription" close={()=>inspect(undefined)}>
         <p>{detail.description || detail.payName}</p><p>{detail.currency || "USD"} {Number(detail.price||0).toFixed(2)} · {detail.payName}</p>
-        <p>{detail.renewalDate ? "Renews on "+detail.renewalDate : detail.expirationDate ? "Expires on "+detail.expirationDate : detail.purchaseDate ? "Purchased on "+detail.purchaseDate : ""}</p>
-        <button className="row" onClick={()=>{choosePlan(undefined);fail("");showPlans(true);}}>View Plans</button>
-        {+detail.canCancel === 1 && <button className="row" onClick={()=>select({kind:"cancel",order:detail.orderId})}>Unsubscribe</button>}
-        {+detail.canRefund === 1 && <button className="row" onClick={()=>select({kind:"refund",order:detail.orderId})}>Request a Refund</button>}
-        <a href="/legal/subscription_terms.html" target="_blank" rel="noopener">About Subscriptions and Privacy</a>
+        <p>{detail.renewalDate ? translate("Renews on") + " "+detail.renewalDate : detail.expirationDate ? translate("Expires on") + " "+detail.expirationDate : detail.purchaseDate ? translate("Purchased on") + " "+detail.purchaseDate : ""}</p>
+        <button className="row" onClick={()=>{choosePlan(undefined);fail("");showPlans(true);}}>{translate("View Plans")}</button>
+        {+detail.canCancel === 1 && <button className="row" onClick={()=>select({kind:"cancel",order:detail.orderId})}>{translate("Unsubscribe")}</button>}
+        {+detail.canRefund === 1 && <button className="row" onClick={()=>select({kind:"refund",order:detail.orderId})}>{translate("Request a Refund")}</button>}
+        <a href="/legal/subscription_terms.html" target="_blank" rel="noopener">{translate("About Subscriptions and Privacy")}</a>
       </Sheet>}
-      {options && <Sheet title="Available options" variant="subscription" close={()=>{if(!busy) showPlans(false);}}>
+      {options && <Sheet title={translate("Available options")} variant="subscription" close={()=>{if(!busy) showPlans(false);}}>
         <Notice state={plans}/>{records(plans.data?.plans).map(p=><button className="subscriptionTile" key={p.memberId}
           aria-pressed={Number(plan ?? plans.data?.selectedMemberId) === Number(p.memberId)}
           disabled={busy || (Number(p.canSelect)!==1 && p.memberId!==plans.data?.selectedMemberId)}
           onClick={()=>choosePlan(p.memberId)}>{p.title}<small>{p.priceText || p.billingPriceText}</small></button>)}
-        {canChange && <button className="primary" disabled={busy} onClick={changePlan}>Change Subscription</button>}
-        {error && <p role="alert">{error}</p>}
+        {plans.data && !plans.loading && !plans.error && !records(plans.data.plans).length && <p>{translate("No subscription plans available")}</p>}
+        {canChange && <button className="primary" disabled={busy} onClick={changePlan}>{translate("Change Subscription")}</button>}
+        {error && <p role="alert">{translate(error)}</p>}
       </Sheet>}
       {action && (
         <Sheet variant={action.kind === "cancel" ? "confirmation" : "subscription"}
           title={
-            action.kind === "cancel" ? "Cancel Subscription" : "Request Refund"
+            action.kind === "cancel" ? translate("Cancel Subscription") : translate("Request Refund")
           }
           close={() => {
             if (!busy) select(undefined);
@@ -124,14 +127,14 @@ export default function Subscriptions({
         >
           <form onSubmit={submit}>
             {action.kind === "refund" ? (
-              <textarea name="reason" required placeholder="Reason" />
+              <textarea name="reason" required placeholder={translate("Reason")} />
             ) : (
-              <p>Confirm cancellation of your subscription?</p>
+              <p>{translate("Confirm cancellation of your subscription?")}</p>
             )}
-            {error && <p role="alert">{error}</p>}
-            {action.kind === "cancel" && <button type="button" disabled={busy} onClick={() => select(undefined)}>Cancel</button>}
+            {error && <p role="alert">{translate(error)}</p>}
+            {action.kind === "cancel" && <button type="button" disabled={busy} onClick={() => select(undefined)}>{translate("Cancel")}</button>}
             <button className="primary" disabled={busy}>
-              Confirm
+              {translate("Confirm")}
             </button>
           </form>
         </Sheet>

@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { attachHls } from "../lib/hlsPlayback";
@@ -150,7 +151,7 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
   function cancelHold() {clearTimeout(hold.current);}
   useEffect(()=>cancelHold,[]);
   const topShadow=Math.min(1,Math.max(0,(20-camera.y-20*camera.scale)/56));
-  return <dialog className="storyTree" ref={dialog} aria-label="Story tree" onCancel={e=>{e.preventDefault();if(inspect)setInspect(null);else close();}}>
+  return <dialog className="storyTree" ref={dialog} aria-label={translate("Story tree")} onCancel={e=>{e.preventDefault();if(inspect)setInspect(null);else close();}}>
     <div className="treeViewport" ref={viewport}
       onPointerDown={e=>{if(!fingers.current.size){dragged.current=false;travel.current=0;}fingers.current.set(e.pointerId,local(e));
         (e.target as Element).setPointerCapture(e.pointerId);if(fingers.current.size>1){dragged.current=true;cancelHold();}}}
@@ -177,25 +178,25 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
               if(e.detail && dragged.current)return;
               const dest=sceneDestination(doc,n.id,storageKey,allEdges,pub);
               if(dest)replay(dest);else setInspect(n);
-            }}><SceneArt node={n} pub={pub} source={source}/>{n.type==="ending" && <small>ENDING</small>}
+            }}><SceneArt node={n} pub={pub} source={source}/>{n.type==="ending" && <small>{translate("ENDING")}</small>}
             <span className="treeCaption">{(chapter>=0 || branch>=0) && <span>{branch>=0 && branch<26
-              ? String.fromCharCode(65+branch) : "Episode "+String(doc.chapters[chapter]?.number || chapter+1).padStart(2,"0")}</span>}
+              ? String.fromCharCode(65+branch) : translate("Episode") + " "+String(doc.chapters[chapter]?.number || chapter+1).padStart(2,"0")}</span>}
               <b>{n.title}</b></span></button>;})}
       </div>
     </div>
     <div className="treeTopShadow" aria-hidden="true" style={{opacity:topShadow}}/>
-    <header><div className="treeToolbar" role="group" aria-label="Story tree controls">
-      <button onClick={close} aria-label={ending?"Back to ending":"Back to player"}><FlutterIcon name="caretLeft" size={21} /></button>
-      <button onClick={fit} disabled={!scenes.length} aria-label="View whole tree"><FlutterIcon name="arrowsOutSimple" size={21} /></button>
-      <button onClick={focus} disabled={!point} aria-label="Locate current scene"><FlutterIcon name="crosshairSimple" size={21} /></button>
-    </div><small>STORY TREE</small><h2>{title}</h2><p>{scenes.length}/{nodes.length} Scenes Discovered. {sync}</p></header>
-    <footer><span>Your Explored Paths<br/></span>Drag · Pinch to Explore</footer>
+    <header><div className="treeToolbar" role="group" aria-label={translate("Story tree controls")}>
+      <button onClick={close} aria-label={ending?translate("Back to ending"):translate("Back to player")}><FlutterIcon name="caretLeft" size={21} /></button>
+      <button onClick={fit} disabled={!scenes.length} aria-label={translate("View whole tree")}><FlutterIcon name="arrowsOutSimple" size={21} /></button>
+      <button onClick={focus} disabled={!point} aria-label={translate("Locate current scene")}><FlutterIcon name="crosshairSimple" size={21} /></button>
+    </div><small>{translate("STORY TREE")}</small><h2>{title}</h2><p>{scenes.length}/{nodes.length} {translate("Scenes Discovered.")} {translate(sync)}</p></header>
+    <footer><span>{translate("Your Explored Paths")}<br/></span>{translate("Drag · Pinch to Explore")}</footer>
     {inspect && <div className="treeInspect" role="dialog" aria-label={inspect.title}><article>
       <div className="treeInspectArt"><SceneArt node={inspect} pub={pub} source={source}/></div>
-      <div><small>{inspect.id===current ? "CURRENT" : "DISCOVERED"} {inspect.type==="ending" ? "ENDING" : "SCENE"}</small>
+      <div><small>{inspect.id===current ? translate("CURRENT") : translate("DISCOVERED")} {inspect.type==="ending" ? translate("ENDING") : translate("SCENE")}</small>
         <h3>{inspect.title}</h3>
-        {!sceneDestination(doc,inspect.id,storageKey,allEdges,pub) && <p>Play again from the beginning to explore a different path.</p>}
-        <button autoFocus onClick={()=>setInspect(null)}>Back to tree</button>
+        {!sceneDestination(doc,inspect.id,storageKey,allEdges,pub) && <p>{translate("Play again from the beginning to explore a different path.")}</p>}
+        <button autoFocus onClick={()=>setInspect(null)}>{translate("Back to tree")}</button>
       </div></article></div>}
   </dialog>;
 }

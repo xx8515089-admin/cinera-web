@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
 import { attributionHeaders, requestAttribution, fillMissingChannel } from "../lib/attribution";
 import { currentLanguage, languageOptions } from "../lib/language";
@@ -32,8 +33,8 @@ import { setContentCollected } from "../lib/contentCollection";
 import { readHistory } from "../lib/history";
 function LoginField({name, children, ...input}: React.InputHTMLAttributes<HTMLInputElement> & {name:string}) {
   return <div className="loginField" data-filled={!!input.value}>
-    <label htmlFor={"login-" + name}>{name}</label>
-    <div><input {...input} id={"login-" + name} placeholder={name} required />{children}</div>
+    <label htmlFor={"login-" + name}>{translate(name)}</label>
+    <div><input {...input} id={"login-" + name} placeholder={translate(name)} required />{children}</div>
   </div>;
 }
 export function Login({ close, success = close }: { close: () => void; success?: () => void }) {
@@ -174,53 +175,49 @@ export function Login({ close, success = close }: { close: () => void; success?:
   }
   return createPortal(
     <Sheet variant="login" backAction={step !== "email" ? previousStep : undefined}
-      title={
-        {
+      title={translate({
           email: "Welcome",
           new: "Create Account",
           login: "Welcome Back",
           reset: "Reset Password",
-        }[step] || ""
-      }
+        }[step] || "")}
       close={close}
     >
       <p>
-        {
-          {
+        {translate({
             email: "Enter your email to continue",
             new: "Create a password to start watching",
             login: "Sign in to continue watching",
             reset: "Set a password to log in",
-          }[step]
-        }
+          }[step] ?? "")}
       </p>
       <form className="loginForm" onSubmit={submit}>
         <LoginField name="Email" type="email" autoComplete="email" disabled={step !== "email"}
           value={email} onChange={e => emailSet(e.target.value.trim())} />
         {step !== "email" && <LoginField name="Password" type={visible ? "text" : "password"}
           autoComplete={step === "login" ? "current-password" : "new-password"} value={pw} onChange={e => password(e.target.value)}>
-          <button type="button" aria-label={visible ? "Hide password" : "Show password"} aria-pressed={visible} onClick={() => reveal(!visible)}>
+          <button type="button" aria-label={visible ? translate("Hide password") : translate("Show password")} aria-pressed={visible} onClick={() => reveal(!visible)}>
             <FlutterIcon name={visible ? "visibility_rounded" : "visibility_off_rounded"} size={19} />
           </button>
         </LoginField>}
-        {step === "login" && <button className="loginForgot" type="button" onClick={() => {say("");set("reset");}}>Forgot Password?</button>}
+        {step === "login" && <button className="loginForgot" type="button" onClick={() => {say("");set("reset");}}>{translate("Forgot Password?")}</button>}
         {step === "reset" && <LoginField name="Verification Code" autoComplete="one-time-code" value={code} onChange={e => codeSet(e.target.value)}>
           <button type="button" disabled={busy || remaining > 0} onClick={async () => {
             lock(true);
             try { await api("user/sendVerifyCode", {}, {email}); countdown(60); say("Verification code sent"); }
             catch (e) { say((e as Error).message); }
             finally { lock(false); }
-          }}>{remaining ? remaining + "s" : "Send"}</button>
+          }}>{remaining ? remaining + "s" : translate("Send")}</button>
         </LoginField>}
-        <button className="primary" disabled={busy || !canSubmit}>{busy || waitingForProvider ? <span className="loginPending" role="status" aria-label="Signing in"><span className="spinner" /></span> : label[step]}</button>
+        <button className="primary" disabled={busy || !canSubmit}>{busy || waitingForProvider ? <span className="loginPending" role="status" aria-label={translate("Signing in")}><span className="spinner" /></span> : translate(label[step])}</button>
       </form>
-      {msg && <p role="status">{msg}</p>}
+      {msg && <p role="status">{translate(msg)}</p>}
       {step === "email" && <>
-      <div className="loginDivider">or</div>
+      <div className="loginDivider">{translate("or")}</div>
       <div className="loginSocial">
         <GoogleLoginButton disabled={busy} onStart={startProvider} onCredential={credential=>socialLogin("google", credential)} onError={providerError} />
         <FacebookLoginButton disabled={busy} onStart={startProvider} onCredential={credential=>socialLogin("facebook", credential)} onError={providerError} /></div></>}
-      <p className="loginTerms">By continuing, you agree to our <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">Terms of Service</a> and <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">Privacy Policy</a></p>
+      <p className="loginTerms">{translate("By continuing, you agree to our")} <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">{translate("Terms of Service")}</a> {translate("and")} <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">{translate("Privacy Policy")}</a></p>
     </Sheet>, document.body
   );
 }
@@ -241,10 +238,10 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
   const [failedAvatar, setFailedAvatar] = useState("");
   const expiry = String(info.memberDate ?? info.memberExpireTime ?? info.memberExpireAt ?? info.vipExpireTime ?? info.vipExpireAt ?? info.subscriptionExpireTime ?? info.subscriptionExpireAt ?? "").trim();
   const date = new Date(expiry);
-  const until = expiry && (Number.isNaN(+date) ? expiry : date.toLocaleDateString("en-US", {month:"long",day:"numeric",year:"numeric"}));
+  const until = expiry && (Number.isNaN(+date) ? expiry : date.toLocaleDateString(currentLanguage(), {month:"long",day:"numeric",year:"numeric"}));
   return (
     <div className="me">
-      <h3>Me</h3>
+      <h3>{translate("Me")}</h3>
       <div className="profile">
         {session() ? (
           <>
@@ -253,8 +250,8 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
                 ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)}/>
                 : (info.nickname || "User")[0].toUpperCase()}
             </div>
-            <b className="meNickname">{info.nickname || "User"}</b>
-            <button className="meCoinBalance" aria-label={"Recharge coins, balance " + (info.balance ?? 0)} onClick={() => go("/store/coin")}>
+            <b className="meNickname">{info.nickname || translate("User")}</b>
+            <button className="meCoinBalance" aria-label={translate("Recharge coins, balance") + " " + (info.balance ?? 0)} onClick={() => go("/store/coin")}>
               <StoreCoinArt size={22}/>
               <span>{info.balance ?? 0}</span>
               <img src="/images/add.png" width="24" height="24" alt=""/>
@@ -262,19 +259,19 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
           </>
         ) : (
           <button className="primary" onClick={login}>
-            Sign In
+            {translate("Sign In")}
           </button>
         )}
       </div>
       <button className="member" onClick={() => go("/store/member")}>
         <img className="memberCrown" src="/images/ic_crown.png" alt="" />
-        <h2>Unlimited Drama</h2>
+        <h2>{translate("Unlimited Drama")}</h2>
         <p>
           {isMember(info)
-            ? (until ? "Member active until " + until : "Member active")
-            : "Enjoy exclusive series, movies and more."}
+            ? (until ? translate("Member active until") + " " + until : translate("Member active"))
+            : translate("Enjoy exclusive series, movies and more.")}
         </p>
-        <b>JOIN NOW</b>
+        <b>{translate("JOIN NOW")}</b>
       </button>
       <div className="menu">
         {menu.map(([id, title]) => (
@@ -286,17 +283,17 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
                 else go("/me/" + id);
               }}
             >
-              {title}
+              {translate(title)}
               <img width="16" src="/images/arrow-right2.png" alt="" />
             </button>
           ))}
-        {session() && <button className="meSignOut" onClick={() => set(true)}>Sign Out</button>}
+        {session() && <button className="meSignOut" onClick={() => set(true)}>{translate("Sign Out")}</button>}
       </div>
       {feedback && <FeedbackSheet info={info} close={()=>showFeedback(false)}/>}
       {confirm && (
-        <Sheet variant="confirmation" title="Sign Out" close={() => set(false)}>
-          <p>Are you sure you want to sign out?</p>
-          <button onClick={() => set(false)}>Cancel</button>
+        <Sheet variant="confirmation" title={translate("Sign Out")} close={() => set(false)}>
+          <p>{translate("Are you sure you want to sign out?")}</p>
+          <button onClick={() => set(false)}>{translate("Cancel")}</button>
           <button
             className="primary"
             onClick={() => {
@@ -304,7 +301,7 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
               set(false);
             }}
           >
-            Sign Out
+            {translate("Sign Out")}
           </button>
         </Sheet>
       )}
@@ -348,22 +345,22 @@ function BindEmailSheet({close, bound}: {close: () => void; bound: (email: strin
     catch (e) { setMessage((e as Error).message); }
     finally { setPending(null); }
   }
-  return <Sheet title="Bind Email" variant="login" close={() => {if (!pending) close();}}>
-    <p>Enter your email to bind to this account</p>
+  return <Sheet title={translate("Bind Email")} variant="login" close={() => {if (!pending) close();}}>
+    <p>{translate("Enter your email to bind to this account")}</p>
     <form className="loginForm bindEmailForm" onSubmit={bind}>
       <LoginField name="Email" type="email" autoComplete="email" value={email} disabled={!!pending}
         onChange={e => {setEmail(e.target.value.trim()); setCode(""); setSentTo(""); setMessage("");}} />
       <LoginField name="Verification Code" inputMode="numeric" autoComplete="one-time-code" value={code}
         onChange={e => setCode(e.target.value)} disabled={pending === "bind"}>
         <button type="button" onClick={send} disabled={!validEmail || !!pending || remaining > 0}>
-          {remaining ? remaining + "s" : pending === "send" ? "Sending" : sentTo ? "Resend" : "Send"}
+          {remaining ? remaining + "s" : pending === "send" ? translate("Sending") : sentTo ? translate("Resend") : translate("Send")}
         </button>
       </LoginField>
-      <button className="primary" disabled={!canBind}>{pending === "bind" ? "Binding..." : "Bind Email"}</button>
-      {message && <p role="status">{message}</p>}
+      <button className="primary" disabled={!canBind}>{pending === "bind" ? translate("Binding...") : translate("Bind Email")}</button>
+      {message && <p role="status">{translate(message)}</p>}
     </form>
     {codeSentNotice && <div className="codeSentNotice" role="status" popover="manual" ref={notice}>
-      <FlutterIcon name="check_rounded" size={16} />Verification code sent
+      <FlutterIcon name="check_rounded" size={16} />{translate("Verification code sent")}
     </div>}
   </Sheet>;
 }
@@ -399,13 +396,13 @@ export function ProfilePage({
     <>
       {(id === "subscriptions" || id === "orders") ? (
         <header className="bar accountListBar">
-          <button aria-label="Back" onClick={back}><FlutterIcon name="arrow_back_ios_new_rounded" size={20} /></button>
-          <strong>{id === "orders" ? "Order Management" : "Subscription Management"}</strong>
+          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name="arrow_back_ios_new_rounded" size={20} /></button>
+          <strong>{id === "orders" ? translate("Order Management") : translate("Subscription Management")}</strong>
         </header>
-      ) : <Head title={menu.find((m) => m[0] === id)?.[1] || ""} />}
+      ) : <Head title={translate(menu.find((m) => m[0] === id)?.[1] || "")} />}
       {denied ? (
         <button className="primary" onClick={login}>
-          Sign In
+          {translate("Sign In")}
         </button>
       ) : (
         <>
@@ -432,14 +429,14 @@ export function ProfilePage({
                     dispatchEvent(new Event("languagechange"));
                   }}
                 >
-                  <span>{v}{translation && <small>{translation}</small>}</span>{language === k && <FlutterIcon name="check_rounded" size={18} />}
+                  <span>{v}{translation && <small>{translate(translation)}</small>}</span>{language === k && <FlutterIcon name="check_rounded" size={18} />}
                 </button>
               ))}
             </div>
           )}
           {id === "account" && <div className="accountGroup">
-            <button disabled={infoLoading || !!(boundEmail || info.bindEmail)} onClick={() => {say("");showBinding(true);}}>Bind Email <span>{boundEmail || info.bindEmail || <FlutterIcon name="caretRight" size={16} />}</span></button>
-            <button onClick={()=>confirmDelete(true)}>Delete Account</button>
+            <button disabled={infoLoading || !!(boundEmail || info.bindEmail)} onClick={() => {say("");showBinding(true);}}>{translate("Bind Email")} <span>{boundEmail || info.bindEmail || <FlutterIcon name="caretRight" size={16} />}</span></button>
+            <button onClick={()=>confirmDelete(true)}>{translate("Delete Account")}</button>
           </div>}
           {binding && <BindEmailSheet close={() => showBinding(false)} bound={email => {
             saveEmail(email); showBinding(false); say("Email bound successfully");
@@ -448,15 +445,15 @@ export function ProfilePage({
             <>
               {deleting && (
                 <Sheet variant="confirmation"
-                  title="Delete Account"
+                  title={translate("Delete Account")}
                   close={() => {
                     if (!busy) confirmDelete(false);
                   }}
                 >
                   <p>
-                    This action is irreversible. All your data, including watch history, coins, and subscriptions will be permanently deleted.
+                    {translate("This action is irreversible. All your data, including watch history, coins, and subscriptions will be permanently deleted.")}
                   </p>
-                  <button onClick={() => confirmDelete(false)}>Cancel</button>
+                  <button onClick={() => confirmDelete(false)}>{translate("Cancel")}</button>
                   <button
                     disabled={busy}
                     onClick={async () => {
@@ -473,7 +470,7 @@ export function ProfilePage({
                       }
                     }}
                   >
-                    Delete
+                    {translate("Delete")}
                   </button>
                 </Sheet>
               )}
@@ -483,7 +480,7 @@ export function ProfilePage({
           {(id === "orders" || id === "coins") && <AccountRecords coins={id === "coins"} info={info}/>}
         </>
       )}
-      {!binding && msg && <p role="status">{msg}</p>}
+      {!binding && msg && <p role="status">{translate(msg)}</p>}
     </>
   );
 }
@@ -494,7 +491,7 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
   const [collectionType, setCollectionType] = useState("2");
   return (
     <div className="library">
-      <h3>My List</h3>
+      <h3>{translate("My List")}</h3>
       <div className="tabs">
         {libraryTabs.map((tab, i) => (
           <button
@@ -507,7 +504,7 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
               })
             }
           >
-            {tab}
+            {translate(tab)}
           </button>
         ))}
       </div>
@@ -524,11 +521,11 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
       >
         {libraryTabs.map((tab, i) => (
           <div className="libraryPanel" key={tab} aria-hidden={active !== i} inert={active !== i}>
-          {tab === "Collect" && session() && <div className="tabs" aria-label="Collection type">
+          {tab === "Collect" && session() && <div className="tabs" aria-label={translate("Collection type")}>
             {["Short Dramas", "Audio Dramas", "Interactive Stories"].map((label, n) => {
               const type = String(n + 2);
               return <button key={type} className={collectionType === type ? "on" : ""}
-                aria-pressed={collectionType === type} onClick={() => setCollectionType(type)}>{label}</button>;
+                aria-pressed={collectionType === type} onClick={() => setCollectionType(type)}>{translate(label)}</button>;
             })}
           </div>}
           <LibraryPanel
@@ -614,18 +611,18 @@ function LibraryPanel({
           <div className="libraryTools">
             <span>
               {editing
-                ? selected.length + " Selected"
-                : items.length + (contentList ? " In The List" : " Short Dramas In The List")}
+                ? selected.length + " " + translate("Selected")
+                : items.length + (contentList ? " " + translate("In The List") : " " + translate("Short Dramas In The List"))}
             </span>
             <button
-              aria-label={editing ? "Done" : "Edit"}
+              aria-label={editing ? translate("Done") : translate("Edit")}
               onClick={() => {
                 edit(!editing);
                 choose([]);
               }}
             >
               {editing ? (
-                "Done"
+                translate("Done")
               ) : (
                 <img src="/images/edit.png" width="16" alt="" />
               )}
@@ -675,16 +672,16 @@ function LibraryPanel({
                       <small>
                         {+i.itemType !== 4 && percent + "% · "}
                         {i.episodeName ||
-                          "Episode " + (Number(i.episode || 0) + 1)}
+                          translate("Episode") + " " + (Number(i.episode || 0) + 1)}
                       </small>
                       {+i.itemType !== 4 && <progress max="100" value={percent} />}
                       {i.viewedAt && (
                         <small>
                           {days === 0
-                            ? "Viewed Today"
+                            ? translate("Viewed Today")
                             : days === 1
-                              ? "Viewed Yesterday"
-                              : "Viewed " + days + " Days Ago"}
+                              ? translate("Viewed Yesterday")
+                              : translate("Viewed") + " " + days + " " + translate("Days Ago")}
                         </small>
                       )}
                     </span>
@@ -698,15 +695,15 @@ function LibraryPanel({
             <div className="libraryEditBar">
               <button type="button" aria-pressed={selected.length === items.length} disabled={busy}
                 onClick={() => choose(selected.length === items.length ? [] : items.map(i=>i.itemType + ":" + i.itemKey))}>
-                <span aria-hidden="true">{selected.length === items.length && <FlutterIcon name="check_rounded" size={14}/>}</span>Select All
+                <span aria-hidden="true">{selected.length === items.length && <FlutterIcon name="check_rounded" size={14}/>}</span>{translate("Select All")}
               </button>
               <button className="libraryRemove" disabled={busy || !selected.length} onClick={remove}>
                 {busy ? <span className="deleteSpinner" aria-hidden="true" /> : <FlutterIcon name="delete_outline_rounded" size={16} />}
-                {busy ? "Deleting..." : selected.length ? "Delete (" + selected.length + ")" : "Delete"}
+                {busy ? translate("Deleting...") : selected.length ? translate("Delete") + " (" + selected.length + ")" : translate("Delete")}
               </button>
             </div>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{translate(error)}</p>}
         </>
       )}
       {!items.length && !r.loading && !r.error && (
@@ -714,20 +711,20 @@ function LibraryPanel({
           <img src="/images/empty.png" width="54" height="52" alt="" />
           <strong>
             {!session() && tab !== "History"
-              ? "Sign in to view your list"
-              : "No saved series"}
+              ? translate("Sign in to view your list")
+              : translate("No saved series")}
           </strong>
           <span>
             {!session() && tab !== "History"
-              ? "Your collect and like list will appear here."
-              : "Go To Chapter Details — Add To\nFavorites"}
+              ? translate("Your collect and like list will appear here.")
+              : translate("Go To Chapter Details — Add To Favorites")}
           </span>
           <button
             onClick={
               !session() && tab !== "History" ? login : () => go("/discover")
             }
           >
-            {!session() && tab !== "History" ? "Sign In" : "Go to Read"}
+            {!session() && tab !== "History" ? translate("Sign In") : translate("Go to Read")}
           </button>
         </div>
       )}

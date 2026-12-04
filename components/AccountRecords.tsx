@@ -1,4 +1,6 @@
 "use client";
+import { currentLanguage } from "../lib/language";
+import { translate } from "../lib/messages";
 import { useState } from "react";
 import { api, Row, truth } from "../lib/client";
 import StoreCoinArt from "./StoreCoinArt";
@@ -19,21 +21,21 @@ export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string
     } catch(e) {fail((e as Error).message);}
     finally {lock(false);}
   }
-  return <Sheet variant="feedback" title={orderId === undefined ? "Feedback" : "Order Feedback"} close={() => {if(!busy) close();}}>
+  return <Sheet variant="feedback" title={orderId === undefined ? translate("Feedback") : translate("Order Feedback")} close={() => {if(!busy) close();}}>
     <form onSubmit={submit} className="feedbackForm">
-      <label className="feedbackField"><span>Email Address</span><input type="email" required value={email} autoComplete="email"
-        onChange={e => setEmail(e.target.value)} placeholder="Email Address" /></label>
-      <label className="feedbackField"><span>Feedback Content</span><textarea required value={content}
-        onChange={e => setContent(e.target.value)} placeholder="Feedback Content" /></label>
-      {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{busy ? "Submitting..." : "Submit"}</button>
+      <label className="feedbackField"><span>{translate("Email Address")}</span><input type="email" required value={email} autoComplete="email"
+        onChange={e => setEmail(e.target.value)} placeholder={translate("Email Address")} /></label>
+      <label className="feedbackField"><span>{translate("Feedback Content")}</span><textarea required value={content}
+        onChange={e => setContent(e.target.value)} placeholder={translate("Feedback Content")} /></label>
+      {error && <p role="alert">{translate(error)}</p>}
+      <button className="primary" disabled={busy}>{busy ? translate("Submitting...") : translate("Submit")}</button>
     </form></Sheet>;
 }
 function orderTitle(row:Row) {
-  if (Number(row.coin)>0) return row.coin+" Coins Package";
+  if (Number(row.coin)>0) return row.coin+" "+translate("Coins Package");
   if (row.memberId>0 || truth(row.member) || (Number(row.type)===2 && row.coin==null))
-    return "Prime Member "+({1:"Monthly",2:"Annual"}[Number(row.memberType)] ?? "Member");
-  return "Order";
+    return [translate("Prime Member"), translate(({1:"Monthly", 2:"Annual"})[Number(row.memberType)] ?? "")].filter(Boolean).join(" ");
+  return translate("Order");
 }
 export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
   const [order,feedback] = useState<string>();
@@ -43,11 +45,11 @@ export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
       const date = new Date(raw);
       const amount = Number(r.coin ?? 0);
       return <div className="recordLine" key={String(r.id ?? r.orderId ?? i)+":"+i}>
-        <div><strong>{coins ? [r.recordInfo,r.description,r.source,r.dramaName,r.skitName].find(v=>String(v??"").trim()) || "Coin record" : orderTitle(r)}</strong>
-        <small>{Number.isNaN(+date) ? raw : date.toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"})}</small></div>
+        <div><strong>{coins ? [r.recordInfo,r.description,r.source,r.dramaName,r.skitName].find(v=>String(v??"").trim()) || translate("Coin record") : orderTitle(r)}</strong>
+        <small>{Number.isNaN(+date) ? raw : date.toLocaleDateString(currentLanguage(),{month:"long",day:"numeric",year:"numeric"})}</small></div>
         {coins ? <b className="coinRecordAmount">{amount>0 ? "+" : ""}{amount}<StoreCoinArt size={20}/></b> :
         <><b>{r.money == null ? "-" : "$"+Number(r.money).toFixed(2)+" USD"}</b>
-        <button aria-label="Order feedback" onClick={()=>feedback(String(r.orderId ?? ""))}><img src="/images/question2.png" alt=""/></button></>}
+        <button aria-label={translate("Order feedback")} onClick={()=>feedback(String(r.orderId ?? ""))}><img src="/images/question2.png" alt=""/></button></>}
       </div>;
     })}</PagedRecords>{order !== undefined && <FeedbackSheet info={info} orderId={order} close={()=>feedback(undefined)}/>}</div>;
 }

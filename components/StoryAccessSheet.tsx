@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { currentLanguage } from "../lib/language";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, records, Row, session } from "../lib/client";
@@ -15,21 +16,30 @@ export function nodeAccess(node?: Row) {
 }
 
 export function branchLabel(label: string, node?: Row) {
-  if (node?.earlyAccess === 1) label += " · Early access";
+  if (node?.earlyAccess === 1) label += " · " + translate("Early access");
   const access = nodeAccess(node);
-  if (access === "purchase") return label + " · " + node!.coin + (node!.coin === 1 ? " coin" : " coins");
+  if (access === "purchase") return label + " · " + node!.coin + " " + translate(node!.coin === 1 ? "coin" : "coins");
   return label;
 }
 
-export default function StoryAccessSheet({ publication, id, title, close, grant, login, coinStore, changed }: {
-  publication: Row; id: string; title: string; close: () => void; grant: (fresh: Row, receipt?: Row) => void;
-  login: () => void; coinStore: (close: () => void) => React.ReactNode; changed: () => void;
+export default function StoryAccessSheet({ publication, id, title, close, grant, login, coinStore, changed, onPurchased }: {
+  publication: Row; id: string; title: string; close: () => void; grant: (fresh: Row) => void;
+  onPurchased: () => void; login: () => void; coinStore: (close: () => void) => React.ReactNode; changed: () => void;
 }) {
   const [quote, setQuote] = useState(publication);
   const [short, setShort] = useState(false);
+  const [balanceNotice, setBalanceNotice] = useState(false);
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!balanceNotice) return;
+    notice.current?.showPopover?.();
+    const timer = window.setTimeout(() => setBalanceNotice(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, [balanceNotice]);
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const purchaseConfirmed = useRef(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const node = records(quote.manifest.document.nodes).find(n => n.id === id);
@@ -44,23 +54,24 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
     setBusy(true);
     const ctl = new AbortController();
     controller.current = ctl;
-    const refresh = async (receipt?: Row) => {
+    const refresh = async () => {
       const fresh = await api("interactive/v1/play/manifest", {itemKey:quote.itemKey,
         publishedReleaseId:quote.publishedReleaseId, capabilities:"hls-fmp4"}, undefined, ctl.signal);
       if (ctl.signal.aborted) return;
       if (fresh.itemKey !== quote.itemKey || fresh.publishedReleaseId !== quote.publishedReleaseId ||
           fresh.manifestHash !== quote.manifestHash || fresh.manifest?.releaseId !== quote.publishedReleaseId) return changed();
       const target = records(fresh.manifest.document.nodes).find(n => n.id === id);
-      if (!target) return changed();
+      if (!target && !purchaseConfirmed.current) return changed();
       setQuote(fresh);
-      if (nodeAccess(target) === "allowed") return grant(fresh, receipt);
+      if (nodeAccess(target) === "allowed") return grant(fresh);
+      if (purchaseConfirmed.current) throw Error("Could not refresh branch access.");
       if (nodeAccess(target) === "unknown") throw Error("Unable to verify branch access. Please retry.");
       if (nodeAccess(target) === "login" && session()) throw Error("Sign-in access could not be confirmed. Please retry.");
       return target;
     };
     let purchasePending = false;
     try {
-      if (refreshOnly || error || access !== "purchase") {
+      if (refreshOnly || purchaseConfirmed.current || error || access !== "purchase") {
         fail("");
         await refresh();
         return;
@@ -79,15 +90,20 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
           result.chargedCoins < 0 || (result.alreadyUnlocked === true && result.chargedCoins !== 0))
         throw Error("Could not confirm branch purchase.");
       purchasePending = false;
+      purchaseConfirmed.current = true;
+      onPurchased();
       window.dispatchEvent(new Event("walletchange"));
-      await refresh(result);
+      await refresh();
     } catch (e) {
       if (ctl.signal.aborted) return;
       if (e instanceof ApiError && Math.abs(e.code) === 401) login();
       else if (e instanceof ApiError && Math.abs(e.code) === 403) {
         try { await refresh(); } catch { if (!ctl.signal.aborted) fail("Could not refresh branch access."); }
-      } else if (e instanceof ApiError && Math.abs(e.code) === 402) setShort(true);
-      else if (e instanceof ApiError && [404,409].includes(Math.abs(e.code))) changed();
+      } else if (e instanceof ApiError && Math.abs(e.code) === 402) {
+        setBalanceNotice(true);
+        setShort(true);
+      }
+      else if (e instanceof ApiError && [404,409].includes(Math.abs(e.code)) && !purchaseConfirmed.current) changed();
       else if (purchasePending && (!(e instanceof ApiError) || Math.abs(e.code) >= 500 || [408,429].includes(Math.abs(e.code)))) {
         // An interrupted payment may already have settled. Refresh access before offering another purchase.
         try {
@@ -103,6 +119,7 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
     }
   }
   function closeStore() {
+    setBalanceNotice(false);
     setShort(false);
     window.dispatchEvent(new Event("walletchange"));
     void confirm(true);
@@ -115,16 +132,18 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
     window.addEventListener("pageshow", onReturn);
     return () => window.removeEventListener("pageshow", onReturn);
   }, [short]);
-  if (short) return <Sheet key="store" variant="coinStore" title="Top up coins" close={closeStore}>
+  if (short) return <Sheet key="store" variant="coinStore" title={translate("Top up coins")} close={closeStore}>
     {coinStore(closeStore)}
+    {balanceNotice && <div ref={notice} className="codeSentNotice" popover="manual" role="status">{translate("Not enough coins to unlock this branch.")}</div>}
   </Sheet>;
-  return <Sheet key="branch" variant="segment" title={access === "login" ? "Sign in to watch for free" : "Unlock this branch"}
+  return <Sheet key="branch" variant="segment" title={access === "login" ? translate("Sign in to watch for free") : translate("Unlock this branch")}
     close={() => {if (!inFlight.current) close();}}>
     {title && <p>{title}</p>}
-    {price !== undefined && <div className="segmentPrice">Branch price <strong><StoreCoinArt size={22}/>{price} {price === 1 ? "coin" : "coins"}</strong></div>}
-    {error && <p role="alert">{error}</p>}
-    <button className="segmentAction" data-primary={!signIn} disabled={busy} onClick={() => void confirm()}>
-      {error || access === "unknown" || (!signIn && access === "login") ? "Retry" : signIn ? "Sign in" : "Unlock"}
+    {price !== undefined && <div className="segmentPrice">{translate("Branch price")} <strong><StoreCoinArt size={22}/>{price} {price === 1 ? translate("coin") : translate("coins")}</strong></div>}
+    {error && <p role="alert">{translate(error)}</p>}
+    <button className="segmentAction" data-primary={!signIn} disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
+      {busy ? <span className="loginPending" role="status" aria-label={translate("Checking branch access")}><span className="spinner" /></span>
+        : error || access === "unknown" || (!signIn && access === "login") ? translate("Retry") : signIn ? translate("Sign in") : translate("Unlock")}
     </button>
   </Sheet>;
 }

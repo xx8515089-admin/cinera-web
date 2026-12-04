@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { useRef, useState } from "react";
 import { api, ApiError, session, type Row } from "../lib/client";
 import { requestAttribution } from "../lib/attribution";
@@ -43,20 +44,20 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
     }
   }
   const count = totals.ratingCount;
-  return <section className="storyRating" aria-label="Story ratings">
+  return <section className="storyRating" aria-label={translate("Story ratings")}>
     <div className="storyRatingStats">
-      {detail.score != null && <span>Story score <strong>{detail.score}</strong></span>}
-      <span>{totals.userAverageScore == null ? "No user ratings yet" : <>User rating <strong>{totals.userAverageScore} / 5</strong></>}
-        {Number.isInteger(count) && <> · {count} {count === 1 ? "rating" : "ratings"}</>}</span>
+      {detail.score != null && <span>{translate("Story score")} <strong>{detail.score}</strong></span>}
+      <span>{totals.userAverageScore == null ? translate("No user ratings yet") : <>{translate("User rating")} <strong>{totals.userAverageScore} / 5</strong></>}
+        {Number.isInteger(count) && <> · {count} {count === 1 ? translate("rating") : translate("ratings")}</>}</span>
     </div>
-    <div className="storyRatingStars" role="group" aria-label="Your rating" aria-busy={busy}>
-      <span>Your rating</span>
+    <div className="storyRatingStars" role="group" aria-label={translate("Your rating")} aria-busy={busy}>
+      <span>{translate("Your rating")}</span>
       {[1, 2, 3, 4, 5].map(value => <button key={value} type="button" disabled={busy}
-        aria-label={value + (value === 1 ? " star" : " stars")} aria-pressed={value === myScore}
+        aria-label={value + (value === 1 ? " " + translate("star") : " " + translate("stars"))} aria-pressed={value === myScore}
         onClick={() => void rate(value)}>
         <FlutterIcon size={23} name={value <= (myScore ?? 0) ? "star_rounded" : "star_border_rounded"} />
       </button>)}
     </div>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{translate(error)}</p>}
   </section>;
 }

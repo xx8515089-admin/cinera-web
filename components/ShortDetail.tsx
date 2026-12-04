@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { back, type Row } from "../lib/client";
@@ -74,14 +75,14 @@ export default function ShortDetail({
       {playing && <div className="inlinePreview">{preview}</div>}
       <button
         className="detailBack"
-        aria-label="Back"
+        aria-label={translate("Back")}
         onClick={() => (playing ? showPreview(false) : back())}
       >
         <img src="/images/CaretLeft.png" width="24" alt="" />
       </button>
       <button
         className="previewPlay"
-        aria-label="Preview"
+        aria-label={translate("Preview")}
         disabled={!preview}
         onClick={() => showPreview(true)}
       >
@@ -136,12 +137,12 @@ export default function ShortDetail({
             ))}
           </div>
           <p>{detail.description}</p>
-          {error && <small role="alert">{error}</small>}
+          {error && <small role="alert">{translate(error)}</small>}
         </div>
       </div>
       <button
         className={"collectBadge" + (pinned ? " pinned" : "")}
-        aria-label="Collect"
+        aria-label={translate("Collect")}
         aria-pressed={saved}
         disabled={busy}
         onClick={collect}
@@ -154,7 +155,7 @@ export default function ShortDetail({
             alt=""
           />
         </b>
-        {!pinned && "Collect"}
+        {!pinned && translate("Collect")}
         {!pinned && detail.collectCount > 0 && (
           <small>
             {Intl.NumberFormat("en", { notation: "compact" }).format(
@@ -165,9 +166,9 @@ export default function ShortDetail({
       </button>
       <div className="detailFooter">
         <button disabled={!episodes.length} onClick={() => watch()}>
-          Watch now
+          {translate("Watch now")}
         </button>
-        <button onClick={() => showSheet(true)}>Episodes</button>
+        <button onClick={() => showSheet(true)}>{translate("Episodes")}</button>
       </div>
       {sheet && (
         <EpisodeSheet episodes={episodes} current={currentEpisode} marker={marker} close={() => showSheet(false)} play={watch} />

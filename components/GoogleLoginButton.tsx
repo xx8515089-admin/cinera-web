@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { googleClientId } from "../lib/googleClientId";
@@ -36,7 +37,7 @@ export default function GoogleLoginButton({ disabled, onStart, onCredential, onE
     <Script src="https://accounts.google.com/gsi/client" onReady={()=>setReady(true)} onError={()=>setFailed(true)} />
     <div className="googleLoginSlot">
       <div className="googleLoginControl" ref={target} inert={disabled || !rendered} style={{visibility:rendered ? "visible" : "hidden"}} />
-    {!rendered && <button aria-label="Continue with Google" type="button" disabled={disabled} onClick={()=>
+    {!rendered && <button aria-label={translate("Continue with Google")} type="button" disabled={disabled} onClick={()=>
       onError(!window.isSecureContext ? "Open https://web.cinerapro.com to sign in with Google." :
         failed ? "Google sign-in could not load. Refresh the page and try again." : "Google sign-in is loading. Please try again shortly.")}>
       <img src="/images/google.png" width="24" height="24" alt="" />

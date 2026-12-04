@@ -1,4 +1,6 @@
 "use client";
+import { currentLanguage } from "../lib/language";
+import { translate } from "../lib/messages";
 import ChatImageCard from "./ChatImageCard";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
@@ -255,35 +257,35 @@ export default function Characters({
     ? (messageDay.toDateString() === new Date().toDateString() ? "Today" : stamp.slice(0, 10))
     : "";
   const current = people[Math.min(castIndex,people.length-1)];
-  const balanceButton = <button className="sparkEntry" aria-label={wallet?.unavailable ? "Sparks balance unavailable. Open recharge." : "Recharge Sparks"} onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> <span>{wallet?.value?.toLocaleString("en-US") ?? "—"} Sparks</span></button>;
-  const castHeader = <header className="castHeader"><button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button><div><small>Characters</small><strong>{story.data?.title}</strong></div>{balanceButton}</header>;
+  const balanceButton = <button className="sparkEntry" aria-label={wallet?.unavailable ? translate("Sparks balance unavailable. Open recharge.") : translate("Recharge Sparks")} onClick={sparks}><img src="/images/store/sparks_flame_glossy.webp" alt=""/> <span>{wallet?.value?.toLocaleString(currentLanguage()) ?? "—"} Sparks</span></button>;
+  const castHeader = <header className="castHeader"><button aria-label={translate("Back")} onClick={back}><FlutterIcon name="caretLeft" size={20} /></button><div><small>{translate("Characters")}</small><strong>{story.data?.title}</strong></div>{balanceButton}</header>;
   if (!character && !loading && !error && current) return <section className="castPage">
     <div className="castTrack" ref={castTrack} onScroll={e=>{const i=Math.round(e.currentTarget.scrollLeft/e.currentTarget.clientWidth); if(i!==castIndex){selectCast(i);}}}>
       {people.map((p,i)=><div key={p.id ?? p.characterId}><Cover src={p.cover || p.characterCover}/>
         {i === castIndex && mediaUrl(p.videoCover) && <video aria-hidden="true" muted loop autoPlay playsInline src={mediaUrl(p.videoCover)} poster={mediaUrl(p.cover || p.characterCover)}/>}</div>)}
     </div>
     {castHeader}
-    <section className="castInfo"><div className="castCount">{castIndex+1} / {people.length}<i/>Characters</div><h1>{current.name || current.characterName}</h1>
+    <section className="castInfo"><div className="castCount">{castIndex+1} / {people.length}<i/>{translate("Characters")}</div><h1>{current.name || current.characterName}</h1>
       {Array.isArray(current.tags) && <div className="castTags">{current.tags.filter((tag:unknown)=>typeof tag==="string").map((tag:string,i:number)=><span key={i}>{tag}</span>)}</div>}
       {(current.role || current.characterRole) && <p>{current.role || current.characterRole}</p>}
       {current.description && <button className="castDescription" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{current.description}</button>}
       <div className="castPortraits">{people.map((p,i)=><button key={p.id ?? p.characterId} aria-label={p.name || p.characterName} aria-pressed={castIndex===i}
         onClick={()=>castTrack.current?.scrollTo({left:i*castTrack.current.clientWidth,behavior:"smooth"})}><Cover src={p.cover || p.characterCover}/></button>)}</div>
-      <button className="castChatAction" onClick={()=>go("/characters/"+work+"/"+(current.id ?? current.characterId))}><FlutterIcon name="chatTeardropDots" size={18} /><b>Chat with {current.name || current.characterName}</b><FlutterIcon name="arrowRight" size={19} /></button>
+      <button className="castChatAction" onClick={()=>go("/characters/"+work+"/"+(current.id ?? current.characterId))}><FlutterIcon name="chatTeardropDots" size={18} /><b>{translate("Chat with")} {current.name || current.characterName}</b><FlutterIcon name="arrowRight" size={19} /></button>
     </section>
   </section>;
   return (
     <div className={character ? "conversationPage" : "castPage"} ref={chatPage}>
       {character && !hideArt && <div className="conversationArt" aria-hidden="true"><Cover src={person?.chatBackground || person?.cover || person?.characterCover}/></div>}
-      {character ? <header className="castHeader"><button onClick={back} aria-label="Back"><FlutterIcon name="caretLeft" size={18} /></button><button className="switchCharacter" onClick={()=>showPicker(true)} aria-label="Switch character"><strong>{person?.name || person?.characterName || "Characters"}</strong><FlutterIcon name="keyboard_arrow_down_rounded" size={19} /></button>{balanceButton}</header> : castHeader}
-      {picker && <Sheet title="Your cast" close={()=>showPicker(false)}>{people.map(p=>{
+      {character ? <header className="castHeader"><button onClick={back} aria-label={translate("Back")}><FlutterIcon name="caretLeft" size={18} /></button><button className="switchCharacter" onClick={()=>showPicker(true)} aria-label={translate("Switch character")}><strong>{person?.name || person?.characterName || translate("Characters")}</strong><FlutterIcon name="keyboard_arrow_down_rounded" size={19} /></button>{balanceButton}</header> : castHeader}
+      {picker && <Sheet title={translate("Your cast")} close={()=>showPicker(false)}>{people.map(p=>{
         const id = String(p.id ?? p.characterId);
         return <button className="chatPickerRow" key={id} aria-pressed={id===character} onClick={()=>{showPicker(false); if(id!==character) go("/characters/"+work+"/"+id);}}><Cover src={p.cover || p.characterCover}/>{p.name || p.characterName}</button>;
-      })}</Sheet>}
+      })}{!loading && !error && !people.length && <p>{translate("No characters available yet.")}</p>}</Sheet>}
       <Notice state={{ loading, error, retry: () => reload((n) => n + 1) }} />
-      {!loading && !error && !character && <Empty>No characters available yet.</Empty>}
-      {profile && <Sheet variant="login" title="Before we begin" close={back}>
-        <p>Add your nickname and birthday to start chatting.</p>
+      {!loading && !error && !character && <Empty>{translate("No characters available yet.")}</Empty>}
+      {profile && <Sheet variant="login" title={translate("Before we begin")} close={back}>
+        <p>{translate("Add your nickname and birthday to start chatting.")}</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -309,7 +311,7 @@ export default function Characters({
             name="nickname"
             required
             maxLength={20}
-            placeholder="Nickname"
+            placeholder={translate("Nickname")}
           />
           <input
             type="date"
@@ -323,16 +325,16 @@ export default function Characters({
             }}
           />
           <button disabled={busy} className="primary">
-            Start chatting
+            {translate("Start chatting")}
           </button>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{translate(error)}</p>}
         </form>
       </Sheet>}
       {conversation && (
         <>
           <article className="messages"><div className="messageStack">
             {dayLabel && <small className="chatDate">{dayLabel}</small>}
-            {hasOlder && <button disabled={busy} onClick={earlier}>Earlier messages</button>}
+            {hasOlder && <button disabled={busy} onClick={earlier}>{translate("Earlier messages")}</button>}
             {messages.filter(m=>Number(m.role)!==1).map((m, i) => (
               <div className={+m.role === 2 ? "chatMessage sent" : "chatMessage received"} key={m.id || i}>
                 {m.narration && <small>{m.narration}</small>}
@@ -343,13 +345,13 @@ export default function Characters({
             ))}
             {mode === "CHAT" && !editingOption && messages.at(-1)?.options?.map((v: string,i:number) => (
               <div className="replySuggestion" key={i}>
-                <button aria-label={"Edit suggestion "+(i+1)} disabled={busy || !!error} onClick={()=>{write(v);setEditingOption(true);input.current?.focus();}}><FlutterIcon name="pencilSimple" size={18} /></button>
+                <button aria-label={translate("Edit suggestion") + " "+(i+1)} disabled={busy || !!error} onClick={()=>{write(v);setEditingOption(true);input.current?.focus();}}><FlutterIcon name="pencilSimple" size={18} /></button>
                 <button disabled={busy || !!error} onClick={()=>send(v)}>{v}</button>
-                <button aria-label={"Send suggestion "+(i+1)} disabled={busy || !!error} onClick={()=>send(v)}><FlutterIcon name="arrowUp" size={18} /></button>
+                <button aria-label={translate("Send suggestion") + " "+(i+1)} disabled={busy || !!error} onClick={()=>send(v)}><FlutterIcon name="arrowUp" size={18} /></button>
               </div>
             ))}
             {sendError && <div className="chatStatus" role="status">{sendError}
-              {needsSparks && <button onClick={sparks}>{session() ? "Get Sparks" : "Sign in"}</button>}
+              {needsSparks && <button onClick={sparks}>{session() ? translate("Get Sparks") : translate("Sign in")}</button>}
             </div>}
             </div>
           </article>
@@ -360,9 +362,9 @@ export default function Characters({
               void send(draft);
             }}
           >
-            <div className="composerModes" aria-label="Message mode">
-              <button type="button" aria-pressed={mode === "CHAT"} onClick={()=>setMode("CHAT")}>Chat</button>
-              <button type="button" aria-pressed={mode === "IMAGE"} onClick={()=>setMode("IMAGE")}>Image</button>
+            <div className="composerModes" aria-label={translate("Message mode")}>
+              <button type="button" aria-pressed={mode === "CHAT"} onClick={()=>setMode("CHAT")}>{translate("Chat")}</button>
+              <button type="button" aria-pressed={mode === "IMAGE"} onClick={()=>setMode("IMAGE")}>{translate("Image")}</button>
             </div>
 
             <div className="composerLine"><textarea
@@ -371,11 +373,11 @@ export default function Characters({
               ref={input}
               value={draft}
               onChange={(e) => {write(e.target.value);if(!e.target.value)setEditingOption(false);}}
-              placeholder={mode === "IMAGE" ? "Describe a scene…" : "Message "+(person?.name || person?.characterName || "")+"…"}
+              placeholder={mode === "IMAGE" ? translate("Describe a scene…") : translate("Message") + " "+(person?.name || person?.characterName || "")+"…"}
             />
             <button
               disabled={busy || !!error || !draft.trim()}
-              aria-label={mode === "IMAGE" ? "Generate image" : "Send"}
+              aria-label={mode === "IMAGE" ? translate("Generate image") : translate("Send")}
             >
               <FlutterIcon name="paperPlaneTilt" size={20} />
             </button></div>
@@ -401,7 +403,7 @@ export function CharacterEntry({ work }: { work: string }) {
   return available ? (
     <button className="storyChatEntry" onClick={() => go("/characters/" + work)}>
       <FlutterIcon name="chatTeardropDots" size={20} />
-      AI Chat
+      {translate("AI Chat")}
     </button>
   ) : null;
 }

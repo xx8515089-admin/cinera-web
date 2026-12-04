@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
 import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
@@ -62,9 +63,9 @@ function EndingActions({branchCut, openTree, restart}: {
 
   return <div className="storyEndingActions" data-accepted={selected !== null}>
     {[{label: "Open story tree", action: openTree}, {label: "Restart story", action: restart}].map(({label, action}) =>
-      <button key={label} className="storyChoiceButton" aria-label={label} disabled={selected !== null}
+      <button key={label} className="storyChoiceButton" aria-label={translate(label)} disabled={selected !== null}
         data-selected={selected === label} onClick={() => activate(label, action)}>
-        <EndingActionContent branchCut={branchCut} label={label} />
+        <EndingActionContent branchCut={branchCut} label={translate(label)} />
       </button>
     )}
   </div>;
@@ -73,7 +74,7 @@ function EndingActions({branchCut, openTree, restart}: {
 function ChoiceCountdown({ seconds }: { seconds: number }) {
   const [tick, setTick] = useState({ current: seconds, previous: null as number | null });
   if (tick.current !== seconds) setTick({ current: seconds, previous: tick.current });
-  return <div className="storyCountdown">Choices begin in <strong key={seconds}>
+  return <div className="storyCountdown">{translate("Choices begin in")} <strong key={seconds}>
     {tick.previous !== null && <span className="tickOut" aria-hidden="true">{tick.previous}s</span>}
     <span className="tickIn">{seconds}s</span>
   </strong></div>;
@@ -103,6 +104,17 @@ type Host = Window & {
 };
 type Resume = "loading" | "start" | "continue" | "restart";
 type StoryProps = { membershipExpiry?: string | number; onResume: (mode: Resume) => void; refreshDetail: (mediaId?:string) => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: (action?: () => Promise<void>, cancel?: () => void) => void; detail: Row; scope: string; chapter?: string; playing: boolean };
+function playbackCheckpoint(key: string, chapter: string | undefined, doc: Row) {
+  const latest = readStoryValue<Row | null>(key, null);
+  if (!chapter) return latest;
+  // Chapter bookmarks mark the entrance. Prefer the latest visit when returning
+  // through the same link, including a choice that crossed into another chapter.
+  const nodeId = latest?.engine?.state?.currentNodeId;
+  if (nodeId && (latest?.entryChapter === chapter ||
+      records(doc.nodes).some(node => node.id === nodeId && node.chapterId === chapter))) return latest;
+  return readStoryValue<Row | null>(key + ":chapter:" + chapter, null);
+}
+
 export default function Story(props: StoryProps) {
   const entryKey = props.playing ? new URLSearchParams(location.search).get("entryKey") : null;
   const ids = {
@@ -207,9 +219,12 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   const [sheet, showSheet] = useState(false);
   const gateRef = useRef<typeof gate>(null);
   const resumeChoice = useRef<Row | null>(null);
+  const purchasedChoice = useRef<Row | null>(null);
+  const unlockedTarget = useRef<string | null>(null);
   const checkpointRejected = useRef(false);
   const discardingCheckpoint = useRef(false);
   const modalOpen = useRef(false);
+  const retryProgress = useRef<() => void>(() => {});
   const saveBeforeLeave = useRef<() => void>(() => {});
   const host = () => ref.current?.contentWindow as Host | undefined;
   const prepared = useRef<{ id: string; source: Promise<Awaited<ReturnType<typeof storySource>> | null>; spec: Row } | null>(null);
@@ -223,7 +238,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     let saved;
     try {
       const key = ["story", scope, detail.itemKey, release, hash].join(":");
-      saved = destination ?? JSON.parse(localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) || "null");
+      saved = destination ?? playbackCheckpoint(key, chapter, manifest.document);
     } catch { return; }
     if (saved && (saved.manifestHash !== hash || saved.runtime !== manifest.runtimeVersion ||
         !saved.engine || saved.engine.finished || saved.replayPath)) return;
@@ -329,7 +344,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       const engine = checkpoint.engine;
       const node = nodes.get(engine.state.currentNodeId);
       const mediaId = clips.get(node?.clipIds?.[engine.clipIndex])?.mediaId;
-      const saved = JSON.stringify({ ...checkpoint, events, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
+      const pending = purchasedChoice.current;
+      if (pending && engine.state.currentNodeId === pending.target) purchasedChoice.current = null;
+      const saved = JSON.stringify({ ...checkpoint,
+        pendingBranch:pending && pending.from === engine.state.currentNodeId ? pending : undefined, entryChapter:chapter, cloudRunId:run?.id, events, mediaId, manifestHash: hash, runtime: manifest.runtimeVersion });
       localStorage.setItem(key, saved);
       if (!node) return;
       const sceneKey = key + ":scene:" + node.id;
@@ -382,12 +400,21 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           void loadSubtitles(msg.state.nodeId);
         if (msg.state.paused && !latest.paused) showControls(true);
         latest = { visitedNodeIds: latest.visitedNodeIds, traversedEdges: latest.traversedEdges, ...msg.state };
+        if (unlockedTarget.current && latest.nodeId === unlockedTarget.current) {
+          const checkpoint = w!.contentPlaybackCheckpoint();
+          if (checkpoint && checkpoint.engine?.state?.currentNodeId === latest.nodeId) {
+            saveCheckpoint(checkpoint, "latest");
+            unlockedTarget.current = null;
+          }
+        }
         const choice = resumeChoice.current;
-        if (choice && !document.hidden && !latest.paused && !latest.buffering && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
+        if (choice && !document.hidden && (!latest.paused || choice === purchasedChoice.current) && !latest.buffering && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
           c.id === choice.option && c.targetNodeId === choice.target)) {
           resumeChoice.current = null;
           queueMicrotask(() => {
-            if (!ctl.signal.aborted) w!.contentPlaybackCommand({type:"choose", id:choice.option, visitId:latest.visitId});
+            if (ctl.signal.aborted || latest.nodeId !== choice.from) return;
+            if (latest.paused) w!.contentPlaybackCommand({type:"toggle", visitId:latest.visitId});
+            w!.contentPlaybackCommand({type:"choose", id:choice.option, visitId:latest.visitId});
           });
         }
         set(latest);
@@ -425,7 +452,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           if (!ctl.signal.aborted && !msg.speculative && failure instanceof ApiError) {
             const code = Math.abs(failure.code);
             if (code === 401) login();
-            if ([403,404,409].includes(code)) refreshMedia(msg.mediaId,code);
+            if (code === 409 || (!updatedPub.current && [403,404].includes(code))) refreshMedia(msg.mediaId,code);
           }
           if (!ctl.signal.aborted)
             w!.contentMediaReply(msg.id, {
@@ -444,10 +471,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     };
     let saved: Row | null = null;
     try {
-      saved = destination ?? JSON.parse(
-        localStorage.getItem(chapter ? key + ":chapter:" + chapter : key) ||
-          "null",
-      );
+      saved = destination ?? playbackCheckpoint(key, chapter, manifest.document);
       if (saved?.engine?.finished && !destination && !chapter) saved = null;
       const returnKey = "story-checkout:" + location.pathname;
       const checkoutReturn = sessionStorage.getItem(returnKey);
@@ -461,6 +485,13 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         const nextState = {...history.state};
         delete nextState.storyAccess;
         history.replaceState(nextState, "");
+      }
+      const pending = saved?.pendingBranch;
+      if (pending?.option && pending.from === saved?.engine?.state?.currentNodeId &&
+          nodeAccess(nodes.get(pending.target)) === "allowed") {
+        purchasedChoice.current = pending;
+        resumeChoice.current = pending;
+        unlockedTarget.current = pending.target;
       }
       const openingChapter = records(manifest.document.nodes).find(node => node.id === manifest.document.entryNodeId)?.chapterId;
       if (chapter && !saved && chapter !== openingChapter) {
@@ -485,7 +516,8 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     events = [...records(saved?.events)];
     const startNode = events[0]?.nodeId ?? manifest.document.entryNodeId;
     const startChapter = records(manifest.document.nodes).find(node => node.id === startNode)?.chapterId;
-    run = cloud.run(events, startChapter ?? chapter);
+    run = cloud.run(events, startChapter ?? chapter, saved?.cloudRunId);
+    retryProgress.current = flush;
     window.addEventListener("online",flush);
     document.addEventListener("visibilitychange",flush);
     flush();
@@ -504,6 +536,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     window.addEventListener("popstate", capture);
     document.addEventListener("visibilitychange", visibility);
     return () => {
+      retryProgress.current = () => {};
       window.removeEventListener("online",flush);
       document.removeEventListener("visibilitychange",flush);
       run?.close();
@@ -521,11 +554,6 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (document.hidden || modalOpen.current) return false;
     return host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
   };
-  useEffect(() => {
-    if (!controlsVisible || (!state.paused && state.buffering) || treeOpen) return;
-    const timer = setTimeout(() => showControls(false), 1000);
-    return () => clearTimeout(timer);
-  }, [controlsVisible, state.paused, state.buffering, treeOpen, rate]);
   const problem = error || request.error || state.error;
   const loading = !gate && !problem && (!state.visitId || (state.buffering && !state.paused && !state.choiceReady));
   const branchCut = Number(publication?.style ?? detail.style) === 1;
@@ -553,8 +581,8 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   }, [feedback, problem, loading, treeOpen, choosing, state.visitId, branchCut]);
   const displayedFeedback = !problem && !loading && !treeOpen &&
     (!choosing || feedback?.view.visitId === state.visitId) ? feedback : null;
-  const panel = forced ? {visitId:"gate-" + gate.id, title:"Continue story", choices:[{id:gate.id,
-    label:gateNode?.title || "Continue", targetNodeId:gate.id}]} : displayedFeedback?.view ?? state;
+  const panel = forced ? {visitId:"gate-" + gate.id, title:translate("Continue story"), choices:[{id:gate.id,
+    label:gateNode?.title || translate("Continue"), targetNodeId:gate.id}]} : displayedFeedback?.view ?? state;
   function openGate() {
     modalOpen.current = true;
     host()?.setContentPlaybackActive(false, true);
@@ -581,15 +609,8 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     history.replaceState({...history.state, storyAccess:{item:detail.itemKey, hash:publication.manifestHash,
       scope, from:state.nodeId, option, target, requiresLogin, point:readStoryValue(key,null)}}, "");
   }
-  const [purchaseNotice, setPurchaseNotice] = useState("");
-  useEffect(() => {
-    if (!purchaseNotice) return;
-    const timer = setTimeout(() => setPurchaseNotice(""),3500);
-    return () => clearTimeout(timer);
-  }, [purchaseNotice]);
-  function grantNode(fresh: Row, receipt?: Row) {
+  function grantNode(fresh: Row) {
     if (!gate) return;
-    if (receipt && receipt.chargedCoins > 0) setPurchaseNotice("Branch unlocked · " + receipt.chargedCoins + " coins spent.");
     const doc = {...fresh.manifest.document, entryNodeId:storyOpening(fresh.manifest.document)};
     updatedPub.current = fresh;
     update(fresh);
@@ -600,9 +621,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     setGate(null);
     showSheet(false);
     w?.setContentPlaybackActive(!document.hidden, true);
+    unlockedTarget.current = gate.id;
     const resumed = gate.cloud ? w?.contentRefreshNodeAccess(gate.id, doc) : w?.contentGrantNode(gate.id, doc);
     if (!resumed) fail("This branch could not be resumed. Please retry.");
-    if (gate.cloud) window.dispatchEvent(new Event("online"));
+    if (resumed) retryProgress.current();
   }
   function choose(id: string) {
     const target = forced && id === gate.id ? gate.id : choices.find(choice => choice.id === id)?.targetNodeId;
@@ -638,7 +660,16 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   }, [choosing, state.visitId]);
   const chapters = records(publication?.manifest?.document?.chapters ?? detail.chapters);
   const current = chapters.find(c => c.id === state.chapterId);
-  const chapterLabel = current?.number ? "Chapter " + current.number : current?.title;
+  const chapterLabel = current?.number ? translate("Chapter") + " " + current.number : current?.title;
+  const [controlTap, recordControlTap] = useState(0);
+  const centerButtonVisible = controlsVisible && !treeOpen && !loading && !problem &&
+    !!state.canPause && (!choosing || state.paused);
+  const controlsCanExpire = controlsVisible && !treeOpen && (state.paused || !state.buffering);
+  useEffect(() => {
+    if (!controlsCanExpire && !centerButtonVisible) return;
+    const timer = setTimeout(() => showControls(false), 1000);
+    return () => clearTimeout(timer);
+  }, [controlsCanExpire, centerButtonVisible, state.paused, controlTap, rate]);
   const toolsVisible = controlsVisible || state.paused;
   const menuPath = link(detail);
   const menu = () => { saveBeforeLeave.current(); go(menuPath, true); };
@@ -685,6 +716,16 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (request.error) return request.retry();
     if (checkpointRejected.current) return restart();
     if (state.visitId && command("retry")) { fail(""); return; }
+    if (updatedPub.current) {
+      saveBeforeLeave.current();
+      const key = ["story",scope,detail.itemKey,publication.publishedReleaseId,publication.manifestHash].join(":");
+      const point = readStoryValue<Row|null>(key,null);
+      if (state.nodeId && point?.engine?.state?.currentNodeId === state.nodeId) {
+        onReplay(point);
+        request.retry();
+      }
+      return;
+    }
     if (chapter && state.visitId) go(menuPath + "/watch/0");
     else onReplay(null);
   }
@@ -728,23 +769,22 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       <div className="storyShade" />
       {playing && loaded && !gate && !treeOpen && !sheet && !ending && !problem &&
         <SoundChoice onChange={mute => host()?.setContentMuted(mute)} />}
-      {purchaseNotice && <div className="storyReceipt" role="status">{purchaseNotice}</div>}
       {!ending && <div className="storyTop">
-        <button aria-label="Back" onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>
+        <button aria-label={translate("Back")} onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>
         {toolsVisible && <>
           {!branchCut && <div className="storyHeading"><strong>{detail.title}</strong><small>{chapterLabel}</small></div>}
-          <button className="storySpeed" aria-label={"Playback speed " + rate + "×"} onClick={changeRate}>{rate}×</button>
-          <button aria-label="Story tree" onClick={openTree}><FlutterIcon name="treeStructure" size={19} /></button>
+          <button className="storySpeed" aria-label={translate("Playback speed") + " " + rate + "×"} onClick={changeRate}>{rate}×</button>
+          <button aria-label={translate("Story tree")} onClick={openTree}><FlutterIcon name="treeStructure" size={19} /></button>
 
         </>}
       </div>}
       {(loading || (awaitingFrame && !state.paused && !gate && !problem)) && <Spinner />}
       {state.choiceCountdownSeconds > 0 && !choosing && !loading && !problem && !state.paused && !treeOpen &&
         <ChoiceCountdown seconds={state.choiceCountdownSeconds} />}
-      {!loading && !problem && state.canPause && controlsVisible && (!choosing || state.paused) && (
+      {centerButtonVisible && (
         <PlaybackButton paused={state.paused} onClick={() => {
+          recordControlTap(tap => tap + 1);
           command("toggle");
-          showControls(true);
         }} />
       )}
       {!problem && !loading && !choosing && !displayedFeedback && !ending && state.subtitleText &&
@@ -758,10 +798,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
             style={{left: c.hotspot.x * 100 + "%", top: c.hotspot.y * 100 + "%", width: c.hotspot.width * 100 + "%", height: c.hotspot.height * 100 + "%"}}
             onClick={() => choose(c.id)} />
         ))}</div>}
-        <section key={panel.visitId} className="storyChoices" data-accepted={!!displayedFeedback} aria-label="Story choices">
+        <section key={panel.visitId} className="storyChoices" data-accepted={!!displayedFeedback} aria-label={translate("Story choices")}>
           <header>
-            {!branchCut && <small>CHOOSE YOUR FATE</small>}
-            <strong>{panel.title?.trim() || (branchCut ? "CHOOSE YOUR PATH" : "")}</strong>
+            {!branchCut && <small>{translate("CHOOSE YOUR FATE")}</small>}
+            <strong>{panel.title?.trim() || (branchCut ? translate("CHOOSE YOUR PATH") : "")}</strong>
             {!displayedFeedback && state.remainingMs != null && <time>{Math.ceil(Math.max(0, state.remainingMs) / 1000)}{branchCut ? "" : "s"}</time>}
           </header>
           <div className="storyChoiceList">{(forced ? records(panel.choices).filter(c=>nodes.some(n=>n.id===c.targetNodeId)) : visibleChoices(panel)).map((c, i) => <button className="storyChoiceButton" key={c.id} data-selected={displayedFeedback?.id === c.id}
@@ -772,23 +812,28 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         </section>
       </>}
       {problem && <div className="storyOutcome">
-        <p role="alert">{problem}</p>
-        <button onClick={retryPlayback}>{checkpointRejected.current ? "Restart story" : "Retry"}</button>
-        <button onClick={menu}>Story menu</button>
+        <p role="alert">{translate(problem)}</p>
+        <button onClick={retryPlayback}>{checkpointRejected.current ? translate("Restart story") : translate("Retry")}</button>
+        <button onClick={menu}>{translate("Story menu")}</button>
       </div>}
       {playing && ending && !problem && !treeOpen && <div className="storyEndingBackdrop">
         <section className="storyEndingSheet" aria-labelledby="storyEndingTitle">
           <header>
             <small>{detail.title}</small>
-            <h2 id="storyEndingTitle">This path ends here</h2>
+            <h2 id="storyEndingTitle">{translate("This path ends here")}</h2>
           </header>
           {state.summary && <p className="storyEndingSummary">{state.summary}</p>}
           <EndingActions key={state.visitId} branchCut={branchCut} openTree={openTree} restart={restart} />
-          <button className="storyEndingMenu" onClick={menu}>Back to story details</button>
+          <button className="storyEndingMenu" onClick={menu}>{translate("Back to story details")}</button>
         </section>
       </div>}
       {sheet && gate && currentPub && <StoryAccessSheet key={gate.id} publication={currentPub} id={gate.id}
         title={choices.find(c => c.id === gate.option)?.label ?? gateNode?.title ?? ""}
+        onPurchased={() => {
+          if (!gate.option) return;
+          purchasedChoice.current = {from:state.nodeId, option:gate.option, target:gate.id};
+          saveBeforeLeave.current();
+        }}
         close={closeGate} grant={grantNode} changed={() => {saveBeforeLeave.current(); refreshDetail();}}
         login={() => {handoff(); login();}} coinStore={close => coinStore(() => {
           handoff();

@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { useRef, useState } from "react";
 import { api, session, useData } from "../lib/client";
 import FlutterIcon from "./FlutterIcon";
@@ -32,17 +33,17 @@ export default function CompletionSheet({ skitId, dramaId, close }: {
     }
   }
 
-  return <Sheet title="Nice Job" variant="completion" close={close}>
-    <div className="completionBadge"><img src="/images/ic_fire.png" alt="" />Watched all episodes</div>
-    <div className="completionRating" role="group" aria-label="How is This Show?">
-      <p>How is This Show?</p>
-      {[1, 0].map(value => <button key={value} aria-label={value ? "Like" : "Dislike"}
+  return <Sheet title={translate("Nice Job")} variant="completion" close={close}>
+    <div className="completionBadge"><img src="/images/ic_fire.png" alt="" />{translate("Watched all episodes")}</div>
+    <div className="completionRating" role="group" aria-label={translate("How is This Show?")}>
+      <p>{translate("How is This Show?")}</p>
+      {[1, 0].map(value => <button key={value} aria-label={value ? translate("Like") : translate("Dislike")}
         aria-pressed={rating === value} disabled={busy} onClick={() => { select(value === 1 ? 1 : 0); setMessage(""); }}>
         {value ? <img src={rating === 1 ? "/images/active-thumbs_up.png" : "/images/thumbs_up.png"} alt="" />
           : <FlutterIcon name="thumb_down_rounded" size={28} />}
       </button>)}
     </div>
-    {message && <p role="alert">{message}</p>}
-    <button className="completionConfirm" onClick={confirm} disabled={busy}>{busy ? "Submitting..." : "Confirm"}</button>
+    {message && <p role="alert">{translate(message)}</p>}
+    <button className="completionConfirm" onClick={confirm} disabled={busy}>{busy ? translate("Submitting...") : translate("Confirm")}</button>
   </Sheet>;
 }

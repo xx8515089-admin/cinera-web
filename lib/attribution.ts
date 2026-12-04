@@ -6,6 +6,11 @@ function fromQuery(params: URLSearchParams, ...keys: string[]) {
   return null;
 }
 
+export function isAdPlaybackEntry(url: URL) {
+  return /^\/detail\/[123]\/[^/]+\/watch\/[^/]+\/?$/.test(url.pathname) &&
+    !!fromQuery(url.searchParams, "channelId", "click_id", "fbclid", "fbcild", "facebookPixelCode", "pixel_id");
+}
+
 export function captureAttribution(params: URLSearchParams) {
   const channel = fromQuery(params, "channelId");
   const click = fromQuery(params, "click_id", "fbclid", "fbcild");

@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { go, link, records, Row, truth, useData } from "../lib/client";
 import { Cards, Cover, Empty, Head, Notice } from "./UI";
@@ -30,7 +31,7 @@ function PlayShelf({module}: {module:Row}) {
   const items:Row[] = truth(module.more) ? module.items.slice(0,4) : module.items;
   return <section className="playSection" data-layout={portrait ? "portrait" : "gallery"}>
     {title && <div className="sectionTitle"><h2>{title}</h2>
-      <button aria-label={"More " + title} onClick={()=>go("/more/"+module.id)}><FlutterIcon name="caretRight" size={18}/></button>
+      <button aria-label={translate("More") + " " + title} onClick={()=>go("/more/"+module.id)}><FlutterIcon name="caretRight" size={18}/></button>
     </div>}
     <div className="playShelf">{items.map((item,i)=><button key={link(item)} onClick={()=>go(link(item))}>
       <Cover src={item.cover || item.banner}/><strong>{item.title}</strong>
@@ -146,7 +147,7 @@ function Hero({ items }: { items: Row[] }) {
                 width="70"
                 height="70"
                 src="/images/PlayCircle1.png"
-                alt="Play"
+                alt={translate("Start playback")}
               />
             </div>
           </button>
@@ -224,7 +225,7 @@ export function Catalog({
     const m = tabs.flatMap(modules).find((m) => String(m.id) === more);
     return (
       <>
-        <Head title={m?.title || "More"} />
+        <Head title={m?.title || translate("More")} />
         {m && +m.contentType === 2 && +m.style === 1 && m.items.length ? <Hero items={m.items}/> : <Cards items={m?.items || []} mode="wide" mixed={!!m && ![2,3,4].includes(+m.contentType)}/>}
         <Notice state={home} />
       </>
@@ -235,10 +236,10 @@ export function Catalog({
       <div ref={header} className={"catalogHeader " + (hero ? "overHero" : "")}>
         <header className="brand">
           <span className={play ? "interactiveBrand" : ""}>
-            {play ? "INTERACTIVE" : "Choice TV"}
+            {play ? translate("INTERACTIVE") : "Choice TV"}
           </span>
           {!play && (
-            <button aria-label="Search" onClick={() => go("/search")}>
+            <button aria-label={translate("Search")} onClick={() => go("/search")}>
               <img width="24" src="/images/search.png" alt="" />
             </button>
           )}
@@ -251,7 +252,7 @@ export function Catalog({
                 className={featured === f ? "on" : ""}
                 onClick={() => feature(f)}
               >
-                {f ? "Featured" : "All"}
+                {f ? translate("Featured") : translate("All")}
               </button>
             ))}
           </div>
@@ -264,7 +265,7 @@ export function Catalog({
                 className={n === tab ? "on" : ""}
                 onClick={() => setTab(n)}
               >
-                {t.title || "Discover"}
+                {t.title || translate("Discover")}
               </button>
             ))}
           </div>
@@ -275,7 +276,7 @@ export function Catalog({
       {list.map((m, n) => {
         if ((m.type ?? 1) != 1)
           return play ? null : (
-            <section key={n} className="homeAd"><small>Ad</small>
+            <section key={n} className="homeAd"><small>{translate("Ad")}</small>
               {records(m.advertising).filter(a=>typeof a.image === "string" && a.image.trim()).map((a, k) => (
                 <Cover key={k} src={a.image} />
               ))}
@@ -297,7 +298,7 @@ export function Catalog({
             {(title || truth(m.more)) && <div className="sectionTitle">
               <h2>{title}</h2>
               {truth(m.more) && (
-                <button aria-label="More" onClick={() => go("/more/" + m.id)}>
+                <button aria-label={translate("More")} onClick={() => go("/more/" + m.id)}>
                   <img src="/images/arrow-right.png" width="24" height="24" alt="" />
                 </button>
               )}
@@ -315,7 +316,7 @@ export function Catalog({
         );
       })}
       {!home.loading && !home.error && !list.length && (
-        <Empty>No stories available</Empty>
+        <Empty>{translate("No stories available")}</Empty>
       )}
     </>
   );
@@ -330,8 +331,8 @@ export function Search({genres}: {genres:Row[]}) {
   if (keyword) query.keyword = keyword;
   if (genre) query.genreId = genre;
   return <section className="searchPage"><div className="searchTools">
-    <Head title="Search"/>
-    <label><input type="search" aria-label="Search by title or keyword" placeholder="Search by title or keyword"
+    <Head title={translate("Search")}/>
+    <label><input type="search" aria-label={translate("Search by title or keyword")} placeholder={translate("Search by title or keyword")}
       value={term} onChange={e => setTerm(e.target.value)} /><img src="/images/search.png" alt=""/></label>
     <div className="genreFilters">{genres.filter(g => g.genre?.trim()).map(g =>
       <button key={g.id} aria-pressed={genre === String(g.id)} onClick={() => { filter(genre === String(g.id) ? "" : String(g.id)); search(term.trim()); }}>{g.genre}</button>)}</div>
@@ -362,7 +363,7 @@ export function Interests({
   const [selection, set] = useState<number[]>([]);
   return (
     <div className="interests">
-      <h1>Choose Your Interests</h1>
+      <h1>{translate("Choose Your Interests")}</h1>
       <div>
         {genres
           .filter((g) => g.genre?.trim())
@@ -385,7 +386,7 @@ export function Interests({
           ))}
       </div>
       <button className="primary" onClick={done}>
-        {selection.length ? "Confirm" : "Skip"}
+        {selection.length ? translate("Confirm") : translate("Skip")}
       </button>
     </div>
   );

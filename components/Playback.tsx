@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -88,12 +89,14 @@ function Video({
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState<[number, number][]>([]);
+  const [controlTap, recordControlTap] = useState(0);
+  const centerButtonVisible = active && controlsVisible && !fast && !err && (paused || !buffering);
   useSubtitles(ref, subtitles);
   useEffect(() => {
-    if (!active || !controlsVisible || (!paused && buffering)) return;
+    if (!centerButtonVisible) return;
     const timer = setTimeout(() => showControls(false), 1000);
     return () => clearTimeout(timer);
-  }, [active, controlsVisible, paused, buffering]);
+  }, [centerButtonVisible, paused, controlTap]);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -206,14 +209,14 @@ function Video({
       {active && !err && <SoundChoice onChange={mute => {
         if (ref.current) ref.current.muted = mute;
       }} />}
-      {fast && <div className="fastForwardHint" role="status">Speed: 2.0x
+      {fast && <div className="fastForwardHint" role="status">{translate("Speed: 2.0x")}
         <span aria-hidden="true"><FlutterIcon name="play_arrow_rounded" size={20}/><FlutterIcon name="play_arrow_rounded" size={20}/></span>
       </div>}
       {!err && buffering && !paused && <Spinner />}
-      {!fast && !err && (controlsVisible && (paused || !buffering)) && <PlaybackButton paused={paused} onClick={() => {
+      {centerButtonVisible && <PlaybackButton paused={paused} onClick={() => {
         const video = ref.current;
         if (!video) return;
-        showControls(true);
+        recordControlTap(tap => tap + 1);
         if (video.paused) void video.play().catch(() => setPaused(true));
         else video.pause();
       }} />}
@@ -221,7 +224,7 @@ function Video({
         <EpisodeProgress duration={duration} position={position} buffered={buffered} loading={!err && buffering && !paused}
           seek={value => { if (ref.current) ref.current.currentTime = value; setPosition(value); }} />
       </div>}
-      {err && <p className="videoError" role="alert">Unable to play this episode. {onRetry && <button onClick={onRetry}>Retry</button>}</p>}
+      {err && <p className="videoError" role="alert">{translate("Unable to play this episode.")} {onRetry && <button onClick={onRetry}>{translate("Retry")}</button>}</p>}
     </>
   );
 }
@@ -401,7 +404,7 @@ export function EpisodePlayer({
   const footer = feedFooter ?? (openEpisodes && <>
               <strong>{detail.title}</strong>
               {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
-              <button onClick={openEpisodes}>Episodes {String(index + 1).padStart(2, "0")}</button>
+              <button onClick={openEpisodes}>{translate("Episodes")} {String(index + 1).padStart(2, "0")}</button>
             </>);
   return (
     <div className="videoStage" ref={stage} data-active={active}>
@@ -442,11 +445,11 @@ export function EpisodePlayer({
           <div className="gate">
             {block === "login" ? (
               <button className="primary" onClick={() => login()}>
-                Login
+                {translate("Login")}
               </button>
             ) : block === "unlock" ? (
               <button className="primary" disabled={busy} onClick={unlock}>
-                Unlock · {cost} Coins
+                {translate("Unlock ·")} {cost} {translate("Coins")}
               </button>
             ) : block === "retry" ? (
               <button
@@ -455,15 +458,15 @@ export function EpisodePlayer({
                   setBlock("play");
                 }}
               >
-                Retry
+                {translate("Retry")}
               </button>
             ) : (
               !error && <Spinner />
             )}
             {error && (
               <>
-                <p>{error}</p>
-                <button onClick={() => retry((v) => v + 1)}>Retry</button>
+                <p>{translate(error)}</p>
+                <button onClick={() => retry((v) => v + 1)}>{translate("Retry")}</button>
               </>
             )}
           </div>
@@ -522,7 +525,7 @@ export function Detail({
   if (!d && req.loading && type === "4" && episode !== undefined)
     return <div className="story">
       <div className="storyOpening" aria-hidden="true" />
-      <div className="storyTop"><button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button></div>
+      <div className="storyTop"><button aria-label={translate("Back")} onClick={back}><FlutterIcon name="caretLeft" size={20} /></button></div>
       <Spinner />
     </div>;
   if (!d)
@@ -536,7 +539,7 @@ export function Detail({
     return (
       <>
         <Head title="" />
-        <Empty>Content unavailable</Empty>
+        <Empty>{translate("Content unavailable")}</Empty>
       </>
     );
   const eps = records(
@@ -555,7 +558,7 @@ export function Detail({
     } else {
       n = eps.findIndex(ep => String(ep.episodeKey) === episode);
     }
-    if (n < 0) return <><Head title="" /><Empty>Episode unavailable</Empty></>;
+    if (n < 0) return <><Head title="" /><Empty>{translate("Episode unavailable")}</Empty></>;
   }
   const current = eps[n],
     saved = collected ?? truth(d.isCollected);
@@ -601,8 +604,8 @@ export function Detail({
       {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
-          <button aria-label="Back" onClick={back}><FlutterIcon name="caretLeft" size={20} /></button>
-          <button className="storyCollect" aria-label={collection.collected ? "Remove from collection" : "Add to collection"}
+          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name="caretLeft" size={20} /></button>
+          <button className="storyCollect" aria-label={collection.collected ? translate("Remove from collection") : translate("Add to collection")}
             aria-pressed={collection.collected} disabled={collection.busy} onClick={collection.toggle}>
             <FlutterIcon name={collection.collected ? "star_rounded" : "star_border_rounded"} />
           </button>
@@ -611,7 +614,7 @@ export function Detail({
         <div className="storyMenuScroll"><article>
           {collection.error && <p role="alert">{collection.error}</p>}
           <h1 data-long={d.title?.length > 20}>{d.title}</h1>
-          <small>INTERACTIVE STORY</small>
+          <small>{translate("INTERACTIVE STORY")}</small>
           {d.description && <p>{d.description}</p>}
           {Number(d.style) === 1 && <small className="branchLabel">BRANCH CUT</small>}
           <StoryRating detail={d} totals={ratingTotals && ratingTotals.source === d ? ratingTotals.totals : d}
@@ -624,7 +627,7 @@ export function Detail({
                 restartStory:["story",scope,id,d.publishedReleaseId,d.manifestHash].join(":")},"");
             }}>
               {Number(d.style) !== 1 && <FlutterIcon name="play" size={18} />}
-              {resume === "restart" ? "Restart story" : Number(d.style) === 1 ? (resume === "continue" ? "CONTINUE  ›" : "BEGIN  ›") : (resume === "continue" ? "Continue" : "Start Game")}
+              {resume === "restart" ? translate("Restart story") : Number(d.style) === 1 ? (resume === "continue" ? translate("CONTINUE  ›") : translate("BEGIN  ›")) : (resume === "continue" ? translate("Continue") : translate("Start Game"))}
             </button>
 
           </div>
@@ -711,8 +714,8 @@ export function Detail({
         <>
           <div className="playback">
               <div className="episodeNav">
-                <button aria-label="Back" onClick={back}><img src="/images/CaretLeft.png" alt="" /></button>
-                <button aria-label="Episodes" onClick={() => show(true)}><img src="/images/filter.png" alt="" /></button>
+                <button aria-label={translate("Back")} onClick={back}><img src="/images/CaretLeft.png" alt="" /></button>
+                <button aria-label={translate("Episodes")} onClick={() => show(true)}><img src="/images/filter.png" alt="" /></button>
               </div>
               <VideoPager index={n} count={eps.length} select={play} page={i => {
                 const ep = eps[i], active = i === n;
@@ -751,14 +754,14 @@ export function Detail({
                 disabled={!eps.length && type !== "4"}
                 onClick={() => play(0)}
               >
-                <FlutterIcon name="play_arrow_rounded" size={20} /> {type === "3" ? "Play" : "Watch Now"}
+                <FlutterIcon name="play_arrow_rounded" size={20} /> {type === "3" ? translate("Start playback") : translate("Watch Now")}
               </button>
               <button disabled={busy} onClick={collect}>
-                <FlutterIcon name={saved ? "check_rounded" : "add_rounded"} /> {saved ? "Collected" : "Collect"}
+                <FlutterIcon name={saved ? "check_rounded" : "add_rounded"} /> {saved ? translate("Collected") : translate("Collect")}
               </button>
             </div>
             <h2>
-              {type === "4" ? "Chapters" : "Episodes"}　{eps.length}
+              {type === "4" ? translate("Chapters") : translate("Episodes")}　{eps.length}
             </h2>
             {type === "4"
               ? eps.map((c, i) => <p key={i}>{c.title || c.chapterTitle}</p>)
@@ -766,7 +769,7 @@ export function Detail({
           </article>
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{translate(error)}</p>}
       {sheet && (
         <EpisodeSheet episodes={eps} current={n} marker={episodeMarker} play={play} close={() => show(false)} />
       )}

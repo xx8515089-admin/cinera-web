@@ -1,4 +1,6 @@
 "use client";
+import { translate } from "../lib/messages";
+import { selectSubtitle, subtitleSources } from "../lib/subtitles";
 import { currentLanguage } from "../lib/language";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
@@ -32,10 +34,8 @@ export default function VideoControls({
     if (video) video.defaultPlaybackRate = video.playbackRate = rate;
   }, [stage, rate]);
   const [subtitle, setSubtitle] = useState("");
-  const subtitleSources = Array.isArray(episode.subtitles)
-    ? Object.fromEntries(episode.subtitles.map((s: Row) => [s.language, s.url]))
-    : episode.subtitles || {};
-  const languages = Object.keys(subtitleSources).filter(lang => mediaUrl(subtitleSources[lang]));
+  const sources = subtitleSources(episode.subtitles);
+  const languages = Object.keys(sources).filter(lang => mediaUrl(sources[lang]));
   const [emoji, animate] = useState("");
   const busyRef = useRef(false);
   const id = Number(episode.dramaId ?? episode.episodeId ?? episode.id);
@@ -133,7 +133,7 @@ export default function VideoControls({
     <>
       <div className="rail">
         <button
-          aria-label="Like episode"
+          aria-label={translate("Like episode")}
           aria-pressed={liked}
           disabled={busy}
           onClick={() => action("like")}
@@ -144,7 +144,7 @@ export default function VideoControls({
           />
         </button>
         <button
-          aria-label="Collect episode"
+          aria-label={translate("Collect episode")}
           aria-pressed={saved}
           disabled={busy}
           onClick={() => action("collect")}
@@ -154,10 +154,10 @@ export default function VideoControls({
             alt=""
           />
         </button>
-        <button aria-label="Share" onClick={share}>
+        <button aria-label={translate("Share")} onClick={share}>
           <FlutterIcon name="share_rounded" size={26} />
         </button>
-        <button aria-label="More" onClick={() => show("More")}>
+        <button aria-label={translate("More")} onClick={() => show("More")}>
           <FlutterIcon name="more_horiz_rounded" size={28} />
         </button>
       </div>
@@ -168,24 +168,24 @@ export default function VideoControls({
       )}
       {note && (
         <div className="toast" role="status">
-          {note}
+          {translate(note)}
         </div>
       )}
       {sheet && (
-        <Sheet key={sheet} variant={sheet === "More" ? "more" : sheet === "Report" ? "report" : "actions"} title={sheet} close={() => show("")}>
+        <Sheet key={sheet} variant={sheet === "More" ? "more" : sheet === "Report" ? "report" : "actions"} title={translate(sheet)} close={() => show("")}>
           {sheet === "More" ? (
             <>
               {languages.length > 0 && <>
-                <button className="row" aria-expanded={selector === "language"} onClick={() => openSelector(selector === "language" ? "" : "language")}>Subtitle Language</button>
+                <button className="row" aria-expanded={selector === "language"} onClick={() => openSelector(selector === "language" ? "" : "language")}>{translate("Subtitle Language")}</button>
                 {selector === "language" && <div className="sheetChips">{["Off", ...languages].map(lang =>
                   <button key={lang} aria-pressed={lang === (subtitle || stage.current?.querySelector("track")?.srclang)} onClick={() => {
                     setSubtitle(lang);
                     openSelector("");
                     stage.current?.querySelector("video")?.dispatchEvent(new CustomEvent("subtitle-language", {detail: lang}));
-                  }}>{lang}</button>
+                  }}>{lang === "Off" ? translate(lang) : lang}</button>
                 )}</div>}
               </>}
-              <button className="row" aria-expanded={selector === "speed"} onClick={() => openSelector(selector === "speed" ? "" : "speed")}>Playback Speed <small>{rate}×</small></button>
+              <button className="row" aria-expanded={selector === "speed"} onClick={() => openSelector(selector === "speed" ? "" : "speed")}>{translate("Playback Speed")} <small>{rate}×</small></button>
               {selector === "speed" && <div className="sheetChips">{[0.5,0.75,1,1.25,1.5,2].map(value =>
                 <button key={value} aria-pressed={rate === value} onClick={() => {
                   const video = stage.current?.querySelector("video");
@@ -196,20 +196,20 @@ export default function VideoControls({
                 }}>{value}×</button>
               )}</div>}
               <button className="row" onClick={() => show("Report")}>
-                Report
+                {translate("Report")}
               </button>
-              <button className="row" onClick={share}>Share</button>
+              <button className="row" onClick={share}>{translate("Share")}</button>
               <button className="row" onClick={() => show("Emoji")}>
-                Emoji
+                {translate("Emoji")}
               </button>
             </>
           ) : sheet === "Report" ? (
             <form onSubmit={report}>
               <fieldset>
-                <legend>Please select a reason</legend>
+                <legend>{translate("Please select a reason")}</legend>
                 {["I just don't like it", "Intellectual property infringement and counterfeits",
                   "Undisclosed branded content", "Other"].map(option => (
-                  <label key={option} className="reportReason">{option}
+                  <label key={option} className="reportReason">{translate(option)}
                     <input type="radio" name="reason" required checked={reason === option}
                       value={option} onChange={() => select(option)} />
                   </label>
@@ -218,11 +218,11 @@ export default function VideoControls({
               <textarea
                 required={reason === "Other"}
                 name="content"
-                placeholder="Details"
+                placeholder={translate("Details")}
               />
-              <input name="contact" placeholder="Contact (optional)" />
+              <input name="contact" placeholder={translate("Contact (optional)")} />
               <button disabled={busy} className="primary">
-                Submit
+                {translate("Submit")}
               </button>
             </form>
           ) : (
@@ -276,14 +276,10 @@ export function useSubtitles(
   useEffect(() => {
     const v = video.current;
     if (!v || !raw || chosen === "Off" || typeof raw !== "object") return;
-    const sources: Row = Array.isArray(raw)
-      ? Object.fromEntries(raw.map((x) => [x.language, x.url]))
-      : raw;
-    const lang =
-      chosen || currentLanguage();
-    const src = mediaUrl(
-      sources[lang] || sources[lang.split("-")[0]] || sources.en,
-    );
+    const sources = subtitleSources(raw);
+    const lang = selectSubtitle(sources, chosen || currentLanguage());
+    if (!lang) return;
+    const src = mediaUrl(sources[lang]);
     if (!src) return;
     const ctl = new AbortController();
     const track = document.createElement("track");

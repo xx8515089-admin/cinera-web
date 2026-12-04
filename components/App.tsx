@@ -1,5 +1,6 @@
 "use client";
-import { captureAttribution } from "../lib/attribution";
+import { translate } from "../lib/messages";
+import { captureAttribution, isAdPlaybackEntry } from "../lib/attribution";
 import { currentLanguage } from "../lib/language";
 import { usePathname } from "next/navigation";
 import { accountScope } from "../lib/transport";
@@ -80,15 +81,15 @@ function Feed({
     }}>
       {tabs.length > 0 && <header className="feedHeader">
         <div className="feedHeading">
-          <h1>For you</h1>
-          <button aria-label="Search" onClick={() => {
+          <h1>{translate("For you")}</h1>
+          <button aria-label={translate("Search")} onClick={() => {
             history.replaceState({...history.state, feedTab:tab, feedIndex:index}, "");
             go("/search");
           }}>
             <img width="24" height="24" src="/images/search.png" alt="" />
           </button>
         </div>
-        <div className="feedTabs" role="group" aria-label="For you categories">
+        <div className="feedTabs" role="group" aria-label={translate("For you categories")}>
         {tabs.map((v, i) => (
           <button
             key={i}
@@ -116,16 +117,18 @@ function Feed({
             feedFooter={<div className="feedTitle"><b>{title}</b>
               {genres.length > 0 && <small>{genres.join(" / ")}</small>}
               {description && <p>{description}</p>}
-              <button onClick={()=>go(link({itemType:2, itemKey:work}))}>Watch now</button></div>}
+              <button onClick={()=>go(link({itemType:2, itemKey:work}))}>{translate("Watch now")}</button></div>}
             next={() => move(i + 1)} />;
         }} />
       ) : (
-        !req.loading && !req.error && <Empty>No episodes available</Empty>
+        !req.loading && !req.error && <Empty>{translate("No episodes available")}</Empty>
       )}
     </div>
   );
 }
 function Shell({
+  language,
+  adPlaybackEntry,
   path,
   login,
   scope,
@@ -134,6 +137,8 @@ function Shell({
   stage,
   setStage,
 }: {
+  language: ReturnType<typeof currentLanguage>;
+  adPlaybackEntry: boolean;
   stage: string;
   setStage: (stage: string) => void;
   path: string[];
@@ -143,7 +148,7 @@ function Shell({
   scope: string;
 }) {
   const channelId = localStorage.getItem("channelId")?.trim() || "";
-  const cacheKey = JSON.stringify(["home-init-v1", scope, currentLanguage(), channelId]);
+  const cacheKey = JSON.stringify(["home-init-v1", scope, language, channelId]);
   const cached = useMemo(() => {
     try {
       const value = JSON.parse(localStorage.getItem(cacheKey) || "null");
@@ -152,14 +157,20 @@ function Shell({
       return undefined;
     }
   }, [cacheKey]);
-  const user = useData(scope === "guest" ? null : "user/info");
+  const user = useData(scope === "guest" ? null : "user/info", {language});
   const info = user.data || {};
+  // A wallet refresh temporarily clears useData.data. Keep the active story's
+  // membership key stable until the same account returns its updated profile.
+  const [storyProfile, setStoryProfile] = useState<{scope: string; info: Row}>();
+  useEffect(() => {
+    if (user.data) setStoryProfile({scope, info: user.data});
+  }, [scope, user.data]);
   const [profileChecked, setProfileChecked] = useState(false);
   useEffect(() => {
     if (user.data || user.error) setProfileChecked(true);
   }, [user.data, user.error]);
   const waitingForChannel = scope !== "guest" && !channelId && !profileChecked;
-  const fresh = useData(waitingForChannel ? null : "skit/v2/init", channelId ? {channelId} : {});
+  const fresh = useData(waitingForChannel ? null : "skit/v2/init", channelId ? {language, channelId} : {language});
   useEffect(() => {
     window.addEventListener("walletchange", user.retry);
     return () => window.removeEventListener("walletchange", user.retry);
@@ -228,10 +239,10 @@ function Shell({
     <>
       <main
         data-page={page}
-        key={detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/")}
+        key={language + ":" + (detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/"))}
         className={nav ? "withNav" : ""}
       >
-        <PlaybackSound>
+        <PlaybackSound adEntry={adPlaybackEntry}>
         {needsPlaybackAccount && (user.loading || user.error) ? (
           <Notice state={user} />
         ) : ["discover", "play", "more"].includes(page) ? (
@@ -251,7 +262,7 @@ function Shell({
           <Detail
             type={detailType}
             id={b}
-            info={info}
+            info={detailType === "4" && !user.data && storyProfile?.scope === scope ? storyProfile.info : info}
             login={login}
             scope={scope}
             coinStore={(beforeCheckout, close) => renderStore("coin", beforeCheckout, close)}
@@ -271,8 +282,8 @@ function Shell({
           <Feed info={info} login={login} scope={scope} />
         ) : (
           <Empty>
-            Page unavailable{" "}
-            <button onClick={() => go("/discover")}>Discover</button>
+            {translate("Page unavailable")}{" "}
+            <button onClick={() => go("/discover")}>{translate("Discover")}</button>
           </Empty>
         )}
         </PlaybackSound>
@@ -302,13 +313,15 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
       <span className="resumeInfo"><strong>{entry.title}</strong><small>{subtitle}</small></span>
       <img className="resumePlay" src="/images/PlayCircle2.png" alt="" />
     </button>
-    {collapsed && <button className="resumeDismiss" aria-label="Dismiss continue playing" onClick={() => {
+    {collapsed && <button className="resumeDismiss" aria-label={translate("Dismiss continue playing")} onClick={() => {
       localStorage.setItem(dismissKey, String(entry.viewedAt)); dismiss(true);
     }}><img src="/images/close.png" width="14" height="14" alt="" /></button>}
   </div>;
 }
 export default function App() {
   const route = usePathname();
+  const [uiLanguage, setUiLanguage] = useState<ReturnType<typeof currentLanguage>>("en");
+  const [adEntryPath, setAdEntryPath] = useState<string | null>(null);
   const cancelSignIn = useRef<(() => void) | undefined>(undefined);
   const afterSignIn = useRef<(() => Promise<void>) | undefined>(undefined);
   const [actionError, setActionError] = useState("");
@@ -351,18 +364,30 @@ export default function App() {
       url.search = query.toString();
       location.replace(url.href);
     };
+    let language = currentLanguage();
+    document.documentElement.lang = language;
+    setUiLanguage(language);
+    const lang = () => {
+      const next = currentLanguage();
+      if (next === language) return;
+      language = next;
+      document.documentElement.lang = next;
+      setUiLanguage(next);
+    };
     const stored = (e: StorageEvent) => {
+      if (e.key === "language" || e.key === null) lang();
       if (e.key === "auth_token" || e.key === null) void account();
     };
     try {
-      captureAttribution(new URLSearchParams(location.search));
+      const entry = new URL(location.href);
+      if (isAdPlaybackEntry(entry)) setAdEntryPath(entry.pathname);
+      captureAttribution(entry.searchParams);
       migrateLegacyLink();
     } catch {
       setStartupError("Browser privacy settings prevented startup. Open this page in your browser and retry.");
       return;
     }
     void account();
-    const lang = () => bump((v) => v + 1);
     addEventListener("hashchange", migrateLegacyLink);
     addEventListener("account", account);
     addEventListener("storage", stored);
@@ -376,13 +401,18 @@ export default function App() {
     };
   }, []);
   useEffect(() => { setAuth(false); cancelSignIn.current?.(); cancelSignIn.current = undefined; afterSignIn.current = undefined; setActionError(""); }, [route]);
+  useEffect(() => {
+    if (adEntryPath && route !== adEntryPath) setAdEntryPath(null);
+  }, [adEntryPath, route]);
   const guestOrders = mounted && scope === "guest" && /^\/me\/orders\/?$/.test(route) && !session();
   return (
     <div className="device">
       {startupError ? (
-        <Empty>{startupError} <button onClick={() => location.reload()}>Retry</button></Empty>
+        <Empty>{translate(startupError)} <button onClick={() => location.reload()}>{translate("Retry")}</button></Empty>
       ) : mounted ? (
         <Shell
+          language={uiLanguage}
+          adPlaybackEntry={adEntryPath !== null && route === adEntryPath}
           stage={stage}
           setStage={setStage}
           onStartupError={setStartupError}

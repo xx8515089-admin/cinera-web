@@ -1,4 +1,5 @@
 "use client";
+import { translate } from "../lib/messages";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { facebookAppId, facebookVersion } from "../lib/facebookConfig";
@@ -35,7 +36,7 @@ export default function FacebookLoginButton({disabled, onStart, onCredential, on
   }
   return <>
     <Script src="https://connect.facebook.net/en_US/sdk.js" onError={()=>setFailed(true)} />
-    <button type="button" aria-label="Continue with Facebook" disabled={disabled} onClick={login}>
+    <button type="button" aria-label={translate("Continue with Facebook")} disabled={disabled} onClick={login}>
       <img src="/images/facebook.png" width="24" height="24" alt="" />
     </button>
   </>;
