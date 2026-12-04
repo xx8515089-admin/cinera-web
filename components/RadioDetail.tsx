@@ -97,6 +97,17 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   const signIn = gated && (!session() || code === 401);
   const canBuy = code === 403 && !signIn && quote?.unlocked === false && quote.needPay === 1 && Number.isSafeInteger(quote.coin) && quote.coin > 0 &&
     Number.isSafeInteger(quote.publishedVersion) && quote.publishedVersion > 0;
+  const [transportVisible, setTransportVisible] = useState(true);
+  const hideTransport = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function revealTransport() {
+    clearTimeout(hideTransport.current);
+    setTransportVisible(true);
+    hideTransport.current = setTimeout(() => setTransportVisible(false), 1000);
+  }
+  useEffect(() => {
+    revealTransport();
+    return () => clearTimeout(hideTransport.current);
+  }, [playing, index, gated, req.loading]);
   function retainTarget() {
     history.replaceState({...history.state, radioEpisode:episode?.episodeKey}, "", location.href);
   }
@@ -306,7 +317,9 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     else { setPlaying(false); setFault("Unable to play this episode."); }
   }
   const problem = error || fault || (!gated && (req.error || req.data?.playbackError?.message)) || (!gated && req.data && !src ? "This published episode is unavailable." : "");
-  return <div className="radioDetail">
+  return <div className="radioDetail" onClick={e => {
+    if (!(e.target as Element).closest("button,input,a,dialog")) revealTransport();
+  }}>
     <div className="radioArt" aria-hidden="true"><Cover src={detail.cover || detail.banner} /><Cover src={detail.cover || detail.banner} /></div>
     <header><button onClick={back} aria-label="Back"><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 1-8 7 8 7"/></svg></button>
       <button onClick={() => showSheet(true)} aria-label="Episodes List"><RadioEpisodesIcon outlined /></button></header>
@@ -320,7 +333,11 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     <div className="radioBody">
       <div className="radioControls">
         <button onClick={() => showSheet(true)} aria-label="Episodes List"><RadioEpisodesIcon /></button>
-        <button onClick={toggle} disabled={!episode || req.loading} aria-label={signIn ? "Sign in" : canBuy ? "Unlock episode" : playing ? "Pause" : "Play"}>{req.loading ? <Spinner /> : signIn ? "Sign in" : canBuy ? "Unlock" : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
+        <button data-transport-hidden={!transportVisible && !gated && !req.loading && !problem}
+          onClick={() => {
+            revealTransport();
+            if (transportVisible || gated || problem) toggle();
+          }} onFocus={revealTransport} disabled={!episode || req.loading} aria-label={signIn ? "Sign in" : canBuy ? "Unlock episode" : playing ? "Pause" : "Play"}>{req.loading ? <Spinner /> : signIn ? "Sign in" : canBuy ? "Unlock" : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
         <button aria-label={saved ? "Remove saved program" : "Save program"} aria-pressed={saved} disabled={busy} onClick={collect}><FlutterIcon size={24} name={saved ? "star_rounded" : "star_border_rounded"} /></button>
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />

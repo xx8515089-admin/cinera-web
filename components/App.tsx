@@ -21,7 +21,7 @@ function Feed({
   scope,
 }: {
   info: Row;
-  login: () => void;
+  login: (action?: () => Promise<void>, cancel?: () => void) => void;
   scope: string;
 }) {
   const req = useData("skit/show"),
@@ -139,7 +139,7 @@ function Shell({
   path: string[];
   loginThen:(path:string)=>void;
   onStartupError: (message: string) => void;
-  login: () => void;
+  login: (action?: () => Promise<void>, cancel?: () => void) => void;
   scope: string;
 }) {
   const channelId = localStorage.getItem("channelId")?.trim() || "";
@@ -309,6 +309,7 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
 }
 export default function App() {
   const route = usePathname();
+  const cancelSignIn = useRef<(() => void) | undefined>(undefined);
   const afterSignIn = useRef<(() => Promise<void>) | undefined>(undefined);
   const [actionError, setActionError] = useState("");
   const [mounted, init] = useState(false),
@@ -374,7 +375,7 @@ export default function App() {
       removeEventListener("languagechange", lang);
     };
   }, []);
-  useEffect(() => { setAuth(false); afterSignIn.current = undefined; setActionError(""); }, [route]);
+  useEffect(() => { setAuth(false); cancelSignIn.current?.(); cancelSignIn.current = undefined; afterSignIn.current = undefined; setActionError(""); }, [route]);
   const guestOrders = mounted && scope === "guest" && /^\/me\/orders\/?$/.test(route) && !session();
   return (
     <div className="device">
@@ -388,8 +389,9 @@ export default function App() {
           key={revision}
           path={guestOrders ? ["me"] : route.split("/").filter(Boolean)}
           scope={scope}
-          loginThen={path=>{afterSignIn.current = undefined;setAfterLogin(path);setAuth(true);}}
-          login={(action?: () => Promise<void>)=>{
+          loginThen={path=>{cancelSignIn.current = undefined;afterSignIn.current = undefined;setAfterLogin(path);setAuth(true);}}
+          login={(action, cancel)=>{
+            cancelSignIn.current = cancel;
             afterSignIn.current = typeof action === "function" ? action : undefined;
             setActionError(""); setAfterLogin(""); setAuth(true);
           }}
@@ -398,10 +400,13 @@ export default function App() {
       {actionError && <button className="toast" role="alert" onClick={() => setActionError("")}>{actionError}</button>}
       {(auth || guestOrders) && <Login close={() => {
         setAuth(false);
+        cancelSignIn.current?.();
+        cancelSignIn.current = undefined;
         afterSignIn.current = undefined;
         if (guestOrders) go("/me", true);
       }} success={() => {
         setAuth(false);
+        cancelSignIn.current = undefined;
         const action = afterSignIn.current;
         afterSignIn.current = undefined;
         if (action) void action().catch(error => setActionError(error.message));

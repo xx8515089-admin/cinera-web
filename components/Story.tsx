@@ -102,7 +102,7 @@ type Host = Window & {
   destroyContentPlayback: () => void;
 };
 type Resume = "loading" | "start" | "continue" | "restart";
-type StoryProps = { membershipExpiry?: string | number; onResume: (mode: Resume) => void; refreshDetail: (mediaId?:string) => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: () => void; detail: Row; scope: string; chapter?: string; playing: boolean };
+type StoryProps = { membershipExpiry?: string | number; onResume: (mode: Resume) => void; refreshDetail: (mediaId?:string) => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode; login: (action?: () => Promise<void>, cancel?: () => void) => void; detail: Row; scope: string; chapter?: string; playing: boolean };
 export default function Story(props: StoryProps) {
   const entryKey = props.playing ? new URLSearchParams(location.search).get("entryKey") : null;
   const ids = {
@@ -131,7 +131,12 @@ export default function Story(props: StoryProps) {
     const doc = pub.manifest.document;
     const visible = (id:string) => records(doc.nodes).some(n=>n.id === id);
     const localMode = node ? "continue" : "start";
-    if (point?.engine?.finished) resolve("start");
+    const pending = history.state?.storyAccess;
+    if (props.playing && pending?.requiresLogin && props.scope !== "guest" &&
+        pending.item === props.detail.itemKey && pending.hash === pub.manifestHash &&
+        pending.point?.engine?.state?.currentNodeId === pending.from && visible(pending.from)) {
+      resolve("continue", pending.point);
+    } else if (point?.engine?.finished) resolve("start");
     else if (node && !visible(node)) resolve("restart");
     else {
       const cloud = storyCloud(pub,key);
@@ -149,7 +154,7 @@ export default function Story(props: StoryProps) {
       } else resolve(localMode);
     }
     return () => { live = false; };
-  }, [pub, session.menu, request.error, props.scope, props.detail.itemKey, props.onResume]);
+  }, [pub, session.menu, request.error, props.playing, props.scope, props.detail.itemKey, props.onResume]);
   useEffect(() => {
     // The mounted engine restores the active visit on visibilitychange. A new
     // manifest request also changes its React key and discards that decoder.
@@ -375,9 +380,10 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       if (msg.event === "presentation") {
         if (msg.state.nodeId !== latest.nodeId || msg.state.visitId !== latest.visitId)
           void loadSubtitles(msg.state.nodeId);
+        if (msg.state.paused && !latest.paused) showControls(true);
         latest = { visitedNodeIds: latest.visitedNodeIds, traversedEdges: latest.traversedEdges, ...msg.state };
         const choice = resumeChoice.current;
-        if (choice && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
+        if (choice && !document.hidden && !latest.paused && !latest.buffering && latest.choiceReady && latest.nodeId === choice.from && records(latest.choices).some(c =>
           c.id === choice.option && c.targetNodeId === choice.target)) {
           resumeChoice.current = null;
           queueMicrotask(() => {
@@ -385,7 +391,6 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           });
         }
         set(latest);
-        if (latest.paused) showControls(true);
       }
       if (msg.event === "progress") {
         const event = msg.state;
@@ -448,7 +453,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       const checkoutReturn = sessionStorage.getItem(returnKey);
       sessionStorage.removeItem(returnKey);
       const handoff = history.state?.storyAccess ?? (checkoutReturn && JSON.parse(checkoutReturn));
-      if (handoff?.item === detail.itemKey && handoff.hash === hash &&
+      if (handoff?.item === detail.itemKey && handoff.hash === hash && (!handoff.requiresLogin || scope !== "guest") &&
           (handoff.scope === scope || (handoff.scope === "guest" && scope !== "guest"))) {
         if (scope !== "guest") window.dispatchEvent(new Event("walletchange"));
         saved = handoff.point ?? saved;
@@ -517,8 +522,8 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     return host()?.contentPlaybackCommand({ type, id, visitId: state.visitId });
   };
   useEffect(() => {
-    if (!controlsVisible || state.paused || state.buffering || treeOpen) return;
-    const timer = setTimeout(() => showControls(false), 3000);
+    if (!controlsVisible || (!state.paused && state.buffering) || treeOpen) return;
+    const timer = setTimeout(() => showControls(false), 1000);
     return () => clearTimeout(timer);
   }, [controlsVisible, state.paused, state.buffering, treeOpen, rate]);
   const problem = error || request.error || state.error;
@@ -570,11 +575,11 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       host()?.contentCancelNodeDialog(gate.id);
     }
   }
-  function handoff() {
+  function handoff(option = gate?.option, target = gate?.id, requiresLogin = false) {
     saveBeforeLeave.current();
     const key = ["story",scope,detail.itemKey,publication.publishedReleaseId,publication.manifestHash].join(":");
     history.replaceState({...history.state, storyAccess:{item:detail.itemKey, hash:publication.manifestHash,
-      scope, from:state.nodeId, option:gate?.option, target:gate?.id, point:readStoryValue(key,null)}}, "");
+      scope, from:state.nodeId, option, target, requiresLogin, point:readStoryValue(key,null)}}, "");
   }
   const [purchaseNotice, setPurchaseNotice] = useState("");
   useEffect(() => {
@@ -600,6 +605,23 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (gate.cloud) window.dispatchEvent(new Event("online"));
   }
   function choose(id: string) {
+    const target = forced && id === gate.id ? gate.id : choices.find(choice => choice.id === id)?.targetNodeId;
+    if (scope === "guest" && nodeAccess(nodes.find(node => node.id === target)) === "login") {
+      if (modalOpen.current || displayedFeedback) return;
+      handoff(forced ? gate?.option : id, target, true);
+      modalOpen.current = true;
+      host()?.setContentPlaybackActive(false, true);
+      login(undefined, () => {
+        const next = {...history.state};
+        if (next.storyAccess?.requiresLogin && next.storyAccess.target === target) {
+          delete next.storyAccess;
+          history.replaceState(next, "");
+        }
+        modalOpen.current = false;
+        if (!gateRef.current) host()?.setContentPlaybackActive(!document.hidden, true);
+      });
+      return;
+    }
     if (forced && id === gate.id) return openGate();
     if (displayedFeedback || !choosing || state.paused || state.buffering) return;
     if (command("choose", id) && !matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -719,7 +741,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       {(loading || (awaitingFrame && !state.paused && !gate && !problem)) && <Spinner />}
       {state.choiceCountdownSeconds > 0 && !choosing && !loading && !problem && !state.paused && !treeOpen &&
         <ChoiceCountdown seconds={state.choiceCountdownSeconds} />}
-      {!loading && !problem && state.canPause && toolsVisible && (!choosing || state.paused) && (
+      {!loading && !problem && state.canPause && controlsVisible && (!choosing || state.paused) && (
         <PlaybackButton paused={state.paused} onClick={() => {
           command("toggle");
           showControls(true);

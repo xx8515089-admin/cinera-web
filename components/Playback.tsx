@@ -90,8 +90,8 @@ function Video({
   const [buffered, setBuffered] = useState<[number, number][]>([]);
   useSubtitles(ref, subtitles);
   useEffect(() => {
-    if (!active || !controlsVisible || paused || buffering) return;
-    const timer = setTimeout(() => showControls(false), 3000);
+    if (!active || !controlsVisible || (!paused && buffering)) return;
+    const timer = setTimeout(() => showControls(false), 1000);
     return () => clearTimeout(timer);
   }, [active, controlsVisible, paused, buffering]);
   useEffect(() => {
@@ -133,7 +133,7 @@ function Video({
           resumeWhenVisible = true;
           return;
         }
-        if (e.name === "NotAllowedError") setPaused(true);
+        if (e.name === "NotAllowedError") { setPaused(true); showControls(true); }
         else setErr(true);
       });
     };
@@ -183,6 +183,7 @@ function Video({
         onWaiting={() => setBuffering(true)}
         onPause={e => {
           setPaused(true);
+          if (active && !document.hidden) showControls(true);
           const v = e.currentTarget;
           if (active && v.duration && v.currentTime > 0) played(v.currentTime / v.duration);
         }}
@@ -209,10 +210,10 @@ function Video({
         <span aria-hidden="true"><FlutterIcon name="play_arrow_rounded" size={20}/><FlutterIcon name="play_arrow_rounded" size={20}/></span>
       </div>}
       {!err && buffering && !paused && <Spinner />}
-      {!fast && !err && (paused || (controlsVisible && !buffering)) && <PlaybackButton paused={paused} onClick={() => {
+      {!fast && !err && (controlsVisible && (paused || !buffering)) && <PlaybackButton paused={paused} onClick={() => {
         const video = ref.current;
         if (!video) return;
-        showControls(false);
+        showControls(true);
         if (video.paused) void video.play().catch(() => setPaused(true));
         else video.pause();
       }} />}
@@ -243,7 +244,7 @@ export function EpisodePlayer({
   episode: Row;
   detail: Row;
   info: Row;
-  login: () => void;
+  login: (action?: () => Promise<void>, cancel?: () => void) => void;
   next: () => void;
   previous?: () => void;
   scope: string;
@@ -440,7 +441,7 @@ export function EpisodePlayer({
           </div>}
           <div className="gate">
             {block === "login" ? (
-              <button className="primary" onClick={login}>
+              <button className="primary" onClick={() => login()}>
                 Login
               </button>
             ) : block === "unlock" ? (
@@ -501,7 +502,7 @@ export function Detail({
   type: string;
   id: string;
   info: Row;
-  login: () => void;
+  login: (action?: () => Promise<void>, cancel?: () => void) => void;
   scope: string;
   episode?: string;
 }) {
