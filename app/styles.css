@@ -2971,3 +2971,13 @@ dialog.storyRatingDialog { inset:0; margin:auto; width:min(328px,calc(100% - 40p
 .ratingOptions [data-filled=true] { color:#ff2d2d; }
 .ratingDialogBody .submitRating { display:grid; place-items:center; margin:20px 10px 0; width:calc(100% - 20px); min-height:44px; border-radius:22px; background:#ff2d2d; color:white; font-weight:600; }
 .submitRating .spinner { width:20px; height:20px; border-color:#fff4; border-top-color:white; }
+
+.storyHistoryShelf { padding: 8px 0 24px; }
+.storyHistoryShelf h2 { margin: 0 20px 12px; font-size: 18px; font-weight: 600; color: #f2efe7; }
+.storyHistoryShelf > div { display: flex; gap: 12px; overflow-x: auto; padding: 0 20px; scrollbar-width: none; }
+.storyHistoryShelf button { display: flex; align-items: center; flex: 0 0 260px; gap: 12px; padding: 8px; border-radius: 12px; background: #222; text-align: left; }
+.storyHistoryShelf .cover { width: 62px; height: 92px; flex: none; border-radius: 7px; }
+.storyHistoryShelf button > span:last-child { min-width: 0; }
+.storyHistoryShelf strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 15px; line-height: 1.25; font-weight: 600; }
+.storyHistoryShelf small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 4px; color: #989898; font-size: 12px; }
+.storyHistoryShelf b { display: flex; align-items: center; gap: 3px; margin-top: 6px; color: #e6d4a7; font-size: 12px; font-weight: 600; }

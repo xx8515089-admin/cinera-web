@@ -1329,7 +1329,9 @@ class InteractiveVideoDeck {
             slot.frameRequest = slot.video.requestVideoFrameCallback(() => { this.diagnostic('reveal-video', slot); slot.frameRequest = undefined; commit(); });
         // A paused preloaded decoder may not submit another video frame callback.
         // Commit the decoded incoming layer in the first paint, without a throttled follow-up.
-        if (globalThis.contentPlaybackPrepareNextDecoder && typeof slot.video.requestVideoFrameCallback === 'function' && !(slot.video.contentNativeDecoded && slot.video.paused)) return;
+        // At startup there is no outgoing video to protect. A decoded opening frame
+        // can be revealed on the next paint even if the compositor delays its callback.
+        if (previous && globalThis.contentPlaybackPrepareNextDecoder && typeof slot.video.requestVideoFrameCallback === 'function' && !(slot.video.contentNativeDecoded && slot.video.paused)) return;
         if (typeof requestAnimationFrame === 'function')
             slot.paintFrames.push(requestAnimationFrame(() => { this.diagnostic('reveal-paint', slot); if (!slot.removed)
                 commit(); }));

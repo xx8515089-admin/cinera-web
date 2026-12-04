@@ -248,6 +248,7 @@ function Shell({
           <Notice state={user} />
         ) : ["discover", "play", "more"].includes(page) ? (
           <Catalog
+            scope={scope}
             home={home}
             login={login}
             play={page === "play"}

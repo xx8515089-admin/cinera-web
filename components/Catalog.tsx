@@ -1,6 +1,7 @@
 "use client";
 import { translate } from "../lib/messages";
-import { useEffect, useState, useMemo, useRef } from "react";
+import { readHistory } from "../lib/history";
+import { Fragment, useEffect, useState, useMemo, useRef } from "react";
 import { go, link, records, Row, truth, useData } from "../lib/client";
 import { Cards, Cover, Empty, Head, Notice } from "./UI";
 import FlutterIcon from "./FlutterIcon";
@@ -24,6 +25,19 @@ export function modules(tab: Row | undefined) {
     });
     return { ...m, items } as Row;
   });
+}
+function StoryHistory({scope}: {scope:string}) {
+  const entries = readHistory(scope).filter(row => Number(row.itemType) === 4 && row.itemKey);
+  if (!entries.length) return null;
+  return <section className="storyHistoryShelf">
+    <h2>{translate("History")}</h2>
+    <div>{entries.map(row => <button key={row.itemKey} onClick={() => go(link(row) + "/watch/0")}>
+      <Cover src={row.cover}/>
+      <span><strong>{row.title}</strong><small>{translate(row.episodeName || "Continue story")}</small>
+        <b><FlutterIcon name="play_arrow_rounded" size={17}/>{translate("Continue")}</b>
+      </span>
+    </button>)}</div>
+  </section>;
 }
 function PlayShelf({module}: {module:Row}) {
   const portrait = Number(module.style) === 2;
@@ -170,11 +184,13 @@ function Hero({ items }: { items: Row[] }) {
 }
 export function Catalog({
   home,
+  scope,
   play,
   more,
   login,
 }: {
   home: ReturnType<typeof useData>;
+  scope: string;
   play: boolean;
   more?: string;
   login: () => void;
@@ -283,15 +299,12 @@ export function Catalog({
             </section>
           );
         if (m === hero) return null;
-        if (play && !m.title?.trim() && !m.subtitle?.trim() && +m.style !== 2)
-          return (
-            <StoryCarousel
-              key={m.id + ":" + featured}
-              items={m.items}
-              login={login}
-            />
-          );
-        if (play) return <PlayShelf key={m.id} module={m}/>;
+        if (play) return <Fragment key={m.id}>
+          {!m.title?.trim() && !m.subtitle?.trim() && +m.style !== 2
+            ? <StoryCarousel key={String(featured)} items={m.items} login={login}/>
+            : <PlayShelf module={m}/>}
+          {n === 0 && <StoryHistory scope={scope}/>}
+        </Fragment>;
         const title = m.title?.trim() || m.subtitle?.trim();
         return (
           <section key={n}>
@@ -315,6 +328,7 @@ export function Catalog({
           </section>
         );
       })}
+      {play && !list.length && <StoryHistory scope={scope}/>}
       {!home.loading && !home.error && !list.length && (
         <Empty>{translate("No stories available")}</Empty>
       )}
