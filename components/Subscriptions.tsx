@@ -1,5 +1,5 @@
 "use client";
-import { currentLanguage } from "../lib/language";
+import { legalUrl, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useState } from "react";
@@ -105,7 +105,7 @@ export default function Subscriptions({
         <button className="row" onClick={()=>{choosePlan(undefined);fail("");showPlans(true);}}>{translate("View Plans")}</button>
         {+detail.canCancel === 1 && <button className="row" onClick={()=>select({kind:"cancel",order:detail.orderId})}>{translate("Unsubscribe")}</button>}
         {+detail.canRefund === 1 && <button className="row" onClick={()=>select({kind:"refund",order:detail.orderId})}>{translate("Request a Refund")}</button>}
-        <a href="/legal/subscription_terms.html" target="_blank" rel="noopener">{translate("About Subscriptions and Privacy")}</a>
+        <a href={legalUrl("subscription_terms")} target="_blank" rel="noopener">{translate("About Subscriptions and Privacy")}</a>
       </Sheet>}
       {options && <Sheet title={translate("Available options")} variant="subscription" close={()=>{if(!busy) showPlans(false);}}>
         <Notice state={plans}/>{records(plans.data?.plans).map(p=><button className="subscriptionTile" key={p.memberId}

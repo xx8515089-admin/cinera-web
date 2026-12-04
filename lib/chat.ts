@@ -186,6 +186,7 @@ export async function streamReply(
   if (!r.body) throw Error("Reply interrupted. Refresh to check its status.");
   const reader = r.body.getReader();
   const decoder = new TextDecoder();
+  const receivedIds = new Set<string>();
   let pending = "",
     done = false;
   try {
@@ -215,6 +216,9 @@ export async function streamReply(
         if (event === "error") {
           throw streamError(v);
         }
+        const eventId = lines.find(line => line.startsWith("id:"))?.slice(3).trim();
+        if (eventId && receivedIds.has(eventId)) continue;
+        if (eventId) receivedIds.add(eventId);
         receive(event, v);
         if (event === "done") done = true;
       }

@@ -1,5 +1,5 @@
 "use client";
-import { currentLanguage } from "../lib/language";
+import { formatPrice, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import { useSparksBalance } from "../lib/sparks";
 import PaymentSkeleton from "./PaymentSkeleton";
@@ -47,7 +47,7 @@ const amount = (p: Row) => p.currentCost ?? p.subscriptionPrice?.cost ?? p.oneti
 const cost = (p: Row, value = amount(p)) => {
   if (value == null || String(value).trim() === "") return "";
   if (p.points != null) return [p.currency, value].filter(v => v != null && v !== "").join(" ");
-  return Number.isFinite(Number(value)) ? "$" + Number(value).toFixed(2) : "";
+  return formatPrice(value, p.currency ?? p.subscriptionPrice?.currency ?? p.onetimePrice?.currency);
 };
 function planFields(p: Row) {
   const description = String(p.describe ?? "").trim();
@@ -80,7 +80,12 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const sparks = type === "sparks";
-  const [coinsTab, setCoinsTab] = useState(type === "coin");
+  const selectionKey = JSON.stringify(["store", scope, type, styleId, localStorage.getItem("channelId")]);
+  const [saved] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(selectionKey) || "{}") ?? {}; }
+    catch { return {}; }
+  });
+  const [coinsTab, setCoinsTab] = useState<boolean>(saved.coinsTab ?? type === "coin");
   const [passSheet, showPassSheet] = useState(false);
   const passStore = styleId === 3 || styleId === 4;
   const signedIn = !!session();
@@ -97,15 +102,18 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
     return !/apple|appstore|inapppurchase|^iap$|苹果/.test(name);
   });
   if (!sparks) methods.sort(catalogOrder);
-  const [choices, setChoices] = useState<Partial<Record<Kind, Row>>>({});
+  const [choices, setChoices] = useState<Partial<Record<Kind, string>>>(saved.choices ?? {});
   function choose({kind,product}: Offer) {
-    setChoices(previous => ({...previous, [kind]:product}));
+    setChoices(previous => ({...previous, [kind]:String(product.id)}));
   }
   const [expandedMethods, setExpandedMethods] = useState(false);
   const horizontalMethods = !sparks && styleId === 2;
   const collapsibleMethods = !horizontalMethods && methods.length > 3;
   const visibleMethods = collapsibleMethods && !expandedMethods ? methods.slice(0, 2) : methods;
-  const [methodName, setMethod] = useState("");
+  const [methodName, setMethod] = useState<string>(saved.methodName ?? "");
+  useEffect(() => {
+    try { sessionStorage.setItem(selectionKey, JSON.stringify({coinsTab, choices, methodName})); } catch {}
+  }, [selectionKey, coinsTab, choices, methodName]);
   const preferredMethod = methods.find(p => p.name === methodName) ?? methods[0];
   const [busy, lock] = useState(false), [error, fail] = useState("");
   const submitting = useRef(false);
@@ -116,7 +124,7 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
   const initial = sparks ? sparkPacks[0] : coinsTab ? coinList.find(p => !locked(p) && Number(p.isHot) === 1) ?? coinList.find(p => !locked(p)) : planList[0];
   const kind = sparks ? "sparks" : coinsTab ? "coin" : "member";
   const currentList = sparks ? sparkPacks : coinsTab ? coinList : planList;
-  const current = currentList.find(p => p.id === choices[kind]?.id && (kind !== "coin" || !locked(p))) ?? initial;
+  const current = currentList.find(p => String(p.id) === choices[kind] && (kind !== "coin" || !locked(p))) ?? initial;
   const selected: Offer | undefined = current && {kind, product:current};
   useEffect(() => {
     if (coinsTab && passStore && !plans.loading && !coins.loading && target.current && !scrolled.current) {

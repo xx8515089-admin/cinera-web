@@ -228,6 +228,8 @@ function Video({
     </>
   );
 }
+export type CoinStoreRenderer = (beforeCheckout: () => void, close: () => void) => React.ReactNode;
+
 export function EpisodePlayer({
   episode,
   detail,
@@ -237,7 +239,7 @@ export function EpisodePlayer({
   previous,
   scope,
   index,
-  openEpisodes, feedFooter,
+  openEpisodes, feedFooter, coinStore,
   preview = false,
   active = true,
   onEnded,
@@ -253,6 +255,7 @@ export function EpisodePlayer({
   scope: string;
   index: number;
   openEpisodes?: () => void;
+  coinStore: CoinStoreRenderer;
   feedFooter?: React.ReactNode;
   preview?: boolean;
   active?: boolean;
@@ -270,7 +273,19 @@ export function EpisodePlayer({
   const logged = !!session(),
     member = isMember(info);
   const gate = access(episode, logged, member);
-  const cost = unlockCost(episode);
+  const [quote, setQuote] = useState<Row>();
+  const [topUp, setTopUp] = useState(false);
+  const closeStore = () => {
+    setTopUp(false);
+    window.dispatchEvent(new Event("walletchange"));
+  };
+  useEffect(() => {
+    if (!topUp) return;
+    const returned = (event: PageTransitionEvent) => { if (event.persisted) closeStore(); };
+    window.addEventListener("pageshow", returned);
+    return () => window.removeEventListener("pageshow", returned);
+  }, [topUp]);
+  const cost = unlockCost(quote ?? episode);
   const id = String(episode.dramaId ?? episode.episodeId ?? episode.id),
     skitId = String(detail.itemKey);
   const [block, setBlock] = useState(gate),
@@ -312,11 +327,23 @@ export function EpisodePlayer({
           setGrant(r);
         }
       })
-      .catch((e) => {
+      .catch(async (e) => {
         if (ctl.signal.aborted) return;
         if (e instanceof ApiError && Math.abs(e.code) === 403 &&
-            !(purchase.current?.owner === session() && purchase.current.work === skitId && purchase.current.episode === id))
-          setBlock(access(episode, logged, member, 403));
+            !(purchase.current?.owner === session() && purchase.current.work === skitId && purchase.current.episode === id)) {
+          let rights = episode;
+          if (access(episode, logged, member, 403) === "retry") {
+            try {
+              const detail = await api("skit/v2/detail", {itemType:"2", itemKey:skitId}, undefined, ctl.signal);
+              const found = String(detail.itemKey) === skitId && records(detail.dramas).find(row =>
+                String(row.dramaId ?? row.episodeId ?? row.id) === id);
+              if (found) rights = found;
+            } catch { /* A new playback attempt can retry the directory too. */ }
+          }
+          if (ctl.signal.aborted) return;
+          setQuote(rights);
+          setBlock(access(rights, logged, member, 403));
+        }
         else if (e instanceof ApiError && Math.abs(e.code) === 401)
           setBlock("login");
         else fail(e.message);
@@ -341,7 +368,7 @@ export function EpisodePlayer({
     fail("");
     try {
       if (coinBalance(info) < cost) {
-        go("/store/coin");
+        setTopUp(true);
         return;
       }
       const owner = session();
@@ -395,7 +422,8 @@ export function EpisodePlayer({
       retry((v) => v + 1);
       setBlock("play");
     } catch (e) {
-      fail((e as Error).message);
+      if (e instanceof ApiError && Math.abs(e.code) === 402) setTopUp(true);
+      else fail((e as Error).message);
     } finally {
       unlocking.current = false;
       lock(false);
@@ -472,6 +500,9 @@ export function EpisodePlayer({
           </div>
         </>
       )}
+      {active && topUp && <Sheet variant="coinStore" title={translate("Top up coins")} close={closeStore}>
+        {coinStore(() => {}, closeStore)}
+      </Sheet>}
     </div>
   );
 }
@@ -667,7 +698,7 @@ export function Detail({
               <Video url={previewUrl} format="" subtitles={[]} next={() => {}} played={() => {}} />
             </div>
           ) : eps[0] && (
-            <EpisodePlayer
+            <EpisodePlayer coinStore={coinStore}
               detail={d}
               preview
               episode={eps[0]}
@@ -720,7 +751,7 @@ export function Detail({
               <VideoPager index={n} count={eps.length} select={play} page={i => {
                 const ep = eps[i], active = i === n;
                 if (!active && access(ep, !!session(), isMember(info)) !== "play") return <Cover src={ep.cover || d.cover} />;
-                return <EpisodePlayer
+                return <EpisodePlayer coinStore={coinStore}
                   key={String(ep.dramaId ?? ep.episodeId ?? ep.id ?? i)}
                   active={active}
                   rate={rate} onRateChange={setRate}

@@ -15,13 +15,15 @@ import { Catalog, Interests, Search } from "./Catalog";
 import PaymentSkeleton from "./PaymentSkeleton";
 import Store from "./Store";
 import { Login, Me, MyList, ProfilePage } from "./Account";
-import { Detail, EpisodePlayer } from "./Playback";
+import { type CoinStoreRenderer, Detail, EpisodePlayer } from "./Playback";
 import { Cover, Empty, Head, Nav, Notice, Spinner } from "./UI";
 function Feed({
+  coinStore,
   info,
   login,
   scope,
 }: {
+  coinStore: CoinStoreRenderer;
   info: Row;
   login: (action?: () => Promise<void>, cancel?: () => void) => void;
   scope: string;
@@ -111,7 +113,7 @@ function Feed({
           const genreList = item.skitGenres ?? item.genres;
           const genres = Array.isArray(genreList) ? genreList.map(g=>typeof g === "string" ? g : g?.genre || g?.name).filter(Boolean) : [];
           const description = item.skitDescription ?? item.description ?? item.workIntroduction;
-          return <EpisodePlayer active={i === index}
+          return <EpisodePlayer coinStore={coinStore} active={i === index}
             detail={{itemType:2, itemKey:work, title, cover:item.cover, genres}}
             episode={item} info={info} login={login} scope={scope}
             index={Math.max(0, Number(item.episodeNumber ?? item.episodeNo ?? item.number ?? 1)-1)}
@@ -218,7 +220,7 @@ function Shell({
       : undefined;
   if (waitingForChannel) return <Spinner/>;
   if (stage === "initial" && page === "discover" && !hasChannel && !localStorage.getItem("launched"))
-    return fresh.error && !data ? <Notice state={fresh}/> : <Spinner/>;
+    return <><button className="startupSearch" aria-label={translate("Search")} onClick={() => go("/search")}><img src="/images/search.png" alt="" width="24" height="24"/></button>{fresh.error && !data ? <Notice state={fresh}/> : <Spinner/>}</>;
   if (stage === "interests")
     return (
       <Interests
@@ -281,7 +283,7 @@ function Shell({
         ) : page === "my-list" ? (
           <MyList scope={scope} login={login} />
         ) : page === "for-you" ? (
-          <Feed info={info} login={login} scope={scope} />
+          <Feed coinStore={(before, close) => renderStore("coin", before, close)} info={info} login={login} scope={scope} />
         ) : (
           <Empty>
             {translate("Page unavailable")}{" "}
@@ -336,7 +338,14 @@ export default function App() {
     [scope, setScope] = useState("guest");
   useEffect(() => {
     let generation = 0;
-    let hadSession = !!session();
+    let hadSession: boolean;
+    try {
+      hadSession = !!session();
+      localStorage.getItem("launched");
+    } catch {
+      setStartupError("Allow site storage in your browser, then retry.");
+      return;
+    }
     const account = async (event?: Event) => {
       const n = ++generation;
       let scope: string;
@@ -368,12 +377,14 @@ export default function App() {
     };
     let language = currentLanguage();
     document.documentElement.lang = language;
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
     setUiLanguage(language);
     const lang = () => {
       const next = currentLanguage();
       if (next === language) return;
       language = next;
       document.documentElement.lang = next;
+      document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
       setUiLanguage(next);
     };
     const stored = (e: StorageEvent) => {
@@ -406,6 +417,17 @@ export default function App() {
   useEffect(() => {
     if (adEntryPath && route !== adEntryPath) setAdEntryPath(null);
   }, [adEntryPath, route]);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    function show() {
+      clearTimeout(timer);
+      setNotice(translate("Feedback submitted."));
+      timer = setTimeout(() => setNotice(""), 3500);
+    }
+    window.addEventListener("feedback-submitted", show);
+    return () => { clearTimeout(timer); window.removeEventListener("feedback-submitted", show); };
+  }, []);
   const guestOrders = mounted && scope === "guest" && /^\/me\/orders\/?$/.test(route) && !session();
   return (
     <div className="device">
@@ -429,6 +451,7 @@ export default function App() {
           }}
         />
       ) : <Spinner/>}
+      {notice && <div className="toast feedbackNotice" role="status">{notice}</div>}
       {actionError && <button className="toast" role="alert" onClick={() => setActionError("")}>{actionError}</button>}
       {(auth || guestOrders) && <Login close={() => {
         setAuth(false);

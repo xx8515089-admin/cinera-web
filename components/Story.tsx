@@ -779,7 +779,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
           const w = host();
           if (!w) return;
           w.attachStoryHls = (video,url) => {
-            attachHls(video,{url},()=>video.dispatchEvent(new Event("error")), {renewOnDenied:true});
+            attachHls(video,{url},()=>video.dispatchEvent(new Event("error")), {renewOnDenied:true, preferAndroidMse:true});
           };
           w.detachStoryHls = detachHls;
           w.setContentMuted(muted);

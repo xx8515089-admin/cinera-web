@@ -17,6 +17,9 @@ export default function Characters({
   scope: string;
   character?: string; loginThen:(path:string)=>void;
 }) {
+  const draftId = JSON.stringify([scope, work, character]);
+  const savedDraft = history.state?.chatDraft;
+  const restore = savedDraft?.id === draftId ? savedDraft : undefined;
   const [revision, reload] = useState(0),
     [people, setPeople] = useState<Row[]>([]),
     [person, select] = useState<Row>(),
@@ -25,7 +28,7 @@ export default function Characters({
     [error, fail] = useState(""),
     [conversation, setConversation] = useState(""),
     [messages, setMessages] = useState<Row[]>([]),
-    [draft, write] = useState(""),
+    [draft, write] = useState<string>(restore?.text ?? ""),
     [busy, lock] = useState(false);
   const [castIndex,setCastIndex] = useState(0), [historyPage,setHistoryPage] = useState(1), [hasOlder,setOlder] = useState(false);
   const castTrack = useRef<HTMLDivElement>(null);
@@ -41,7 +44,7 @@ export default function Characters({
   const [hideArt,setHideArt] = useState(false);
   const chatPage = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [mode, setMode] = useState<"CHAT" | "IMAGE">("CHAT");
+  const [mode, setMode] = useState<"CHAT" | "IMAGE">(restore?.mode === "IMAGE" ? "IMAGE" : "CHAT");
   const [picker, showPicker] = useState(false);
   const sending = useRef(false);
   const unlocking = useRef(false);
@@ -65,7 +68,11 @@ export default function Characters({
     resize(); viewport.addEventListener("resize",resize);
     return () => viewport.removeEventListener("resize",resize);
   }, [character]);
-  const sparks = () => session() ? go("/store/sparks") : loginThen("/store/sparks");
+  const sparks = () => {
+    history.replaceState({...history.state, chatDraft:{id:draftId, text:draft, mode}}, "");
+    if (session()) go("/store/sparks");
+    else loginThen("/store/sparks");
+  };
   const ctl = useRef<AbortController>(null);
   useEffect(() => {
     const c = new AbortController();
@@ -177,6 +184,7 @@ export default function Characters({
     const hex = Array.from(bytes, b=>b.toString(16).padStart(2,"0")).join("");
     const requestId = [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
     lock(true);
+    if (savedDraft) history.replaceState({...history.state, chatDraft:null}, "");
     write("");
     setEditingOption(false);
     fail("");

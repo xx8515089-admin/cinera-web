@@ -18,3 +18,15 @@ export function currentLanguage() {
     return supportedLanguage(navigator.language);
   }
 }
+
+export function legalUrl(document: "terms_of_service" | "privacy_policy" | "subscription_terms") {
+  const lang = currentLanguage();
+  return "/legal/" + document + (lang === "en" ? "" : "." + lang) + ".html";
+}
+
+export function formatPrice(value: unknown, currency: unknown) {
+  if (value == null || value === "" || !Number.isFinite(Number(value))) return "";
+  const code = String(currency || "USD").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(code)) return String(value) + " " + code;
+  return new Intl.NumberFormat(currentLanguage(), {style:"currency", currency:code}).format(Number(value));
+}

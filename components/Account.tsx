@@ -3,7 +3,7 @@ import { playbackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
 import { attributionHeaders, requestAttribution, fillMissingChannel } from "../lib/attribution";
-import { currentLanguage, languageOptions } from "../lib/language";
+import { legalUrl, currentLanguage, languageOptions } from "../lib/language";
 import FacebookLoginButton from "./FacebookLoginButton";
 import GoogleLoginButton from "./GoogleLoginButton";
 import { tokenFrom } from "../lib/sessionToken";
@@ -218,7 +218,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
       <div className="loginSocial">
         <GoogleLoginButton disabled={busy} onStart={startProvider} onCredential={credential=>socialLogin("google", credential)} onError={providerError} />
         <FacebookLoginButton disabled={busy} onStart={startProvider} onCredential={credential=>socialLogin("facebook", credential)} onError={providerError} /></div></>}
-      <p className="loginTerms">{translate("By continuing, you agree to our")} <a target="_blank" rel="noopener" href="/legal/terms_of_service.html">{translate("Terms of Service")}</a> {translate("and")} <a target="_blank" rel="noopener" href="/legal/privacy_policy.html">{translate("Privacy Policy")}</a></p>
+      <p className="loginTerms">{translate("By continuing, you agree to our")} <a target="_blank" rel="noopener" href={legalUrl("terms_of_service")}>{translate("Terms of Service")}</a> {translate("and")} <a target="_blank" rel="noopener" href={legalUrl("privacy_policy")}>{translate("Privacy Policy")}</a></p>
     </Sheet>, document.body
   );
 }
@@ -411,11 +411,7 @@ export function ProfilePage({
             <iframe
               className="legal"
               title={id}
-              src={
-                "/legal/" +
-                (id === "terms" ? "terms_of_service" : "privacy_policy") +
-                ".html"
-              }
+              src={legalUrl(id === "terms" ? "terms_of_service" : "privacy_policy")}
             />
           )}
           {id === "language" && (

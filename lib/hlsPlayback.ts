@@ -15,7 +15,7 @@ function nativePlaylist(body: string, base: string) {
   }).join("\n");
 }
 
-export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: () => void, options: {renewOnDenied?: boolean} = {}) {
+export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: () => void, options: {renewOnDenied?: boolean; preferAndroidMse?: boolean} = {}) {
   detachHls(video);
   let stopped = false, blob = "", player: import("hls.js").default | undefined;
   const stop = () => {
@@ -27,7 +27,9 @@ export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: (
   attached.set(video, stop);
   async function start() {
     const headers = Object.entries(source.headers ?? {});
-    if (!headers.length && video.canPlayType("application/vnd.apple.mpegurl")) {
+    const androidMse = options.preferAndroidMse && /Android/i.test(navigator.userAgent) &&
+      typeof MediaSource !== "undefined" && MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"');
+    if (!androidMse && !headers.length && video.canPlayType("application/vnd.apple.mpegurl")) {
       if (source.playlist) blob = URL.createObjectURL(new Blob([nativePlaylist(source.playlist, source.url)],
         {type:"application/vnd.apple.mpegurl"}));
       video.src = blob || source.url;

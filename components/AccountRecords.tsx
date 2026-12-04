@@ -1,5 +1,5 @@
 "use client";
-import { currentLanguage } from "../lib/language";
+import { formatPrice, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import { useState } from "react";
 import { api, Row, truth } from "../lib/client";
@@ -18,6 +18,7 @@ export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string
     try {
       await api("user/feedback/submit",{}, {feedbackType:orderId === undefined ? 2 : 3,contact:email.trim(),content:content.trim(),orderId:orderId && /^\d+$/.test(orderId) && Number.isSafeInteger(Number(orderId)) ? Number(orderId) : orderId});
       close();
+      window.dispatchEvent(new Event("feedback-submitted"));
     } catch(e) {fail((e as Error).message);}
     finally {lock(false);}
   }
@@ -48,7 +49,7 @@ export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
         <div><strong>{coins ? [r.recordInfo,r.description,r.source,r.dramaName,r.skitName].find(v=>String(v??"").trim()) || translate("Coin record") : orderTitle(r)}</strong>
         <small>{Number.isNaN(+date) ? raw : date.toLocaleDateString(currentLanguage(),{month:"long",day:"numeric",year:"numeric"})}</small></div>
         {coins ? <b className="coinRecordAmount">{amount>0 ? "+" : ""}{amount}<StoreCoinArt size={20}/></b> :
-        <><b>{r.money == null ? "-" : "$"+Number(r.money).toFixed(2)+" USD"}</b>
+        <><b>{r.money == null ? "-" : formatPrice(r.money, r.currency)}</b>
         <button aria-label={translate("Order feedback")} onClick={()=>feedback(String(r.orderId ?? ""))}><img src="/images/question2.png" alt=""/></button></>}
       </div>;
     })}</PagedRecords>{order !== undefined && <FeedbackSheet info={info} orderId={order} close={()=>feedback(undefined)}/>}</div>;
