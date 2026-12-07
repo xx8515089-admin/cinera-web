@@ -175,7 +175,7 @@ function closeSheet(dialog: HTMLDialogElement) {
   if (!dialog.open) return;
   const bounds = dialog.getBoundingClientRect();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced || !dialog.isConnected || bounds.top >= innerHeight) {
+  if (dialog.dataset.sheet === "audioUnlock" || reduced || !dialog.isConnected || bounds.top >= innerHeight) {
     dialog.close();
     return;
   }
@@ -237,7 +237,7 @@ function sheetHistoryChanged() {
 
 export function Sheet({ title, close, backAction, children, routeBacked = false, variant = "actions" }: {
   title: string; close: () => void; routeBacked?: boolean; backAction?: () => void; children: React.ReactNode;
-  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
+  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "audioUnlock" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dismiss = useRef(close);
@@ -282,7 +282,7 @@ export function Sheet({ title, close, backAction, children, routeBacked = false,
     d.removeAttribute("data-entering");
     d.showModal();
     d.style.setProperty("--sheet-travel", (innerHeight - d.getBoundingClientRect().top) + "px");
-    d.setAttribute("data-entering", "");
+    if (d.dataset.sheet !== "audioUnlock") d.setAttribute("data-entering", "");
     return () => closeSheet(d);
   }, []);
   return (
@@ -308,7 +308,7 @@ export function Sheet({ title, close, backAction, children, routeBacked = false,
           onLostPointerCapture={() => { drag.current = null; dialog.current?.style.removeProperty("--completion-drag"); }}>
           {backAction && <button className="loginBack" aria-label={translate("Back")} onClick={backAction}><FlutterIcon name="arrowLeft" size={18} /></button>}
           <h2 id={titleId}>{title}</h2>
-          {variant !== "confirmation" && <button aria-label={translate("Close")} onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}
+          {variant !== "confirmation" && variant !== "audioUnlock" && <button aria-label={translate("Close")} onClick={close}>{variant === "login" ? <img width="20" height="20" src="/images/arrow-down.png" alt="" /> : null}</button>}
         </div>}
         <div className="sheetBody">{children}</div>
       </div>

@@ -9,7 +9,7 @@ import { ApiError, go, link, mediaUrl, records, Row, useData } from "../lib/clie
 import { writeHistory } from "../lib/history";
 import { attachHls, detachHls } from "../lib/hlsPlayback";
 import { storySource, storyPrefetch } from "../lib/storyMedia";
-import { PlaybackAccessMarker, PlaybackButton, Spinner } from "./UI";
+import { PlaybackButton, Spinner } from "./UI";
 import { parseStorySrt, type StoryCue } from "../lib/storySubtitles";
 import { storyOpening } from "../lib/storyEntry";
 import StoryAccessSheet, { branchLabel, nodeAccess } from "./StoryAccessSheet";
@@ -31,7 +31,7 @@ function StoryChoiceContent({index, branchCut, label, node}: {index: number; bra
       <BranchEtching />
     </> : <span className="storyChoiceText">{text}</span>}
     {(access === "login" || access === "purchase") && <span className="storyChoiceAccess">
-      <PlaybackAccessMarker kind={access === "purchase" ? "unlock" : "login"} size={20} />
+      {access === "purchase" ? <span className="storyChoiceLock" role="img" aria-label={translate("Locked")} /> : translate("Login")}
     </span>}
   </>;
 }

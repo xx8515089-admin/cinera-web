@@ -142,7 +142,7 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
     {price !== undefined && <div className="segmentPrice">{translate("Branch price")} <strong><StoreCoinArt size={22}/>{price} {price === 1 ? translate("coin") : translate("coins")}</strong></div>}
     {error && <p role="alert">{translate(error)}</p>}
     <button className="segmentAction" data-primary={!signIn} disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
-      {busy ? <span className="loginPending" role="status" aria-label={translate("Checking branch access")}><span className="spinner" /></span>
+      {busy ? <span className="spinner" role="status" aria-label={translate("Checking branch access")} />
         : error || access === "unknown" || (!signIn && access === "login") ? translate("Retry") : signIn ? translate("Sign in") : translate("Unlock")}
     </button>
   </Sheet>;

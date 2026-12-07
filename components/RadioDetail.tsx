@@ -338,7 +338,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
           onClick={() => {
             revealTransport();
             if (transportVisible || gated || problem) toggle();
-          }} onFocus={revealTransport} disabled={!episode || req.loading} aria-label={signIn ? translate("Sign in") : canBuy ? translate("Unlock episode") : playing ? translate("Pause") : translate("Start playback")}>{req.loading ? <Spinner /> : signIn ? translate("Sign in") : canBuy ? translate("Unlock") : <FlutterIcon name={playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
+          }} onFocus={revealTransport} disabled={!episode || req.loading} aria-label={signIn ? translate("Sign in") : canBuy ? translate("Unlock episode") : playing ? translate("Pause") : translate("Start playback")}>{req.loading ? <Spinner /> : <FlutterIcon size={36} name={signIn ? "login" : canBuy ? "lock_outline" : playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
         <button aria-label={saved ? translate("Remove saved program") : translate("Save program")} aria-pressed={saved} disabled={busy} onClick={collect}><FlutterIcon size={24} name={saved ? "star_rounded" : "star_border_rounded"} /></button>
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
@@ -394,9 +394,15 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       onLoadedMetadata={e=>{if(musicSeek.current){e.currentTarget.currentTime=musicSeek.current;musicSeek.current=0;} if(audio.current && !audio.current.paused) void e.currentTarget.play().catch(()=>{});}} />}
     <footer><button aria-pressed={autoplay} onClick={()=>autoplay ? setConfirmManual(true) : setAutoplay(true)}>{translate("Autoplay")}</button>
       <button disabled={index+1>=episodes.length} onClick={()=>choose(index+1)}>{translate("Next")}</button></footer>
-    {confirm && canBuy && <Sheet variant="segment" title={translate("Unlock this episode")} close={()=>{if(!buying)setConfirm(false);}}>
-      <p>{quote?.title}</p><div className="segmentPrice">{translate("Episode price")} <strong>{quote?.coin} {translate("coins")}</strong></div>
-      <button className="segmentAction" data-primary disabled={buying} onClick={purchase}>{translate("Unlock for")} {quote?.coin} {translate("coins")}</button>
+    {confirm && canBuy && quote && <Sheet variant="audioUnlock"
+      title={translate("Unlock episode {value}?").replace("{value}", String(quote.episodeNumber ?? episode.episodeNumber ?? index + 1))}
+      close={() => { if (!buying) setConfirm(false); }}>
+      <p>{quote.coin === 1 ? translate("Spend 1 coin to listen to this episode.") :
+        translate("Spend {value} coins to listen to this episode.").replace("{value}", String(quote.coin))}</p>
+      <div className="audioUnlockActions">
+        <button disabled={buying} onClick={() => setConfirm(false)}>{translate("Cancel")}</button>
+        <button disabled={buying} aria-busy={buying} onClick={purchase}>{buying ? <span className="spinner" role="status" aria-label={translate("Loading")} /> : translate("Unlock")}</button>
+      </div>
     </Sheet>}
     {store && <Sheet variant="coinStore" title={translate("Top up coins")} close={closeStore}>{coinStore(()=>{
       retainTarget(); sessionStorage.setItem(returnKey, episode.episodeKey);
@@ -406,6 +412,6 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       <div className="actions"><button onClick={() => setConfirmManual(false)}>{translate("Cancel")}</button>
         <button onClick={() => { setAutoplay(false); setConfirmManual(false); }}>{translate("Turn off")}</button></div>
     </Sheet>}
-    {sheet && <Sheet variant="radio" title={translate("Episodes List")} close={()=>showSheet(false)}><div className="episodeTiles">{episodes.map((e,i)=><button key={e.episodeKey} aria-pressed={i===index} onClick={()=>choose(i)}>{e.episodeNumber ?? i+1}</button>)}</div>{!episodes.length && <p>{translate("No published episodes.")}</p>}</Sheet>}
+    {sheet && <Sheet variant="radio" title={translate("Episodes List")} close={()=>showSheet(false)}><div className="episodeTiles">{episodes.map((e,i)=><button key={e.episodeKey} aria-pressed={i===index} onClick={()=>choose(i)}>{e.episodeNumber ?? i+1}{!e.unlocked && e.needPay === 1 && <span className="radioEpisodeCoin" role="img" aria-label={translate("Locked")}><FlutterIcon name="monetization_on_outlined" size={10} /></span>}</button>)}</div>{!episodes.length && <p>{translate("No published episodes.")}</p>}</Sheet>}
   </div>;
 }

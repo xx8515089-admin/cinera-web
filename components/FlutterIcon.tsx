@@ -18,6 +18,9 @@ const phosphor = {
 } as const;
 
 const material = {
+  login: 0xe3b2,
+  lock_outline: 0xe3b1,
+  monetization_on_outlined: 0xf1dd,
   person_rounded: 0xf0071,
   refresh_rounded: 0xf00e9,
   movie_outlined: 0xf1f5,

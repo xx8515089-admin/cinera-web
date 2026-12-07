@@ -2,6 +2,9 @@ import { currentLanguage } from "./language";
 
 // Spanish, Portuguese and Arabic, in that order. English uses the source label.
 const messages: Record<string, readonly [string, string, string]> = {
+  "Unlock episode {value}?": ["¿Desbloquear el episodio {value}?", "Desbloquear o episódio {value}?", "هل تريد فتح الحلقة {value}؟"],
+  "Spend 1 coin to listen to this episode.": ["¿Usar una moneda para escuchar este episodio?", "Usar uma moeda para ouvir este episódio?", "هل تريد استخدام عملة واحدة للاستماع إلى هذه الحلقة؟"],
+  "Spend {value} coins to listen to this episode.": ["¿Usar {value} monedas para escuchar este episodio?", "Usar {value} moedas para ouvir este episódio?", "هل تريد استخدام {value} عملات للاستماع إلى هذه الحلقة؟"],
   "English": ["Inglés", "Inglês", "الإنجليزية"],
   "Spanish": ["Español", "Espanhol", "الإسبانية"],
   "Portuguese": ["Portugués", "Português", "البرتغالية"],
