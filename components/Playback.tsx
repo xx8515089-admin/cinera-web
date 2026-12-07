@@ -2,7 +2,7 @@
 import { translate } from "../lib/messages";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   access,
   back,
@@ -58,6 +58,7 @@ function Video({
   initialProgress = 0,
   active = true,
   onRetry,
+  onSourceFailure,
   poster,
 }: {
   url: string;
@@ -71,12 +72,16 @@ function Video({
   poster?: string;
   active?: boolean;
   onRetry?: () => void;
+  onSourceFailure?: () => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
     [err, setErr] = useState(false),
     [paused, setPaused] = useState(false),
     [buffering, setBuffering] = useState(true),
     [controlsVisible, showControls] = useState(true);
+  useEffect(() => {
+    if (active && err) onSourceFailure?.();
+  }, [active, err, onSourceFailure]);
   const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
   const startFraction = useRef(initialProgress);
@@ -191,7 +196,7 @@ function Video({
           const v = e.currentTarget;
           if (active && v.duration && v.currentTime > 0) played(v.currentTime / v.duration);
         }}
-        onError={() => setErr(true)}
+        onError={e => { if (e.currentTarget.error && e.currentTarget.error.code !== 1) setErr(true); }}
         onPlay={(e) => {
           lastWrite.current = Date.now();
           const v = e.currentTarget;
@@ -297,6 +302,17 @@ export function EpisodePlayer({
     [busy, lock] = useState(false);
   const purchase = useRef<{owner:string; work:string; episode:string; source?:Row} | null>(null);
   const unlocking = useRef(false);
+  const autoRetried = useRef(false);
+  const [networkFailure, setNetworkFailure] = useState(false);
+  const recoverSource = useCallback(() => {
+    if (autoRetried.current) return;
+    autoRetried.current = true;
+    if (purchase.current) purchase.current.source = undefined;
+    retry(value => value + 1);
+  }, []);
+  useEffect(() => {
+    if (active && block === "play" && networkFailure) recoverSource();
+  }, [active, block, networkFailure, recoverSource]);
   useEffect(() => {
     setBlock(gate);
   }, [gate]);
@@ -308,6 +324,7 @@ export function EpisodePlayer({
     const ctl = new AbortController();
     fail("");
     setGrant(undefined);
+    setNetworkFailure(false);
     async function fetchGrant() {
       const bought = purchase.current;
       if (bought?.source && bought.owner===session() && bought.work===skitId && bought.episode===id) {
@@ -348,7 +365,10 @@ export function EpisodePlayer({
         }
         else if (e instanceof ApiError && Math.abs(e.code) === 401)
           setBlock("login");
-        else fail(e.message);
+        else {
+          fail(e.message);
+          setNetworkFailure(e instanceof TypeError || e.name === "TimeoutError");
+        }
       });
     return () => ctl.abort();
   }, [
@@ -443,6 +463,7 @@ export function EpisodePlayer({
         <>
           <Video
             active={active}
+            onSourceFailure={recoverSource}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
               retry(value => value + 1);
