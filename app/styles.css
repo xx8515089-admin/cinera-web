@@ -128,6 +128,28 @@ main {
     .device > main, .device .videoPager {
       overscroll-behavior-y: auto;
     }
+    /* Scroll the document on the Discover and Me tabs so Safari can move its toolbars. */
+    .device:has(> main.withNav:is([data-page="discover"], [data-page="me"])) {
+      position: relative;
+      height: auto;
+      min-height: 100dvh;
+      overflow: visible;
+    }
+    .device > main.withNav:is([data-page="discover"], [data-page="me"]) {
+      height: auto;
+      overflow: visible;
+      min-height: calc(100dvh - var(--top));
+    }
+    main.withNav:is([data-page="discover"], [data-page="me"]) ~ .bottomNav {
+      position: fixed;
+      max-width: 568px;
+      margin-inline: auto;
+    }
+    main[data-page="discover"] ~ .resume {
+      position: fixed;
+      left: max(12px, calc((100% - 600px) / 2 + 12px));
+      max-width: 576px;
+    }
     .device > main:has(.radioDetail), .device .radioDetail { overflow: clip; }
     .device .radioBody article[data-page-swipe] { overflow-y: hidden; }
     html:has(dialog[open]) { overflow-y: hidden; }

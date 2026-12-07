@@ -228,14 +228,16 @@ export function Catalog({
       main = el?.closest("main");
     if (!el || !main) return;
     const update = () => {
-      el.style.setProperty(
-        "--scroll",
-        String(Math.min(1, main.scrollTop / 60)),
-      );
+      const offset = getComputedStyle(main).overflowY === "visible" ? window.scrollY : main.scrollTop;
+      el.style.setProperty("--scroll", String(Math.min(1, Math.max(0, offset) / 60)));
     };
     update();
     main.addEventListener("scroll", update);
-    return () => main.removeEventListener("scroll", update);
+    window.addEventListener("scroll", update);
+    return () => {
+      main.removeEventListener("scroll", update);
+      window.removeEventListener("scroll", update);
+    };
   }, [more]);
   if (more) {
     const m = tabs.flatMap(modules).find((m) => String(m.id) === more);
