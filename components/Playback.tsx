@@ -1,5 +1,6 @@
 "use client";
 import { translate } from "../lib/messages";
+import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -274,6 +275,7 @@ export function EpisodePlayer({
     member = isMember(info);
   const gate = access(episode, logged, member);
   const [quote, setQuote] = useState<Row>();
+  const [confirmEpisode, setConfirmEpisode] = useState(false);
   const [topUp, setTopUp] = useState(false);
   const closeStore = () => {
     setTopUp(false);
@@ -362,7 +364,7 @@ export function EpisodePlayer({
     episode,
   ]);
   async function unlock() {
-    if (unlocking.current) return;
+    if (unlocking.current || !active || block !== "unlock") return;
     unlocking.current = true;
     lock(true);
     fail("");
@@ -425,6 +427,7 @@ export function EpisodePlayer({
       if (e instanceof ApiError && Math.abs(e.code) === 402) setTopUp(true);
       else fail((e as Error).message);
     } finally {
+      setConfirmEpisode(false);
       unlocking.current = false;
       lock(false);
     }
@@ -470,23 +473,18 @@ export function EpisodePlayer({
           {footer && <div className="episodeFooter">{footer}
             <EpisodeProgress loading={block === "play" && !error} />
           </div>}
-          <div className="gate">
-            {block === "login" ? (
-              <button className="primary" onClick={() => login()}>
-                {translate("Login")}
-              </button>
-            ) : block === "unlock" ? (
-              <button className="primary" disabled={busy} onClick={unlock}>
-                {translate("Unlock ·")} {cost} {translate("Coins")}
-              </button>
-            ) : block === "retry" ? (
-              <button
-                onClick={() => {
-                  retry((v) => v + 1);
-                  setBlock("play");
-                }}
-              >
-                {translate("Retry")}
+          <div className="gate" data-access={block !== "play"}>
+            {block === "login" || block === "unlock" || block === "retry" ? (
+              <button className="episodeAccessButton" disabled={busy || confirmEpisode} onClick={() => {
+                if (block === "login") login();
+                else if (block === "unlock") setConfirmEpisode(true);
+                else { retry(value => value + 1); setBlock("play"); }
+              }}>
+                {busy || confirmEpisode ? <span className="spinner" role="status" aria-label={translate("Loading")} /> : <>
+                  {block === "unlock" ? <img src="/images/playback-lock.png" width="18" height="18" alt="" /> :
+                    <FlutterIcon name={block === "login" ? "person_rounded" : "refresh_rounded"} size={18} />}
+                  <span>{translate(block === "login" ? "Log in to watch" : block === "unlock" ? "Unlock now" : "Retry")}</span>
+                </>}
               </button>
             ) : (
               !error && <Spinner />
@@ -500,6 +498,20 @@ export function EpisodePlayer({
           </div>
         </>
       )}
+      {active && block === "unlock" && confirmEpisode && !topUp && <Sheet variant="segment"
+        title={translate("Unlock this episode")} close={() => { if (!unlocking.current) setConfirmEpisode(false); }}>
+        <div className="segmentPrice episodeQuote">
+          <span className="episodeQuoteCover">{mediaUrl(episode.cover || detail.cover)
+            ? <Cover src={episode.cover || detail.cover} /> : <FlutterIcon name="movie_outlined" size={24} />}</span>
+          <span className="episodeQuoteText"><b>{detail.title}</b>
+            <small>{(feedFooter && episode.episodeTitle) || translate("Episode") + " " + (Number(episode.episodeNumber) || index + 1)}</small>
+          </span>
+          <strong><StoreCoinArt size={22}/>{cost} {translate(cost === 1 ? "coin" : "coins")}</strong>
+        </div>
+        <button className="segmentAction" data-primary="true" disabled={busy} aria-busy={busy} onClick={unlock}>
+          {busy ? <span className="spinner" role="status" aria-label={translate("Loading")} /> : translate("Unlock")}
+        </button>
+      </Sheet>}
       {active && topUp && <Sheet variant="coinStore" title={translate("Top up coins")} close={closeStore}>
         {coinStore(() => {}, closeStore)}
         <BalanceNotice />

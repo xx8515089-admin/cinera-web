@@ -725,6 +725,24 @@ article h2 {
   flex-direction: column;
   background: #0005;
 }
+.videoStage:has(> .gate[data-access=true]) > .cover { object-fit:cover; }
+.videoStage .gate[data-access=true] { background:transparent; }
+.gate .episodeAccessButton {
+  display:inline-flex; align-items:center; justify-content:center; gap:10px; height:48px; min-width:min(178px,100%); max-width:min(228px,100%);
+  padding:0 18px; border-radius:24px; border:1px solid #ffffff29; background:#00000042; color:white;
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); box-shadow:0 6px 12px #0000001f; font:600 15px Commissioner,sans-serif;
+}
+.episodeAccessButton > span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.episodeAccessButton .spinner, .segmentAction > .spinner { display:inline-block; width:17px; height:17px; border-width:2px; }
+.segmentAction > .spinner { width:20px; height:20px; border-color:#ffffff44; border-top-color:white; }
+.segmentPrice.episodeQuote { flex-wrap:nowrap; text-align:start; gap:10px; }
+.episodeQuoteCover { flex:none; display:grid; place-items:center; width:44px; height:60px; border-radius:6px; overflow:hidden; background:#39393d; }
+.episodeQuoteCover .cover { width:100%; height:100%; object-fit:cover; }
+.episodeQuoteText { flex:1; min-width:0; }
+.episodeQuoteText > * { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:14px; }
+.episodeQuoteText b { color:white; font-weight:600; }
+dialog[data-sheet=segment]:has(.episodeQuote) .sheetHead { text-align:start; padding:10px 20px 0; row-gap:8px; }
+dialog[data-sheet=segment]:has(.episodeQuote) .sheetBody { padding-bottom:calc(16px + var(--safe)); }
 .playback {
   height: calc(100dvh - var(--top));
   text-align: center;

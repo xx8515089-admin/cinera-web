@@ -361,6 +361,8 @@ const messages: Record<string, readonly [string, string, string]> = {
   "Switch character": ["Cambiar personaje", "Alterar personagem", "تبديل الشخصية"],
   "Unlimited Premium Access.": ["Acceso premium ilimitado.", "Acesso premium ilimitado.", "وصول مميز غير محدود."],
   "Unlock episode": ["Desbloquear episodio", "Desbloquear episódio", "فتح الحلقة"],
+  "Log in to watch": ["Inicia sesión para ver", "Entre para assistir", "سجّل الدخول للمشاهدة"],
+  "Unlock now": ["Desbloquear ahora", "Desbloquear agora", "افتح الآن"],
   "Unlock this episode": ["Desbloquear este episodio", "Desbloquear este episódio", "فتح هذه الحلقة"],
   "User": ["Usuario", "Usuário", "المستخدم"],
   "View whole tree": ["Ver árbol completo", "Ver a árvore inteira", "عرض الشجرة كاملة"],
