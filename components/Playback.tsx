@@ -39,6 +39,20 @@ import CompletionSheet from "./CompletionSheet";
 import ShortDetail from "./ShortDetail";
 import VideoControls, { useSubtitles } from "./VideoControls";
 import { readHistory, writeHistory } from "../lib/history";
+function episodeHlsAddress(value: unknown, format: unknown) {
+  const href = mediaUrl(value);
+  if (!href) return;
+  const url = new URL(href);
+  if (url.protocol !== "https:" || url.username || url.password ||
+      /\/skit\/(?:media\/play|play)\/?$/.test(url.pathname) ||
+      (url.pathname.includes("/playback-private/v1/") && !url.search)) return;
+  if (format !== "hls" && (format || !/\.m3u8$/i.test(url.pathname))) return;
+  const signed = url.pathname.match(/\/short-drama-hls\/v2\/[^/]+\.\d{10}\.(\d{10})\.[^/]+\/master\.m3u8$/);
+  const expiry = url.searchParams.get("exp") ?? signed?.[1];
+  if (expiry && Number(expiry) <= Date.now() / 1000) return;
+  return {url: href, format: "hls"};
+}
+
 function remember(scope: string, d: Row, n: number, progress = 0) {
   const { itemKey, itemType, title, cover } = d;
   writeHistory(scope, {
@@ -59,6 +73,7 @@ function Video({
   active = true,
   onRetry,
   onSourceFailure,
+  recovering = false,
   poster,
 }: {
   url: string;
@@ -73,6 +88,7 @@ function Video({
   active?: boolean;
   onRetry?: () => void;
   onSourceFailure?: () => void;
+  recovering?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
     [err, setErr] = useState(false),
@@ -84,6 +100,7 @@ function Video({
   }, [active, err, onSourceFailure]);
   const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
+  const temporarilyMuted = useRef(false);
   const startFraction = useRef(initialProgress);
   function restorePosition(video: HTMLVideoElement) {
     const fraction = startFraction.current;
@@ -136,13 +153,22 @@ function Video({
     const start = () => {
       if (document.hidden || !resumeWhenVisible) return;
       resumeWhenVisible = false;
-      video.play().catch(e => {
+      video.play().catch(async e => {
         if (cancelled) return;
         if (e.name === "AbortError") {
           resumeWhenVisible = true;
           return;
         }
-        if (e.name === "NotAllowedError") { setPaused(true); showControls(true); }
+        if (e.name === "NotAllowedError") {
+          if (recovering && !video.muted) {
+            video.muted = true;
+            temporarilyMuted.current = true;
+            try { await video.play(); return; }
+            catch { if (cancelled) return; }
+          }
+          setPaused(true);
+          showControls(true);
+        }
         else setErr(true);
       });
     };
@@ -166,7 +192,7 @@ function Video({
       document.removeEventListener("visibilitychange", visibility);
       video.pause();
     };
-  }, [active, url, format, playlist]);
+  }, [active, url, format, playlist, recovering]);
   return (
     <>
       <video
@@ -186,7 +212,13 @@ function Video({
           setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
         }}
         preload="auto"
-        onClick={() => showControls(visible => !visible)}
+        onClick={e => {
+          if (temporarilyMuted.current && !muted) {
+            e.currentTarget.muted = false;
+            temporarilyMuted.current = false;
+          }
+          showControls(visible => !visible);
+        }}
         onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
         onPlaying={() => { setBuffering(false); setPaused(false); }}
         onWaiting={() => setBuffering(true)}
@@ -311,7 +343,8 @@ export function EpisodePlayer({
     retry(value => value + 1);
   }, []);
   useEffect(() => {
-    if (active && block === "play" && networkFailure) recoverSource();
+    if (!active) autoRetried.current = false;
+    else if (block === "play" && networkFailure) recoverSource();
   }, [active, block, networkFailure, recoverSource]);
   useEffect(() => {
     setBlock(gate);
@@ -330,18 +363,40 @@ export function EpisodePlayer({
       if (bought?.source && bought.owner===session() && bought.work===skitId && bought.episode===id) {
         return bought.source;
       }
-      const url = mediaUrl(episode.dramaSerie);
-      const endpoint = url && /\/skit\/(media\/play|play)\/?$/.test(new URL(url).pathname);
-      if (!attempt && access(episode, false, false) === "play" && episode.playbackFormat === "hls" && url && !endpoint)
-        return {url,format:"hls"};
-      const r = await api("skit/media/play", {skitId,dramaId:id,inlineMaster:"1"}, undefined, ctl.signal);
+      let catalogEpisode = episode;
+      if (attempt) {
+        const fresh = await api("skit/v2/detail", {itemType:"2", itemKey:skitId}, undefined, ctl.signal);
+        const match = String(fresh?.itemKey) === skitId && records(fresh.dramas).find(row =>
+          String(row.dramaId ?? row.episodeId ?? row.id) === id);
+        if (!match) throw Error("Episode unavailable");
+        catalogEpisode = match;
+        const refreshedGate = access(match, logged, member);
+        if (refreshedGate !== "play") {
+          if (!ctl.signal.aborted) {
+            setQuote(match);
+            setBlock(refreshedGate);
+          }
+          return;
+        }
+      }
+      if (access(catalogEpisode, false, false) === "play") {
+        const direct = episodeHlsAddress(catalogEpisode.dramaSerie, catalogEpisode.playbackFormat);
+        if (direct) return direct;
+      }
+      const query = {skitId, dramaId:id};
+      const r = await api("skit/media/play", attempt ? query : {...query, inlineMaster:"1"}, undefined, ctl.signal);
       if (r?.format !== "hls") throw unpublishedHls(skitId,id,r?.requestId);
+      if (attempt) {
+        const direct = episodeHlsAddress(r.url, r.format);
+        if (!direct) throw Error("Missing playback authorization.");
+        return direct;
+      }
       return r;
     }
     const source = fetchGrant();
     source
       .then((r) => {
-        if (!ctl.signal.aborted) {
+        if (!ctl.signal.aborted && r) {
           if (!mediaUrl(r?.url)) throw Error("Missing playback authorization.");
           setGrant(r);
         }
@@ -464,6 +519,7 @@ export function EpisodePlayer({
           <Video
             active={active}
             onSourceFailure={recoverSource}
+            recovering={attempt > 0}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
               retry(value => value + 1);
