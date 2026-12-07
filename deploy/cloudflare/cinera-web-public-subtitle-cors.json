@@ -1,0 +1,12 @@
+{
+  "description": "Allow the Cinera website to read the public For You subtitle for 84/625",
+  "action": "rewrite",
+  "expression": "(http.host eq \"oss.composer.mangamixbox.com\" and http.request.uri.path eq \"/uploads/product/20260809/f77595ecee144a0c8146221c9785f431.srt\" and http.request.uri.query eq \"\" and http.request.method in {\"GET\" \"HEAD\"} and ((http.response.code ge 200 and http.response.code lt 300) or http.response.code eq 304) and not any(http.response.headers.names[*] eq \"access-control-allow-origin\"))",
+  "action_parameters": {
+    "headers": {
+      "access-control-allow-origin": { "operation": "set", "value": "https://web.cinerapro.com" },
+      "vary": { "operation": "add", "value": "Origin" }
+    }
+  },
+  "enabled": true
+}

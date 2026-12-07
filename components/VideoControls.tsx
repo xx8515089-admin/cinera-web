@@ -285,7 +285,7 @@ export function useSubtitles(
     const track = document.createElement("track");
     let objectUrl = "";
     (async () => {
-      const r = await fetch(src, { signal: ctl.signal });
+      const r = await fetch(src, { mode: "cors", credentials: "omit", signal: ctl.signal });
       if (!r.ok) return;
       const s = await r.text();
       if (ctl.signal.aborted) return;

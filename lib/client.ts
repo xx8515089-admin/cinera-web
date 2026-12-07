@@ -61,9 +61,11 @@ export async function api(
   if (url.origin !== new URL(API_BASE).origin || !url.href.startsWith(API_BASE))
     throw Error("Invalid API path.");
   url.search = params.toString();
+  const play = path === "skit/media/play";
   const r = await fetch(appendAttribution(url, attribution), {
     signal: requestSignal(15000, signal),
     credentials: "omit",
+    redirect: play ? "error" : "follow",
     cache: "no-store",
     method: body ? "POST" : "GET",
     headers: {
@@ -77,7 +79,6 @@ export async function api(
     body: body ? JSON.stringify(body) : undefined,
   });
   if (owner !== session()) throw new Error("Session changed.");
-  const play = path === "skit/media/play";
   const requestId = r.headers.get("x-request-id") || undefined;
   if (play && r.ok && (/video\/mp4/i.test(r.headers.get("content-type") || "") || (r.redirected && /\.mp4$/i.test(new URL(r.url).pathname)))) {
     await r.body?.cancel();
@@ -98,7 +99,7 @@ export async function api(
     v.data = await decodeResponse(v.data);
   if (owner !== session()) throw new Error("Session changed.");
   const code =
-    r.status === 401 || r.status === 403
+    r.status === 401 || r.status === 403 || (play && r.status === 404)
       ? r.status
       : Number(v?.code ?? r.status);
   if (owner && (Math.abs(code) === 401 || r.status === 401)) session("",true);

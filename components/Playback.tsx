@@ -73,7 +73,6 @@ function Video({
   active = true,
   onRetry,
   onSourceFailure,
-  recovering = false,
   poster,
 }: {
   url: string;
@@ -88,7 +87,6 @@ function Video({
   active?: boolean;
   onRetry?: () => void;
   onSourceFailure?: () => void;
-  recovering?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null),
     [err, setErr] = useState(false),
@@ -100,7 +98,7 @@ function Video({
   }, [active, err, onSourceFailure]);
   const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
-  const temporarilyMuted = useRef(false);
+  const [needsPlayTap, setNeedsPlayTap] = useState(false);
   const startFraction = useRef(initialProgress);
   function restorePosition(video: HTMLVideoElement) {
     const fraction = startFraction.current;
@@ -113,13 +111,13 @@ function Video({
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState<[number, number][]>([]);
   const [controlTap, recordControlTap] = useState(0);
-  const centerButtonVisible = active && controlsVisible && !fast && !err && (paused || !buffering);
+  const centerButtonVisible = active && !fast && !err && (needsPlayTap || (controlsVisible && (paused || !buffering)));
   useSubtitles(ref, subtitles);
   useEffect(() => {
-    if (!centerButtonVisible) return;
+    if (!centerButtonVisible || needsPlayTap) return;
     const timer = setTimeout(() => showControls(false), 1000);
     return () => clearTimeout(timer);
-  }, [centerButtonVisible, paused, controlTap]);
+  }, [centerButtonVisible, paused, controlTap, needsPlayTap]);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
@@ -153,19 +151,14 @@ function Video({
     const start = () => {
       if (document.hidden || !resumeWhenVisible) return;
       resumeWhenVisible = false;
-      video.play().catch(async e => {
+      video.play().catch(e => {
         if (cancelled) return;
         if (e.name === "AbortError") {
           resumeWhenVisible = true;
           return;
         }
         if (e.name === "NotAllowedError") {
-          if (recovering && !video.muted) {
-            video.muted = true;
-            temporarilyMuted.current = true;
-            try { await video.play(); return; }
-            catch { if (cancelled) return; }
-          }
+          setNeedsPlayTap(true);
           setPaused(true);
           showControls(true);
         }
@@ -192,7 +185,7 @@ function Video({
       document.removeEventListener("visibilitychange", visibility);
       video.pause();
     };
-  }, [active, url, format, playlist, recovering]);
+  }, [active, url, format, playlist]);
   return (
     <>
       <video
@@ -212,15 +205,9 @@ function Video({
           setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
         }}
         preload="auto"
-        onClick={e => {
-          if (temporarilyMuted.current && !muted) {
-            e.currentTarget.muted = false;
-            temporarilyMuted.current = false;
-          }
-          showControls(visible => !visible);
-        }}
+        onClick={() => showControls(visible => !visible)}
         onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
-        onPlaying={() => { setBuffering(false); setPaused(false); }}
+        onPlaying={() => { setNeedsPlayTap(false); setBuffering(false); setPaused(false); }}
         onWaiting={() => setBuffering(true)}
         onPause={e => {
           setPaused(true);
@@ -308,6 +295,7 @@ export function EpisodePlayer({
       String(row.itemType) === String(detail.itemType) && Number(row.episode) === index);
     return Number(saved?.progress) || 0;
   });
+  const fromFeed = !!feedFooter;
   const logged = !!session(),
     member = isMember(info);
   const gate = access(episode, logged, member);
@@ -364,9 +352,9 @@ export function EpisodePlayer({
         return bought.source;
       }
       let catalogEpisode = episode;
-      if (attempt) {
+      if (attempt || fromFeed) {
         const fresh = await api("skit/v2/detail", {itemType:"2", itemKey:skitId}, undefined, ctl.signal);
-        const match = String(fresh?.itemKey) === skitId && records(fresh.dramas).find(row =>
+        const match = String(fresh?.itemType) === "2" && String(fresh.itemKey) === skitId && records(fresh.dramas).find(row =>
           String(row.dramaId ?? row.episodeId ?? row.id) === id);
         if (!match) throw Error("Episode unavailable");
         catalogEpisode = match;
@@ -379,19 +367,19 @@ export function EpisodePlayer({
           return;
         }
       }
-      if (access(catalogEpisode, false, false) === "play") {
+      if (access(catalogEpisode, logged, member) === "play") {
         const direct = episodeHlsAddress(catalogEpisode.dramaSerie, catalogEpisode.playbackFormat);
         if (direct) return direct;
       }
-      const query = {skitId, dramaId:id};
-      const r = await api("skit/media/play", attempt ? query : {...query, inlineMaster:"1"}, undefined, ctl.signal);
+      const r = await api("skit/media/play", {skitId, dramaId:id, inlineMaster:"1"}, undefined, ctl.signal);
       if (r?.format !== "hls") throw unpublishedHls(skitId,id,r?.requestId);
-      if (attempt) {
-        const direct = episodeHlsAddress(r.url, r.format);
-        if (!direct) throw Error("Missing playback authorization.");
-        return direct;
-      }
-      return r;
+      const playlist = typeof r.playlist === "string" && r.playlist.trimStart().startsWith("#EXTM3U")
+        ? r.playlist.trimStart() : undefined;
+      const direct = episodeHlsAddress(r.url, r.format);
+      if (direct) return {...direct, playlist};
+      // A gateway can serve the playlist itself, with relative or absolute child URLs.
+      if (playlist && mediaUrl(r.url).startsWith(API_BASE)) return {url:r.url, format:"hls", playlist};
+      throw Error("Missing playback authorization.");
     }
     const source = fetchGrant();
     source
@@ -416,10 +404,12 @@ export function EpisodePlayer({
           }
           if (ctl.signal.aborted) return;
           setQuote(rights);
-          setBlock(access(rights, logged, member, 403));
+          const denied = access(rights, logged, member, 403);
+          setBlock(denied === "retry" && !logged ? "login" : denied);
         }
         else if (e instanceof ApiError && Math.abs(e.code) === 401)
           setBlock("login");
+        else if (e instanceof ApiError && Math.abs(e.code) === 404) fail("Episode unavailable");
         else {
           fail(e.message);
           setNetworkFailure(e instanceof TypeError || e.name === "TimeoutError");
@@ -434,6 +424,7 @@ export function EpisodePlayer({
     gate,
     episode.dramaSerie,
     episode.playbackFormat,
+    fromFeed,
     logged,
     member,
     episode,
@@ -519,7 +510,6 @@ export function EpisodePlayer({
           <Video
             active={active}
             onSourceFailure={recoverSource}
-            recovering={attempt > 0}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
               retry(value => value + 1);
