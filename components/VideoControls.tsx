@@ -6,13 +6,16 @@ import EpisodeReactions from "./EpisodeReactions";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, mediaUrl, Row, session, truth } from "../lib/client";
-import { Sheet } from "./UI";
+import { shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts";
+import { compactEngagementCount, Sheet } from "./UI";
 export default function VideoControls({
   stage,
   episode,
   work,
   login,
   shortDrama,
+  detail,
+  engagement,
   selectedRate,
   onRateChange,
 }: {
@@ -21,12 +24,18 @@ export default function VideoControls({
   work: string;
   login: () => void;
   shortDrama: boolean;
+  detail: Row;
+  engagement?: EpisodeEngagement;
   selectedRate?: number;
   onRateChange?: (value: number) => void;
 }) {
-  const [liked, like] = useState(truth(episode.isLiked)),
-    [saved, save] = useState(truth(episode.isCollected)),
+  const initialLike = truth(episode.isLiked ?? episode.liked ?? episode.isLike);
+  const initialSave = truth(episode.isCollected ?? episode.collected);
+  const [liked, like] = useState(engagement?.get(episode)?.liked ?? initialLike),
+    [saved, save] = useState(engagement?.get(episode)?.saved ?? initialSave),
     [busy, lock] = useState(false);
+  const likes = (shortDramaCount(episode, "like") ?? shortDramaCount(detail, "like") ?? 0) + Number(liked) - Number(initialLike);
+  const saves = (shortDramaCount(episode, "collect") ?? shortDramaCount(detail, "collect") ?? 0) + Number(saved) - Number(initialSave);
   const [sheet, show] = useState(""),
     [reason, select] = useState(""),
     [note, say] = useState("");
@@ -64,6 +73,7 @@ export default function VideoControls({
         {},
         { dramaId: id, status: active ? 0 : 1 },
       );
+      engagement?.set(episode, {...engagement.get(episode), [isLike ? "liked" : "saved"]: !active});
       (isLike ? like : save)(!active);
       if (isLike && !active && (!shortDrama || !force)) animate("❤️");
     } catch (e) {
@@ -159,26 +169,30 @@ export default function VideoControls({
     <>
       <div className="rail">
         <button
+          data-engagement={shortDrama ? "like" : undefined}
           aria-label={translate("Like episode")}
           aria-pressed={liked}
           disabled={busy}
           onClick={() => action("like")}
         >
-          <img
+          <span className="engagementIcon"><img
             src={"/images/" + (liked ? "active-thumbs_up" : "thumbs_up") + ".png"}
             alt=""
-          />
+          /></span>
+          {shortDrama && likes > 0 && <small>{compactEngagementCount(likes)}</small>}
         </button>
         <button
+          data-engagement={shortDrama ? "collect" : undefined}
           aria-label={translate("Collect episode")}
           aria-pressed={saved}
           disabled={busy}
           onClick={() => action("collect")}
         >
-          <img
+          <span className="engagementIcon"><img
             src={"/images/" + (saved ? "active-star" : "star") + ".png"}
             alt=""
-          />
+          /></span>
+          {shortDrama && saves > 0 && <small>{compactEngagementCount(saves)}</small>}
         </button>
         {!shortDrama && <button aria-label={translate("Share")} onClick={share}>
           <FlutterIcon name="share_rounded" size={26} />

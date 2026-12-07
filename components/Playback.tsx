@@ -23,7 +23,8 @@ import {
   truth,
   useData,
 } from "../lib/client";
-import { PlaybackAccessMarker, Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
+import { shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts";
+import { compactEngagementCount, PlaybackAccessMarker, Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import { attachHls } from "../lib/hlsPlayback";
@@ -314,7 +315,7 @@ export function EpisodePlayer({
   previous,
   scope,
   index,
-  openEpisodes, feedFooter, coinStore,
+  openEpisodes, feedFooter, coinStore, engagement,
   preview = false,
   active = true,
   onEnded,
@@ -332,6 +333,7 @@ export function EpisodePlayer({
   openEpisodes?: () => void;
   coinStore: CoinStoreRenderer;
   feedFooter?: React.ReactNode;
+  engagement?: EpisodeEngagement;
   preview?: boolean;
   active?: boolean;
   onEnded?: () => void;
@@ -548,10 +550,14 @@ export function EpisodePlayer({
       lock(false);
     }
   }
+  const views = shortDramaCount(episode, "view");
   const footer = feedFooter ?? (openEpisodes && <>
               <strong>{detail.title}</strong>
               {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
-              <button onClick={openEpisodes}>{translate("Episodes")} {String(index + 1).padStart(2, "0")}</button>
+              <div className="episodeMeta">
+                <button onClick={openEpisodes}>{translate("Episodes")} {String(index + 1).padStart(2, "0")}</button>
+                {views !== undefined && <span><FlutterIcon name="visibility_rounded" size={16}/>{compactEngagementCount(views)}</span>}
+              </div>
             </>);
   return (
     <div className="videoStage" ref={stage} data-active={active}>
@@ -578,6 +584,8 @@ export function EpisodePlayer({
           />
           {active && <VideoControls
             shortDrama={!fromFeed}
+            detail={detail}
+            engagement={engagement}
             stage={stage}
             selectedRate={rate}
             onRateChange={onRateChange}
@@ -688,6 +696,7 @@ export function Detail({
 }) {
   const req = useData("skit/v2/detail", { itemType: type, itemKey: id }),
     d = req.data;
+  const episodeEngagement = useRef<EpisodeEngagement>(new WeakMap());
   const collection = useContentCollection(type, id, login);
   const [myScore, setMyScore] = useState<number>();
   const [ratingTotals, setRatingTotals] = useState<{source: Row; totals: Row}>();
@@ -738,7 +747,7 @@ export function Detail({
     if (n < 0) return <><Head title="" /><Empty>{translate("Episode unavailable")}</Empty></>;
   }
   const current = eps[n],
-    saved = collected ?? truth(d.isCollected);
+    saved = collected ?? truth(d.isCollected ?? d.collected);
   const play = (i: number) => {
     show(false);
     setCompleted(false);
@@ -844,7 +853,7 @@ export function Detail({
               <Video url={previewUrl} format="" subtitles={[]} next={() => {}} played={() => {}} />
             </div>
           ) : eps[0] && (
-            <EpisodePlayer coinStore={coinStore}
+            <EpisodePlayer coinStore={coinStore} engagement={episodeEngagement.current}
               detail={d}
               preview
               episode={eps[0]}
@@ -897,7 +906,7 @@ export function Detail({
               <VideoPager index={n} count={eps.length} select={play} page={i => {
                 const ep = eps[i], active = i === n;
                 if (!active && access(ep, !!session(), isMember(info)) !== "play") return <Cover src={ep.cover || d.cover} />;
-                return <EpisodePlayer coinStore={coinStore}
+                return <EpisodePlayer coinStore={coinStore} engagement={episodeEngagement.current}
                   key={String(ep.dramaId ?? ep.episodeId ?? ep.id ?? i)}
                   active={active}
                   rate={rate} onRateChange={setRate}

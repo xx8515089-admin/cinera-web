@@ -1784,7 +1784,6 @@ main[data-page="play"] {
 }
 .detailBack,
 .previewPlay {
-  position: absolute;
   z-index: 3;
   display: grid;
   place-items: center;
@@ -1792,22 +1791,31 @@ main[data-page="play"] {
   background: #151515aa;
 }
 .detailBack {
+  position: absolute;
   left: 8px;
   top: 8px;
   width: 44px;
   height: 44px;
   background: transparent;
 }
+.previewControls {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--panelTop);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition: height var(--snap) ease-out;
+}
 .previewPlay {
-  left: 50%;
-  top: calc(var(--panelTop) / 2);
-  translate: -50% -50%;
+  pointer-events: auto;
+  padding: 0;
   width: 61px;
   height: 61px;
   font-size: 24px;
   backdrop-filter: blur(12px);
-  transition: top var(--snap);
 }
+
 .glassPanel {
   position: absolute;
   inset: var(--panelTop) 0 0;
@@ -3130,3 +3138,17 @@ dialog.storyRatingDialog { inset:0; margin:auto; width:min(328px,calc(100% - 40p
   0% { transform:scale(0); animation-timing-function:cubic-bezier(.18,.88,.32,1.25); }
   30% { transform:scale(1.2); } 50% { transform:scale(1); } 100% { transform:scale(1.4); }
 }
+
+.rail .engagementIcon { display:grid; place-items:center; }
+.videoStage .rail:has(.episodeReactionPicker) > button[data-engagement] {
+  display:flex; flex-direction:column; align-items:center; gap:4px; padding:0;
+  height:auto; border:0; background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+.videoStage .rail button[data-engagement] .engagementIcon {
+  width:44px; height:44px; border-radius:50%; background:#ffffff54; border:1px solid #ffffff1f;
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+}
+.rail button[data-engagement=collect] { order:-1; }
+.rail button[data-engagement] small { color:white; font:500 11px/1.1 Commissioner,sans-serif; }
+.episodeMeta { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.episodeMeta > span { display:inline-flex; align-items:center; gap:4px; color:#ffffffb3; font-size:13px; }

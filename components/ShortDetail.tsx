@@ -2,8 +2,9 @@
 import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { back, type Row } from "../lib/client";
-import { Cover, EpisodeSheet, type AccessMarker } from "./UI";
+import { back, truth, type Row } from "../lib/client";
+import { shortDramaCount } from "../lib/shortDramaCounts";
+import { compactEngagementCount, Cover, EpisodeSheet, type AccessMarker } from "./UI";
 export default function ShortDetail({
   detail,
   episodes, currentEpisode,
@@ -55,6 +56,8 @@ export default function ShortDetail({
   }, []);
   const top = offset ?? (expanded ? bounds.min : bounds.max),
     pinned = top <= 88;
+  const collectCount = (shortDramaCount(detail, "collect") ?? shortDramaCount(episodes[0], "collect") ?? 0)
+    + Number(saved) - Number(truth(detail.isCollected ?? detail.collected));
   const genres = (detail.genres || [])
     .map((genre: string | Row) => typeof genre === "string" ? genre : genre?.genre)
     .filter(Boolean).join(" / ");
@@ -80,14 +83,16 @@ export default function ShortDetail({
       >
         <img src="/images/CaretLeft.png" width="24" alt="" />
       </button>
-      <button
-        className="previewPlay"
-        aria-label={translate("Preview")}
-        disabled={!preview}
-        onClick={() => showPreview(true)}
-      >
-        <FlutterIcon name="play_arrow_rounded" size={32} />
-      </button>
+      <div className="previewControls">
+        <button
+          className="previewPlay"
+          aria-label={translate("Preview")}
+          disabled={!preview}
+          onClick={() => showPreview(true)}
+        >
+          <FlutterIcon name="play_arrow_rounded" size={36} />
+        </button>
+      </div>
       <div
         className="glassPanel"
         style={{ borderRadius: pinned ? "0" : "30px 30px 0 0" }}
@@ -156,13 +161,7 @@ export default function ShortDetail({
           />
         </b>
         {!pinned && translate("Collect")}
-        {!pinned && detail.collectCount > 0 && (
-          <small>
-            {Intl.NumberFormat("en", { notation: "compact" }).format(
-              detail.collectCount,
-            )}
-          </small>
-        )}
+        {!pinned && collectCount > 0 && <small>{compactEngagementCount(collectCount)}</small>}
       </button>
       <div className="detailFooter">
         <button disabled={!episodes.length} onClick={() => watch()}>
