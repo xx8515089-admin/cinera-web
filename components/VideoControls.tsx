@@ -13,7 +13,6 @@ export default function VideoControls({
   episode,
   work,
   login,
-  shortDrama,
   detail,
   engagement,
   selectedRate,
@@ -23,7 +22,6 @@ export default function VideoControls({
   episode: Row;
   work: string;
   login: () => void;
-  shortDrama: boolean;
   detail: Row;
   engagement: EpisodeEngagement;
   selectedRate?: number;
@@ -70,7 +68,6 @@ export default function VideoControls({
   const [emoji, animate] = useState("");
   const [tapLikes, setTapLikes] = useState<{id:number; x:number; y:number; tilt:number}[]>([]);
   const tapId = useRef(0);
-  const lastTap = useRef<{time:number; x:number; y:number} | null>(null);
   const id = Number(episode.dramaId ?? episode.episodeId ?? episode.id);
   async function action(kind: string, force = false) {
     if (!session()) {
@@ -85,7 +82,7 @@ export default function VideoControls({
     let confirmed = !active;
     reactions.pending.add(field);
     reactions.update(field, !active);
-    if (isLike && !active && (!shortDrama || !force)) animate("❤️");
+    if (isLike && !active && !force) animate("❤️");
     try {
       await api(
         "skit/" + (isLike ? "likeDrama" : "collectDrama"),
@@ -114,18 +111,6 @@ export default function VideoControls({
     const el = stage.current;
     if (!el) return;
 
-    // Completed holds and pager drags suppress the click before it reaches here.
-    function tap(e: MouseEvent) {
-      if (!(e.target instanceof HTMLVideoElement) || e.detail === 0) return;
-      const now = performance.now();
-      const previous = lastTap.current;
-      if (!previous || now - previous.time >= 300 || Math.hypot(e.clientX - previous.x, e.clientY - previous.y) > 48) {
-        lastTap.current = {time:now, x:e.clientX, y:e.clientY};
-        return;
-      }
-      lastTap.current = null;
-      void action("like", true);
-    }
     function doubleTap(event: Event) {
       const {x,y} = (event as CustomEvent<{x:number; y:number}>).detail;
       if (session() && el) {
@@ -135,13 +120,9 @@ export default function VideoControls({
       }
       void action("like", true);
     }
-    if (shortDrama) {
-      el.addEventListener("episode-double-tap", doubleTap);
-      return () => el.removeEventListener("episode-double-tap", doubleTap);
-    }
-    el.addEventListener("click", tap);
-    return () => el.removeEventListener("click", tap);
-  }, [stage, reactions, id, initialLike, login, shortDrama]);
+    el.addEventListener("episode-double-tap", doubleTap);
+    return () => el.removeEventListener("episode-double-tap", doubleTap);
+  }, [stage, reactions, id, initialLike, login]);
   async function share() {
     if (sharing) return;
     setSharing(true);
@@ -188,7 +169,7 @@ export default function VideoControls({
     <>
       <div className="rail">
         <button
-          data-engagement={shortDrama ? "like" : undefined}
+          data-engagement="like"
           aria-label={translate("Like episode")}
           aria-pressed={liked}
           disabled={reactions.pending.has("liked")}
@@ -198,10 +179,10 @@ export default function VideoControls({
             src={"/images/" + (liked ? "active-thumbs_up" : "thumbs_up") + ".png"}
             alt=""
           /></span>
-          {shortDrama && likes > 0 && <small>{compactEngagementCount(likes)}</small>}
+          {likes > 0 && <small>{compactEngagementCount(likes)}</small>}
         </button>
         <button
-          data-engagement={shortDrama ? "collect" : undefined}
+          data-engagement="collect"
           aria-label={translate("Collect episode")}
           aria-pressed={saved}
           disabled={reactions.pending.has("saved")}
@@ -211,15 +192,12 @@ export default function VideoControls({
             src={"/images/" + (saved ? "active-star" : "star") + ".png"}
             alt=""
           /></span>
-          {shortDrama && saves > 0 && <small>{compactEngagementCount(saves)}</small>}
+          {saves > 0 && <small>{compactEngagementCount(saves)}</small>}
         </button>
-        {!shortDrama && <button aria-label={translate("Share")} onClick={share}>
-          <FlutterIcon name="share_rounded" size={26} />
-        </button>}
         <button aria-label={translate("More")} onClick={openMore}>
           <FlutterIcon name="more_horiz_rounded" size={28} />
         </button>
-        {shortDrama && <EpisodeReactions key={work + ":" + id} work={work} episode={id} stage={stage} onError={say}/>}
+        <EpisodeReactions key={work + ":" + id} work={work} episode={id} stage={stage} onError={say}/>
       </div>
       {tapLikes.map(tap => <div key={tap.id} className="episodeTapLike" aria-hidden="true" style={{left:tap.x, top:tap.y}}
         onAnimationEnd={e => { if (e.target === e.currentTarget) setTapLikes(items => items.filter(item => item.id !== tap.id)); }}>
@@ -274,11 +252,8 @@ export default function VideoControls({
               <button className="row" disabled={sharing} onClick={share} aria-busy={sharing}>
                 {translate("Share")}{sharing && <span className="spinner"/>}
               </button>
-              {!shortDrama && <button className="row" onClick={() => show("Emoji")}>
-                {translate("Emoji")}
-              </button>}
             </>
-          ) : sheet === "Report" ? (
+          ) : (
             <form onSubmit={report}>
               <fieldset>
                 <legend>{translate("Please select a reason")}</legend>
@@ -300,37 +275,6 @@ export default function VideoControls({
                 {translate("Submit")}
               </button>
             </form>
-          ) : (
-            <div className="tabs">
-              {["❤️", "😂", "😮", "😢", "🔥"].map((v) => (
-                <button
-                  key={v}
-                  onClick={async () => {
-                    show("");
-                    try {
-                      await api(
-                        "skit/bubble/send",
-                        {},
-                        {
-                          skitId: Number(work),
-                          dramaId: id,
-                          content: v,
-                          videoTime: Math.floor(
-                            stage.current?.querySelector("video")
-                              ?.currentTime || 0,
-                          ),
-                        },
-                      );
-                      animate(v);
-                    } catch (e) {
-                      say((e as Error).message);
-                    }
-                  }}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
           )}
         </Sheet>
       )}

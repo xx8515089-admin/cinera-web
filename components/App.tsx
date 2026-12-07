@@ -15,7 +15,6 @@ import { Catalog, Interests, Search } from "./Catalog";
 import PaymentSkeleton from "./PaymentSkeleton";
 import Store from "./Store";
 import { Login, Me, MyList, ProfilePage } from "./Account";
-import type { EpisodeEngagement } from "../lib/shortDramaCounts";
 import { type CoinStoreRenderer, Detail, EpisodePlayer } from "./Playback";
 import { Cover, Empty, Head, Nav, Notice, Spinner } from "./UI";
 function Feed({
@@ -32,7 +31,6 @@ function Feed({
   const req = useData("skit/show"),
     [tab, select] = useState<number>(() => history.state?.feedTab ?? 0),
     [index, set] = useState<number>(() => history.state?.feedIndex ?? 0);
-  const engagement = useRef<EpisodeEngagement>(new WeakMap());
   const tabs = records(
     req.data?.tabs ??
       req.data?.tab ??
@@ -115,7 +113,7 @@ function Feed({
           const genreList = item.skitGenres ?? item.genres;
           const genres = Array.isArray(genreList) ? genreList.map(g=>typeof g === "string" ? g : g?.genre || g?.name).filter(Boolean) : [];
           const description = item.skitDescription ?? item.description ?? item.workIntroduction;
-          return <EpisodePlayer engagement={engagement.current} coinStore={coinStore} active={i === index}
+          return <EpisodePlayer coinStore={coinStore} active={i === index}
             detail={{itemType:2, itemKey:work, title, cover:item.cover, genres}}
             episode={item} info={info} login={login} scope={scope}
             index={Math.max(0, Number(item.episodeNumber ?? item.episodeNo ?? item.number ?? 1)-1)}

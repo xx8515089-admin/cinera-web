@@ -333,7 +333,7 @@ export function EpisodePlayer({
   openEpisodes?: () => void;
   coinStore: CoinStoreRenderer;
   feedFooter?: React.ReactNode;
-  engagement: EpisodeEngagement;
+  engagement?: EpisodeEngagement;
   preview?: boolean;
   active?: boolean;
   onEnded?: () => void;
@@ -582,8 +582,7 @@ export function EpisodePlayer({
             next={onEnded ?? next}
             played={(progress) => { if (!preview) remember(scope, detail, index, progress); }}
           />
-          {active && <VideoControls
-            shortDrama={!fromFeed}
+          {active && !fromFeed && engagement && <VideoControls
             detail={detail}
             engagement={engagement}
             stage={stage}

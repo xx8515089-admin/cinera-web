@@ -148,6 +148,7 @@ main {
       max-width: 568px;
       margin-inline: auto;
     }
+    main[data-document-scroll] .searchTools { top: var(--top); }
     main[data-document-scroll] > .library {
       height: auto;
       min-height: calc(100dvh - var(--top) - var(--safe) - 85px);
@@ -2624,13 +2625,22 @@ dialog[data-sheet=login] .sheetBody > p:first-child { text-align:center; font-si
 .loginTerms a { color:white; text-decoration:underline; }
 dialog[data-keyboard-aware] { bottom:var(--keyboard-inset,0px); }
 dialog[data-keyboard-aware],dialog[data-keyboard-aware] .sheet { max-height:min(90dvh,var(--sheet-viewport,100dvh)); }
-.searchPage { min-height:100%; background:#242424; padding:0 16px 24px; }
-.searchTools { position:sticky; top:0; z-index:2; background:#242424; padding-bottom:10px; }
-.searchTools .bar { height:42px; font-size:17px; background:transparent; }
-.searchTools label { display:flex; align-items:center; height:50px; padding:0 12px; gap:8px; border:1px solid #ffffff7d; border-radius:10px; background:#ffffff0a; }
-.searchTools input { flex:1; min-width:0; padding:0; background:transparent; border:0; }
-.searchTools label img { width:24px; opacity:.5; }
-.genreFilters { display:flex; gap:8px; overflow:auto; scrollbar-width:none; }
+.searchPage { min-height:100%; background:#242424; padding:0 12px 24px; }
+.searchTools {
+  position:sticky; top:0; z-index:2; margin-inline:-12px; padding-bottom:6px; background:#242424;
+}
+.searchTools::before {
+  content:""; position:absolute; bottom:100%; inset-inline:0; height:var(--top); background:inherit;
+}
+.searchTools .bar { position:static; height:42px; margin-bottom:12px; font-size:17px; background:transparent; backdrop-filter:none; }
+.searchTools .bar button { height:100%; display:grid; place-items:center; padding:0; }
+.searchTools .bar img { width:18px; height:18px; }
+.searchTools label { display:flex; align-items:center; height:50px; margin-inline:12px; padding:0 12px; gap:8px; border:1px solid #ffffff7d; border-radius:10px; background:#ffffff0a; }
+.searchTools input { flex:1; min-width:0; padding:10px 0; background:transparent; border:0; font-size:16px; caret-color:#ff3b30; }
+.searchTools input::placeholder { color:#fff9; }
+.searchTools label img { width:24px; height:24px; opacity:.5; }
+.genreFilters { display:flex; gap:8px; margin-top:6px; padding-inline:12px; overflow-x:auto; scrollbar-width:none; }
+.genreFilters:empty { display:none; }
 .genreFilters button { flex:none; height:42px; padding:0 4px; font-weight:700; font-size:17px; color:#fff9; }
 .genreFilters [aria-pressed=true] { color:white; }
 .searchResults { display:grid; gap:16px; }
