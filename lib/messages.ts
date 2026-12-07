@@ -460,6 +460,8 @@ const messages: Record<string, readonly [string, string, string]> = {
   "This content does not exist or is unavailable.": ["Este contenido no existe o no está disponible.", "Este conteúdo não existe ou está indisponível.", "هذا المحتوى غير موجود أو غير متاح."],
   "% off": ["% de descuento", "% de desconto", "٪ خصم"],
   "Chapter": ["Capítulo", "Capítulo", "الفصل"],
+  "Continue Playing": ["Continuar la reproducción", "Continuar reprodução", "متابعة التشغيل"],
+  "Continuing From Episode {number}": ["Continuar desde el episodio {number}", "Continuar do episódio {number}", "متابعة من الحلقة {number}"],
   "Continue story": ["Continuar la historia", "Continuar a história", "متابعة القصة"],
   "Start playback": ["Reproducir", "Reproduzir", "تشغيل"],
   "No records yet": ["Aún no hay movimientos", "Ainda não há movimentações", "لا توجد حركات حتى الآن"],

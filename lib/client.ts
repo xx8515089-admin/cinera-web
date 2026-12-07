@@ -153,7 +153,7 @@ export function go(path: string, replace = false) {
   if (path === location.pathname + location.search && !location.hash) return;
   const target = new URL(path, location.href);
   if (target.origin === location.origin && target.search) captureAttribution(target.searchParams);
-  if (replace) history.replaceState({ cinera: !!history.state?.cinera }, "", path);
+  if (replace || history.state?.cineraSheet) history.replaceState({ cinera: !replace || !!history.state?.cinera }, "", path);
   else history.pushState({ cinera: true }, "", path);
 }
 export function back() {
@@ -187,8 +187,24 @@ function expiry(value: unknown) {
   }
   return Date.parse(s.replace(/^(\d{4}-\d{2}-\d{2}) /, "$1T"));
 }
+export function membershipExpiry(info: Row) {
+  const dates = [
+    "memberDate",
+    "memberExpireTime",
+    "memberExpireAt",
+    "vipExpireTime",
+    "vipExpireAt",
+    "subscriptionExpireTime",
+    "subscriptionExpireAt",
+    "subscriptionEndTime",
+    "subscriptionEndAt",
+  ].map(key => expiry(info[key])).filter(Number.isFinite);
+  return dates.length ? Math.max(...dates) : undefined;
+}
 export function isMember(info?: Row) {
   if (!info) return false;
+  const expiresAt = membershipExpiry(info);
+  if (expiresAt !== undefined) return expiresAt > Date.now();
   if (
     ["member", "isMember", "membership", "hasMembership", "vip", "isVip"].some(
       (k) => flag(info[k]),
@@ -206,17 +222,7 @@ export function isMember(info?: Row) {
     )
   )
     return true;
-  return [
-    "memberDate",
-    "memberExpireTime",
-    "memberExpireAt",
-    "vipExpireTime",
-    "vipExpireAt",
-    "subscriptionExpireTime",
-    "subscriptionExpireAt",
-    "subscriptionEndTime",
-    "subscriptionEndAt",
-  ].some((k) => expiry(info[k]) > Date.now());
+  return false;
 }
 export function episodeOwned(e: Row) {
   return flag(e.isUnlocked ?? e.unlocked ?? e.unlockStatus, true);

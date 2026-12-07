@@ -309,9 +309,9 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
   const episode = Number(entry.episode || 0);
   const progress = Math.max(0, Math.min(1, Number(entry.progress) || 0));
   const interactive = Number(entry.itemType) === 4;
-  const subtitle = interactive ? entry.episodeName || "Continue story" : "Continuing From Episode " + (episode + 1);
+  const subtitle = interactive ? translate(entry.episodeName || "Continue story") : translate("Continuing From Episode {number}").replace("{number}", String(episode + 1));
   return <div className="resume" data-collapsed={collapsed}>
-    <button className="resumeCard" aria-label={`Continue playing ${entry.title}, ${subtitle}`} onClick={() => go(link(entry) + "/watch/" + episode)}>
+    <button className="resumeCard" aria-label={`${translate("Continue Playing")} ${entry.title}, ${subtitle}`} onClick={() => go(link(entry) + "/watch/" + episode)}>
       {!interactive && <span className="resumeTrack"><i style={{ width: progress * 100 + "%" }} /></span>}
       <Cover src={entry.cover} />
       <span className="resumeInfo"><strong>{entry.title}</strong><small>{subtitle}</small></span>

@@ -18,6 +18,7 @@ const phosphor = {
 } as const;
 
 const material = {
+  warning_rounded: 0xf02a1,
   edit_rounded: 0xf6fb,
   close_rounded: 0xf647,
   subscriptions_rounded: 0xf01ed,

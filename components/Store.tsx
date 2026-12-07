@@ -183,7 +183,7 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       return <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
         data-premium={premium} data-locked={locked(p)} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
         {list ? <span><strong>{p.coin ?? 0}{bonus > 0 && " + " + bonus} {translate("Coins")}</strong>
-          <small>{bonus > 0 ? [badge, "+" + bonus + " coins"].filter(Boolean).join(" ") : badge || translate("Standard coin package")}</small></span>
+          <small>{bonus > 0 ? [badge, "+" + bonus + " " + translate("coins")].filter(Boolean).join(" ") : badge || translate("Standard coin package")}</small></span>
           : <><span className="coinBadge">{banner}</span><strong>{p.coin ?? 0}</strong>
             {styleId === 0 && bonus > 0 && <small>+{bonus} {translate("Bonus")}</small>}
             <StoreCoinArt coins={Number(p.coin)} />

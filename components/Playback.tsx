@@ -502,10 +502,25 @@ export function EpisodePlayer({
       )}
       {active && topUp && <Sheet variant="coinStore" title={translate("Top up coins")} close={closeStore}>
         {coinStore(() => {}, closeStore)}
+        <BalanceNotice />
       </Sheet>}
     </div>
   );
 }
+function BalanceNotice() {
+  const [visible, setVisible] = useState(true);
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    notice.current?.showPopover?.();
+    const timer = window.setTimeout(() => setVisible(false), 2200);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return visible ? <div className="balanceNotice" ref={notice} role="status" popover="manual">
+    <span className="balanceWarning"><FlutterIcon name="warning_rounded" size={17} /></span>
+    <span>{translate("Not enough coins.")}</span>
+  </div> : null;
+}
+
 function StoryMenuBackdrop({ detail }: { detail: Row }) {
   const source = detail.presentation?.menuBackdrop;
   const publicUrl = mediaUrl(typeof source === "string" ? source : source?.url);

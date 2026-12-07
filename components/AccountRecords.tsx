@@ -2,13 +2,14 @@
 import { formatPrice, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import { useState } from "react";
-import { api, Row, truth } from "../lib/client";
+import { api, back, Row, truth } from "../lib/client";
 import StoreCoinArt from "./StoreCoinArt";
 import PagedRecords from "./PagedRecords";
 import { Sheet } from "./UI";
 
 export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string; close:() => void}) {
-  const [email,setEmail] = useState(String([info.email,info.bindEmail,info.account,info.userEmail,info.mail].find(v => typeof v === "string" && v.includes("@")) ?? ""));
+  const [editedEmail,setEmail] = useState<string>();
+  const email = editedEmail ?? String([info.email,info.bindEmail,info.account,info.userEmail,info.mail].find(v => typeof v === "string" && v.includes("@")) ?? "");
   const [content,setContent] = useState(""), [busy,lock] = useState(false), [error,fail] = useState("");
   async function submit(e:React.FormEvent) {
     e.preventDefault();
@@ -22,7 +23,7 @@ export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string
     } catch(e) {fail((e as Error).message);}
     finally {lock(false);}
   }
-  return <Sheet variant="feedback" title={orderId === undefined ? translate("Feedback") : translate("Order Feedback")} close={() => {if(!busy) close();}}>
+  return <Sheet routeBacked={close === back} variant="feedback" title={orderId === undefined ? translate("Feedback") : translate("Order Feedback")} close={() => {if(!busy) close();}}>
     <form onSubmit={submit} className="feedbackForm">
       <label className="feedbackField"><span>{translate("Email Address")}</span><input type="email" required value={email} autoComplete="email"
         onChange={e => setEmail(e.target.value)} placeholder={translate("Email Address")} /></label>

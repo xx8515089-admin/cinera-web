@@ -209,11 +209,52 @@ function closeSheet(dialog: HTMLDialogElement) {
   window.setTimeout(remove, 350);
 }
 
-export function Sheet({ title, close, backAction, children, variant = "actions" }: {
-  title: string; close: () => void; backAction?: () => void; children: React.ReactNode;
+// A modal occupies one browser-history entry, like a Flutter modal route.
+// Nested sheets share the entry and re-arm it while a lower sheet stays open.
+const sheetDismissals = new Map<HTMLDialogElement, () => void>();
+let closingEntry: {url:string; state:Record<string, unknown>} | undefined;
+function syncSheetHistory() {
+  if (closingEntry) return;
+  if (sheetDismissals.size && !history.state?.cineraSheet) {
+    history.pushState({...history.state, cineraSheet:true}, "");
+  } else if (!sheetDismissals.size && history.state?.cineraSheet) {
+    const {cineraSheet, ...state} = history.state;
+    closingEntry = {url:location.href, state};
+    history.back();
+  }
+}
+function sheetHistoryChanged() {
+  const cleanup = closingEntry;
+  closingEntry = undefined;
+  // Keep changes made by the sheet (including story login handoff state).
+  if (cleanup && cleanup.url === location.href) history.replaceState(cleanup.state, "");
+  if (!cleanup && !history.state?.cineraSheet) {
+    const top = Array.from(sheetDismissals.keys()).reverse().find(dialog => dialog.open);
+    if (top) sheetDismissals.get(top)?.();
+  }
+  window.setTimeout(syncSheetHistory, 0);
+}
+
+export function Sheet({ title, close, backAction, children, routeBacked = false, variant = "actions" }: {
+  title: string; close: () => void; routeBacked?: boolean; backAction?: () => void; children: React.ReactNode;
   variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const dismiss = useRef(close);
+  useLayoutEffect(() => { dismiss.current = close; });
+  const ownsRoute = routeBacked || close === back;
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (!el || ownsRoute) return;
+    window.addEventListener("popstate", sheetHistoryChanged);
+    sheetDismissals.set(el, () => dismiss.current());
+    syncSheetHistory();
+    return () => {
+      sheetDismissals.delete(el);
+      // A closing sheet may immediately be replaced by another.
+      window.setTimeout(syncSheetHistory, 0);
+    };
+  }, [ownsRoute]);
   const drag = useRef<{ y: number; height: number } | null>(null);
   const titleId = useId();
   useLayoutEffect(() => {

@@ -20,6 +20,7 @@ import {
   back,
   go,
   isMember,
+  membershipExpiry,
   mediaUrl,
   link,
   records,
@@ -237,16 +238,16 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
   const [confirm, set] = useState(false), [feedback,showFeedback] = useState(false);
   const avatar = mediaUrl(info.profile);
   const [failedAvatar, setFailedAvatar] = useState("");
-  const expiry = String(info.memberDate ?? info.memberExpireTime ?? info.memberExpireAt ?? info.vipExpireTime ?? info.vipExpireAt ?? info.subscriptionExpireTime ?? info.subscriptionExpireAt ?? "").trim();
-  const date = new Date(expiry);
-  const until = expiry && (Number.isNaN(+date) ? expiry : date.toLocaleDateString(currentLanguage(), {month:"long",day:"numeric",year:"numeric"}));
+  const member = isMember(info);
+  const expiresAt = membershipExpiry(info);
+  const until = expiresAt === undefined ? "" : new Date(expiresAt).toLocaleDateString(currentLanguage(), {month:"long",day:"numeric",year:"numeric"});
   return (
     <div className="me">
       <h3>{translate("Me")}</h3>
       <div className="profile">
         {session() ? (
           <>
-            <div className="avatar" data-member={isMember(info)}>
+            <div className="avatar" data-member={member}>
               {avatar && failedAvatar !== avatar
                 ? <img src={avatar} alt="" onError={() => setFailedAvatar(avatar)}/>
                 : (info.nickname || "User")[0].toUpperCase()}
@@ -268,7 +269,7 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
         <img className="memberCrown" src="/images/ic_crown.png" alt="" />
         <h2>{translate("Unlimited Drama")}</h2>
         <p>
-          {isMember(info)
+          {member
             ? (until ? translate("Member active until") + " " + until : translate("Member active"))
             : translate("Enjoy exclusive series, movies and more.")}
         </p>

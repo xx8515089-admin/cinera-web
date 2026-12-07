@@ -2933,6 +2933,18 @@ dialog[data-sheet=feedback] .sheetHead h2 { font-size:21px; font-weight:700; }
 .feedbackForm .primary { margin-top:8px; height:50px; font-size:17px; font-weight:600; box-shadow:0 4px 12px #ff2d2d40; }
 .bindEmailForm .loginField button:disabled { opacity:1; color:#ffffff4d; }
 
+.balanceNotice {
+  position:fixed; inset:48% auto auto 50%; translate:-50% -50%; margin:0;
+  display:flex; align-items:center; gap:9px; width:max-content; max-width:min(360px,calc(100% - 40px));
+  padding:9px 13px; border:1px solid #ffffff1a; border-radius:20px; background:#232429; color:#fffffff0;
+  font:500 14px/1.25 Commissioner,sans-serif; box-shadow:0 6px 12px #0005; pointer-events:none;
+}
+.balanceWarning { flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:#ff950026; color:#ffb54d; }
+@media (prefers-reduced-motion:no-preference) {
+  .balanceNotice { animation:balanceNotice 2.2s both; }
+  @keyframes balanceNotice { 0%,100% { opacity:0; transform:translateY(15%); } 14%,91% { opacity:1; transform:none; } }
+}
+
 .codeSentNotice {
   position:fixed; inset:calc(var(--sheet-viewport,100dvh) / 2) auto auto 50%; translate:-50% -50%;
   display:flex; align-items:center; gap:8px; width:max-content; max-width:min(280px,90vw); margin:0;
