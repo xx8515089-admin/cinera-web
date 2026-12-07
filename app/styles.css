@@ -114,6 +114,23 @@ main {
 .withNav {
   padding-bottom: calc(85px + var(--safe));
 }
+/* Give browser chrome a native scroll range even on single-screen players. */
+@media (hover: none) and (pointer: coarse) and (display-mode: browser) {
+  @supports (height: 100svh) and (overflow: clip) {
+    body:has(.device > main) {
+      min-height: calc(100lvh + (100lvh - 100svh));
+    }
+    .device:has(> main) {
+      position: sticky;
+      top: 0;
+      overflow: clip;
+    }
+    .device > main, .device .videoPager {
+      overscroll-behavior-y: auto;
+    }
+    html:has(dialog[open]) { overflow-y: hidden; }
+  }
+}
 .primary {
   background: var(--red);
   color: white;
