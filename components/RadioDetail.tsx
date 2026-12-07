@@ -39,6 +39,23 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   const [confirmManual, setConfirmManual] = useState(false);
   const [previewPart, previewSegment] = useState<number | null>(null);
   const transcript = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const article = transcript.current;
+    if (!article) return;
+    // Let the first vertical gesture reach the document even over a long transcript.
+    const update = () => {
+      const root = document.scrollingElement;
+      article.toggleAttribute("data-page-swipe", !!root &&
+        root.scrollHeight > document.documentElement.clientHeight + 4 && window.scrollY < 4);
+    };
+    update();
+    window.addEventListener("scroll", update, {passive:true});
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
   const [fault, setFault] = useState("");
   const audio = useRef<HTMLAudioElement>(null), music = useRef<HTMLAudioElement>(null);
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
