@@ -69,6 +69,7 @@ function Video({
   played,
   subtitles,
   episodeFooter,
+  shortDrama = false,
   initialProgress = 0,
   active = true,
   onRetry,
@@ -82,6 +83,7 @@ function Video({
   played: (progress: number) => void;
   subtitles: unknown;
   episodeFooter?: React.ReactNode;
+  shortDrama?: boolean;
   initialProgress?: number;
   poster?: string;
   active?: boolean;
@@ -99,6 +101,54 @@ function Video({
   const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
+  const [railVisible, showRail] = useState(true);
+  useEffect(() => {
+    const video = ref.current;
+    const stage = video?.parentElement;
+    if (!shortDrama || !active || !video || !stage) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let singleTap: ReturnType<typeof setTimeout>;
+    let previous: {x:number; y:number; time:number} | undefined;
+    function scheduleHide() {
+      clearTimeout(timer);
+      if (!video!.paused) timer = setTimeout(() => {
+        showRail(false);
+        stage!.dispatchEvent(new Event("hide-episode-controls"));
+      }, 5000);
+    }
+    function reveal() { showRail(true); scheduleHide(); }
+    function tap(e: MouseEvent) {
+      if (e.target !== video || !video) return;
+      const now = performance.now();
+      const double = previous && now - previous.time < 300 && Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 48;
+      clearTimeout(singleTap);
+      if (double) {
+        previous = undefined;
+        stage!.dispatchEvent(new CustomEvent("episode-double-tap", {detail:{x:e.clientX,y:e.clientY}}));
+        scheduleHide();
+      } else {
+        previous = {x:e.clientX, y:e.clientY, time:now};
+        singleTap = setTimeout(() => {
+          showRail(visible => !visible);
+          showControls(visible => !visible);
+          scheduleHide();
+        }, 300);
+      }
+    }
+    stage.addEventListener("pointerdown", scheduleHide);
+    stage.addEventListener("click", tap);
+    video.addEventListener("playing", reveal);
+    video.addEventListener("pause", reveal);
+    reveal();
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(singleTap);
+      stage.removeEventListener("pointerdown", scheduleHide);
+      stage.removeEventListener("click", tap);
+      video.removeEventListener("playing", reveal);
+      video.removeEventListener("pause", reveal);
+    };
+  }, [active, shortDrama, url]);
   const startFraction = useRef(initialProgress);
   function restorePosition(video: HTMLVideoElement) {
     const fraction = startFraction.current;
@@ -192,7 +242,7 @@ function Video({
         ref={ref}
         playsInline
         muted={!active || muted}
-        data-chrome={paused || controlsVisible ? "visible" : "hidden"}
+        data-chrome={paused || (shortDrama ? railVisible : controlsVisible) ? "visible" : "hidden"}
         poster={poster || undefined}
         onLoadedMetadata={e => restorePosition(e.currentTarget)}
         onProgress={e => {
@@ -205,7 +255,7 @@ function Video({
           setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
         }}
         preload="auto"
-        onClick={() => showControls(visible => !visible)}
+        onClick={shortDrama ? undefined : () => showControls(visible => !visible)}
         onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
         onPlaying={() => { setNeedsPlayTap(false); setBuffering(false); setPaused(false); }}
         onWaiting={() => setBuffering(true)}
@@ -509,6 +559,7 @@ export function EpisodePlayer({
         <>
           <Video
             active={active}
+            shortDrama={!fromFeed}
             onSourceFailure={recoverSource}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
@@ -526,6 +577,7 @@ export function EpisodePlayer({
             played={(progress) => { if (!preview) remember(scope, detail, index, progress); }}
           />
           {active && <VideoControls
+            shortDrama={!fromFeed}
             stage={stage}
             selectedRate={rate}
             onRateChange={onRateChange}

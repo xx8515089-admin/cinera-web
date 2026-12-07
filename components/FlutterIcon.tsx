@@ -42,6 +42,7 @@ const material = {
   add_rounded: 0xf537,
   delete_outline_rounded: 0xf696,
   thumb_down_rounded: 0xf022f,
+  sentiment_satisfied_alt_rounded: 0xf014f,
   share_rounded: 0xf016a,
 } as const;
 

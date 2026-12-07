@@ -2,6 +2,7 @@
 import { translate } from "../lib/messages";
 import { selectSubtitle, subtitleSources } from "../lib/subtitles";
 import { currentLanguage } from "../lib/language";
+import EpisodeReactions from "./EpisodeReactions";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState } from "react";
 import { api, mediaUrl, Row, session, truth } from "../lib/client";
@@ -11,6 +12,7 @@ export default function VideoControls({
   episode,
   work,
   login,
+  shortDrama,
   selectedRate,
   onRateChange,
 }: {
@@ -18,6 +20,7 @@ export default function VideoControls({
   episode: Row;
   work: string;
   login: () => void;
+  shortDrama: boolean;
   selectedRate?: number;
   onRateChange?: (value: number) => void;
 }) {
@@ -39,6 +42,9 @@ export default function VideoControls({
   const sources = subtitleSources(episode.subtitles);
   const languages = Object.keys(sources).filter(lang => mediaUrl(sources[lang]));
   const [emoji, animate] = useState("");
+  const [tapLikes, setTapLikes] = useState<{id:number; x:number; y:number; tilt:number}[]>([]);
+  const tapId = useRef(0);
+  const lastTap = useRef<{time:number; x:number; y:number} | null>(null);
   const busyRef = useRef(false);
   const id = Number(episode.dramaId ?? episode.episodeId ?? episode.id);
   async function action(kind: string, force = false) {
@@ -59,7 +65,7 @@ export default function VideoControls({
         { dramaId: id, status: active ? 0 : 1 },
       );
       (isLike ? like : save)(!active);
-      if (isLike && !active) animate("❤️");
+      if (isLike && !active && (!shortDrama || !force)) animate("❤️");
     } catch (e) {
       say((e as Error).message);
     } finally {
@@ -80,17 +86,35 @@ export default function VideoControls({
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    let last = -Infinity;
+
     // Completed holds and pager drags suppress the click before it reaches here.
     function tap(e: MouseEvent) {
       if (!(e.target instanceof HTMLVideoElement) || e.detail === 0) return;
       const now = performance.now();
-      if (now - last < 300) void action("like", true);
-      last = now;
+      const previous = lastTap.current;
+      if (!previous || now - previous.time >= 300 || Math.hypot(e.clientX - previous.x, e.clientY - previous.y) > 48) {
+        lastTap.current = {time:now, x:e.clientX, y:e.clientY};
+        return;
+      }
+      lastTap.current = null;
+      void action("like", true);
+    }
+    function doubleTap(event: Event) {
+      const {x,y} = (event as CustomEvent<{x:number; y:number}>).detail;
+      if (session() && el) {
+        const bounds = el.getBoundingClientRect();
+        const tapLike = {id: ++tapId.current, x:x - bounds.left, y:y - bounds.top, tilt:(Math.random() - .5) * .4};
+        setTapLikes(items => [...items.slice(-14), tapLike]);
+      }
+      void action("like", true);
+    }
+    if (shortDrama) {
+      el.addEventListener("episode-double-tap", doubleTap);
+      return () => el.removeEventListener("episode-double-tap", doubleTap);
     }
     el.addEventListener("click", tap);
     return () => el.removeEventListener("click", tap);
-  }, [stage, liked, login]);
+  }, [stage, liked, login, shortDrama]);
   async function share() {
     try {
       const r = await api(
@@ -156,13 +180,18 @@ export default function VideoControls({
             alt=""
           />
         </button>
-        <button aria-label={translate("Share")} onClick={share}>
+        {!shortDrama && <button aria-label={translate("Share")} onClick={share}>
           <FlutterIcon name="share_rounded" size={26} />
-        </button>
+        </button>}
         <button aria-label={translate("More")} onClick={() => show("More")}>
           <FlutterIcon name="more_horiz_rounded" size={28} />
         </button>
+        {shortDrama && <EpisodeReactions key={work + ":" + id} work={work} episode={id} stage={stage} onError={say}/>}
       </div>
+      {tapLikes.map(tap => <div key={tap.id} className="episodeTapLike" aria-hidden="true" style={{left:tap.x, top:tap.y}}
+        onAnimationEnd={e => { if (e.target === e.currentTarget) setTapLikes(items => items.filter(item => item.id !== tap.id)); }}>
+        <img src="/images/active-thumbs_up.png" alt="" style={{rotate:tap.tilt + "rad"}}/>
+      </div>)}
       {emoji && (
         <div className="emoji" aria-hidden>
           {emoji}
@@ -199,9 +228,9 @@ export default function VideoControls({
                 {translate("Report")}
               </button>
               <button className="row" onClick={share}>{translate("Share")}</button>
-              <button className="row" onClick={() => show("Emoji")}>
+              {!shortDrama && <button className="row" onClick={() => show("Emoji")}>
                 {translate("Emoji")}
-              </button>
+              </button>}
             </>
           ) : sheet === "Report" ? (
             <form onSubmit={report}>
