@@ -261,6 +261,8 @@ const messages: Record<string, readonly [string, string, string]> = {
   "subscriptions": ["suscripciones", "assinaturas", "اشتراكات"],
   "Confirm cancellation of your subscription?": ["¿Confirmas la cancelación de tu suscripción?", "Confirma o cancelamento da assinatura?", "هل تؤكد إلغاء اشتراكك؟"],
   "Confirm": ["Confirmar", "Confirmar", "تأكيد"],
+  "Auto-unlock episodes": ["Desbloquear episodios automáticamente", "Desbloquear episódios automaticamente", "فتح الحلقات تلقائيًا"],
+  "Unable to save. Please try again.": ["No se pudo guardar. Inténtalo de nuevo.", "Não foi possível salvar. Tente novamente.", "تعذّر الحفظ. حاول مرة أخرى."],
   "Subtitle Language": ["Idioma de los subtítulos", "Idioma das legendas", "لغة الترجمة"],
   "Playback Speed": ["Velocidad de reproducción", "Velocidade de reprodução", "سرعة التشغيل"],
   "Share": ["Compartir", "Compartilhar", "مشاركة"],

@@ -486,6 +486,7 @@ const libraryTabs = ["Collect", "History", "Like"];
 export function MyList({ scope, login }: { scope: string; login: () => void }) {
   const [active, setActive] = useState(0);
   const track = useRef<HTMLDivElement>(null);
+  const [editFooter, setEditFooter] = useState<HTMLDivElement | null>(null);
   const [collectionType, setCollectionType] = useState("2");
   return (
     <div className="library">
@@ -530,6 +531,7 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
             key={tab === "Collect" ? collectionType : tab}
             collectionType={tab === "Collect" ? collectionType : "2"}
             tab={tab}
+            editFooter={editFooter}
             active={active === i}
             scope={scope}
             login={login}
@@ -537,18 +539,21 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
           </div>
         ))}
       </div>
+      <div className="libraryFooter" ref={setEditFooter} />
     </div>
   );
 }
 function LibraryPanel({
   tab,
   collectionType,
+  editFooter,
   active,
   scope,
   login,
 }: {
   tab: string;
   collectionType: string;
+  editFooter: HTMLDivElement | null;
   active: boolean;
   scope: string;
   login: () => void;
@@ -689,7 +694,7 @@ function LibraryPanel({
             })}
           </div>
           {loadMore}
-          {editing && (
+          {editing && active && editFooter && createPortal(
             <div className="libraryEditBar">
               <button type="button" aria-pressed={selected.length === items.length} disabled={busy}
                 onClick={() => choose(selected.length === items.length ? [] : items.map(i=>i.itemType + ":" + i.itemKey))}>
@@ -699,7 +704,7 @@ function LibraryPanel({
                 {busy ? <span className="deleteSpinner" aria-hidden="true" /> : <FlutterIcon name="delete_outline_rounded" size={16} />}
                 {busy ? translate("Deleting...") : selected.length ? translate("Delete") + " (" + selected.length + ")" : translate("Delete")}
               </button>
-            </div>
+            </div>, editFooter
           )}
           {error && <p role="alert">{translate(error)}</p>}
         </>

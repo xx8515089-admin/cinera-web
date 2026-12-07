@@ -238,10 +238,13 @@ function Shell({
       login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
   }
   const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (detailType === "2"));
+  const documentScroll = (nav && (page === "discover" || page === "me" || page === "my-list")) ||
+    page === "search" || page === "store" || (page === "detail" && a === "0");
   return (
     <>
       <main
         data-page={page}
+        data-document-scroll={documentScroll || undefined}
         key={language + ":" + (detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/"))}
         className={nav ? "withNav" : ""}
       >

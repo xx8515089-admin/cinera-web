@@ -128,22 +128,37 @@ main {
     .device > main, .device .videoPager {
       overscroll-behavior-y: auto;
     }
-    /* Scroll the document on the Discover and Me tabs so Safari can move its toolbars. */
-    .device:has(> main.withNav:is([data-page="discover"], [data-page="me"])) {
+    /* Let Safari move its toolbars as full-page content scrolls. */
+    .device:has(> main[data-document-scroll]) {
       position: relative;
       height: auto;
       min-height: 100dvh;
       overflow: visible;
     }
-    .device > main.withNav:is([data-page="discover"], [data-page="me"]) {
+    .device > main[data-document-scroll] {
       height: auto;
       overflow: visible;
       min-height: calc(100dvh - var(--top));
     }
-    main.withNav:is([data-page="discover"], [data-page="me"]) ~ .bottomNav {
+    main[data-document-scroll] > :is(.recharge, .searchPage) {
+      min-height: calc(100lvh + (100lvh - 100svh) - var(--top) - var(--safe));
+    }
+    main.withNav[data-document-scroll] ~ .bottomNav {
       position: fixed;
       max-width: 568px;
       margin-inline: auto;
+    }
+    main[data-document-scroll] > .library {
+      height: auto;
+      min-height: calc(100dvh - var(--top) - var(--safe) - 85px);
+    }
+    main[data-document-scroll] .libraryTrack { flex: 1 0 auto; }
+    main[data-document-scroll] .libraryPanel { overflow: clip; }
+    main[data-document-scroll] .libraryPanel[inert] { contain: size; }
+    main[data-document-scroll] .libraryFooter {
+      position: sticky;
+      bottom: calc(85px + var(--safe));
+      z-index: 1;
     }
     main[data-page="discover"] ~ .resume {
       position: fixed;
@@ -1070,9 +1085,38 @@ dialog[data-sheet=radio] .sheetHead { padding: 12px 16px 24px; touch-action: non
 dialog[data-sheet=radio] .sheetBody { padding-inline: 14px 12px; }
 dialog[data-sheet=radio] .episodeTiles button { aspect-ratio: auto; height: 40px; border-radius: 4px; background: #bdb5b535; }
 dialog[data-sheet=radio] .episodeTiles button[aria-pressed=true] { background: var(--red); }
-dialog[data-sheet=more] .sheet { height: min(480px,90dvh); }
-dialog[data-sheet=more] .row { width: 100%; padding: 18px 0; border-bottom: .5px solid #fff3; background: transparent; border-radius: 0; }
-dialog[data-sheet=more] .row::after { content:""; margin-left:auto; width:16px; height:16px; background:url(/images/arrow-right2.png) center/contain no-repeat; }
+dialog[data-sheet=more]::backdrop { background:#0008; }
+dialog[data-sheet=more] .sheet {
+  height:min(444px,90dvh); background:#0000008f;
+  -webkit-backdrop-filter:blur(50px); backdrop-filter:blur(50px);
+}
+dialog[data-sheet=more] .sheetHead { padding:8px 18px 0; row-gap:10px; }
+dialog[data-sheet=more] .sheetHead h2 { text-align:start; font:700 21px/1.2 Commissioner,sans-serif; }
+dialog[data-sheet=more] .sheetBody { padding:0 20px var(--safe); }
+dialog[data-sheet=more] .sheetBody > :not(:last-child) { border-bottom:.5px solid #fff3; }
+dialog[data-sheet=more] .row {
+  min-height:56px; gap:4px; margin:0; padding:18px 0; border-radius:0; background:transparent;
+  color:white; font:400 15px/20px Commissioner,sans-serif; text-align:start;
+}
+dialog[data-sheet=more] .row small { margin-inline-start:auto; color:#a3a3a3; font-size:13px; }
+dialog[data-sheet=more] .row[aria-expanded=true] small { color:var(--red); font-weight:600; }
+dialog[data-sheet=more] .row:not([role=switch]):not([aria-busy=true])::after {
+  content:""; flex:none; width:20px; height:20px; background:url(/images/arrow-right.png) center/contain no-repeat;
+  transition:transform .28s ease-out;
+}
+dialog[data-sheet=more] .row[aria-expanded=true]::after { transform:rotate(90deg); }
+.morePicker { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows .32s ease-in,opacity .32s ease-in; }
+.morePicker[data-open=true] { grid-template-rows:1fr; opacity:1; transition-timing-function:ease-out; }
+.morePicker > div { overflow:hidden; min-height:0; }
+.morePicker .sheetChips { border:.5px solid #ffffff14; }
+.morePicker .sheetChips button { font:400 13px/16px Commissioner,sans-serif; }
+.morePicker .sheetChips button[aria-pressed=true] { font-weight:600; box-shadow:0 2px 10px #ff2d2d59; }
+.moreSwitch { display:flex; align-items:center; flex:none; width:44px; height:22px; padding:3px; border-radius:12px; background:#ffffff29; transition:background .2s; }
+.moreSwitch::after { content:""; width:16px; height:16px; border-radius:50%; background:white; box-shadow:0 1px 2px #0004; transition:transform .2s ease-in-out; }
+[aria-checked=true] > .moreSwitch { background:var(--red); }
+[aria-checked=true] > .moreSwitch::after { transform:translateX(22px); }
+[dir=rtl] [aria-checked=true] > .moreSwitch::after { transform:translateX(-22px); }
+dialog[data-sheet=more] .spinner { width:18px; height:18px; border-width:2px; }
 .reportReason { min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: .5px solid #fff3; }
 .reportReason input { width: 22px; height: 22px; accent-color: var(--red); flex-shrink: 0; }
 .sheetBody fieldset { border: 0; padding: 0; margin: 0; }
@@ -1962,7 +2006,8 @@ main[data-page="play"] {
 .episodeTiles button[aria-pressed=true] { background: var(--red); }
 .episodeTiles small { position: absolute; right: 3px; top: 2px; font-size: 10px; }
 .library {
-  height: calc(100dvh - var(--top) - var(--safe));
+  height: 100%;
+  min-height: 0;
 }
 .libraryTrack {
   display: flex;
@@ -2263,8 +2308,8 @@ main[data-page="discover"] .shelf .card {
 .historyInfo progress::-webkit-progress-value {
   background: white;
 }
-.library:has(.libraryPanel:not([inert]) .libraryEditBar) { min-height:0; height:100%; }
-.libraryPanel:has(.libraryEditBar) :is(.libraryPosters,.historyRows) { padding-bottom:12px; }
+.libraryFooter:empty { display:none; }
+.library:has(.libraryEditBar) .libraryPanel:not([inert]) :is(.libraryPosters,.historyRows) { padding-bottom:12px; }
 .libraryEditBar { margin-top:auto; flex:none; position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border-top:.5px solid #ffffff14; background:#1f1f1f; }
 .libraryEditBar button { display:inline-flex; align-items:center; gap:8px; font-size:15px; }
 .libraryEditBar button:first-child span { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; border:1px solid white; background:#0005; }

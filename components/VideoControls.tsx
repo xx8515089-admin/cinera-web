@@ -41,6 +41,19 @@ export default function VideoControls({
     [note, say] = useState("");
   const [selector, openSelector] = useState(""), [localRate, setRate] = useState(1);
   const rate = selectedRate ?? localRate;
+  const [autoUnlock, setAutoUnlock] = useState(true);
+  const [sharing, setSharing] = useState(false);
+  function openMore() {
+    openSelector("");
+    try { setAutoUnlock(localStorage.getItem("shortDrama.autoUnlockEpisodes") !== "false"); } catch {}
+    show("More");
+  }
+  function toggleAutoUnlock() {
+    try {
+      localStorage.setItem("shortDrama.autoUnlockEpisodes", String(!autoUnlock));
+      setAutoUnlock(!autoUnlock);
+    } catch { say("Unable to save. Please try again."); }
+  }
   useEffect(() => {
     const video = stage.current?.querySelector("video");
     if (!video) return;
@@ -50,6 +63,9 @@ export default function VideoControls({
   const [subtitle, setSubtitle] = useState("");
   const sources = subtitleSources(episode.subtitles);
   const languages = Object.keys(sources).filter(lang => mediaUrl(sources[lang]));
+  const currentSubtitle = subtitle || selectSubtitle(sources, currentLanguage()) || "Off";
+  const languageLabel = (value: string) => value === "Off" ? translate("Off") : value.toUpperCase();
+  const speedLabel = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value)) + "x";
   const [emoji, animate] = useState("");
   const [tapLikes, setTapLikes] = useState<{id:number; x:number; y:number; tilt:number}[]>([]);
   const tapId = useRef(0);
@@ -126,6 +142,8 @@ export default function VideoControls({
     return () => el.removeEventListener("click", tap);
   }, [stage, liked, login, shortDrama]);
   async function share() {
+    if (sharing) return;
+    setSharing(true);
     try {
       const r = await api(
         "share/generate",
@@ -145,7 +163,7 @@ export default function VideoControls({
       }
     } catch (e) {
       if ((e as Error).name !== "AbortError") say((e as Error).message);
-    }
+    } finally { setSharing(false); }
   }
   async function report(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -197,7 +215,7 @@ export default function VideoControls({
         {!shortDrama && <button aria-label={translate("Share")} onClick={share}>
           <FlutterIcon name="share_rounded" size={26} />
         </button>}
-        <button aria-label={translate("More")} onClick={() => show("More")}>
+        <button aria-label={translate("More")} onClick={openMore}>
           <FlutterIcon name="more_horiz_rounded" size={28} />
         </button>
         {shortDrama && <EpisodeReactions key={work + ":" + id} work={work} episode={id} stage={stage} onError={say}/>}
@@ -220,28 +238,41 @@ export default function VideoControls({
         <Sheet key={sheet} variant={sheet === "More" ? "more" : sheet === "Report" ? "report" : "actions"} title={translate(sheet)} close={() => show("")}>
           {sheet === "More" ? (
             <>
-              {languages.length > 0 && <>
-                <button className="row" aria-expanded={selector === "language"} onClick={() => openSelector(selector === "language" ? "" : "language")}>{translate("Subtitle Language")}</button>
-                {selector === "language" && <div className="sheetChips">{["Off", ...languages].map(lang =>
-                  <button key={lang} aria-pressed={lang === (subtitle || stage.current?.querySelector("track")?.srclang)} onClick={() => {
-                    setSubtitle(lang);
-                    openSelector("");
-                    stage.current?.querySelector("video")?.dispatchEvent(new CustomEvent("subtitle-language", {detail: lang}));
-                  }}>{lang === "Off" ? translate(lang) : lang}</button>
-                )}</div>}
-              </>}
-              <button className="row" aria-expanded={selector === "speed"} onClick={() => openSelector(selector === "speed" ? "" : "speed")}>{translate("Playback Speed")} <small>{rate}×</small></button>
-              {selector === "speed" && <div className="sheetChips">{[0.5,0.75,1,1.25,1.5,2].map(value =>
-                <button key={value} aria-pressed={rate === value} onClick={() => {
-                  setRate(value);
-                  onRateChange?.(value);
-                  openSelector("");
-                }}>{value}×</button>
-              )}</div>}
-              <button className="row" onClick={() => show("Report")}>
-                {translate("Report")}
+              <div className="moreGroup">
+                <button className="row" aria-expanded={selector === "language"} onClick={() => openSelector(selector === "language" ? "" : "language")}>
+                  {translate("Subtitle Language")}<small>{languageLabel(currentSubtitle)}</small>
+                </button>
+                <div className="morePicker" data-open={selector === "language"} inert={selector !== "language"}>
+                  <div><div className="sheetChips">{["Off", ...Array.from(new Set(["pt", "es", "en", "ar", ...languages]))].map(lang =>
+                    <button key={lang} disabled={lang !== "Off" && !languages.includes(lang)} aria-pressed={lang === currentSubtitle} onClick={() => {
+                      setSubtitle(lang);
+                      openSelector("");
+                      stage.current?.querySelector("video")?.dispatchEvent(new CustomEvent("subtitle-language", {detail: lang}));
+                    }}>{languageLabel(lang)}</button>
+                  )}</div></div>
+                </div>
+              </div>
+              <div className="moreGroup">
+                <button className="row" aria-expanded={selector === "speed"} onClick={() => openSelector(selector === "speed" ? "" : "speed")}>
+                  {translate("Playback Speed")}<small>{speedLabel(rate)}</small>
+                </button>
+                <div className="morePicker" data-open={selector === "speed"} inert={selector !== "speed"}>
+                  <div><div className="sheetChips">{[0.5,0.75,1,1.25,1.5,2].map(value =>
+                    <button key={value} aria-pressed={rate === value} onClick={() => {
+                      setRate(value);
+                      onRateChange?.(value);
+                      openSelector("");
+                    }}>{speedLabel(value)}</button>
+                  )}</div></div>
+                </div>
+              </div>
+              <button className="row" role="switch" aria-checked={autoUnlock} onClick={toggleAutoUnlock}>
+                {translate("Auto-unlock episodes")}<span className="moreSwitch" aria-hidden="true"/>
               </button>
-              <button className="row" onClick={share}>{translate("Share")}</button>
+              <button className="row" onClick={() => show("Report")}>{translate("Report")}</button>
+              <button className="row" disabled={sharing} onClick={share} aria-busy={sharing}>
+                {translate("Share")}{sharing && <span className="spinner"/>}
+              </button>
               {!shortDrama && <button className="row" onClick={() => show("Emoji")}>
                 {translate("Emoji")}
               </button>}
