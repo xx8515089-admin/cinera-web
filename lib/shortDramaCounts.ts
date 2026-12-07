@@ -10,4 +10,30 @@ export function shortDramaCount(row: Row | undefined, kind: "like" | "collect" |
   if (Number.isSafeInteger(count) && count >= 0) return count;
 }
 
-export type EpisodeEngagement = WeakMap<Row, { liked?: boolean; saved?: boolean }>;
+type Reaction = "liked" | "saved";
+type Reactions = Partial<Record<Reaction, boolean>>;
+
+class EpisodeReactions {
+  snapshot: Reactions = {};
+  pending = new Set<Reaction>();
+  private listeners = new Set<() => void>();
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  read = () => this.snapshot;
+  update(kind: Reaction, value: boolean) {
+    this.snapshot = { ...this.snapshot, [kind]: value };
+    this.listeners.forEach(listener => listener());
+  }
+}
+
+export type EpisodeEngagement = WeakMap<Row, EpisodeReactions>;
+export function episodeReactions(store: EpisodeEngagement, episode: Row) {
+  let state = store.get(episode);
+  if (!state) {
+    state = new EpisodeReactions();
+    store.set(episode, state);
+  }
+  return state;
+}

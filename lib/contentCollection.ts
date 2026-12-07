@@ -21,24 +21,28 @@ export async function setContentCollected(itemType: string, itemKey: string, col
   const body = { language: currentLanguage(), ...(channelId ? { channelId } : {}),
     itemType: Number(itemType), itemKey, status: collected ? 1 : 0 };
   const state = actionState(await api("skit/v2/collect", {}, body), itemType, itemKey);
-  window.dispatchEvent(new CustomEvent(changeEvent, { detail: { itemType, itemKey: state.itemKey } }));
+  window.dispatchEvent(new CustomEvent(changeEvent, { detail: { itemType, ...state } }));
   return state;
 }
 
 export function useContentCollection(itemType: string, itemKey: string, login: (afterSignIn?: () => Promise<void>) => void) {
   const supported = itemType === "3" || itemType === "4";
-  const status = useData(supported && session() ? "skit/v2/actionStatus" : null, {itemType, itemKey});
+  const account = supported && typeof window !== "undefined" ? session() : "";
+  const status = useData(account ? "skit/v2/actionStatus" : null, {itemType, itemKey});
   const canonical = status.data?.itemKey;
+  const identity = JSON.stringify([account, itemType, itemKey]);
+  const [override, setOverride] = useState<{identity: string; collected: boolean}>();
+  const collected = override?.identity === identity ? override.collected : status.data?.isCollected === 1;
   const [busy, lock] = useState(false), [error, fail] = useState("");
   useEffect(() => {
     if (!supported) return;
     const changed = (event: Event) => {
       const target = (event as CustomEvent).detail;
-      if (target.itemType === itemType && (target.itemKey === itemKey || target.itemKey === canonical)) status.retry();
+      if (target.itemType === itemType && (target.itemKey === itemKey || target.itemKey === canonical)) setOverride({identity, collected: target.collected});
     };
     window.addEventListener(changeEvent, changed);
     return () => window.removeEventListener(changeEvent, changed);
-  }, [supported, itemType, itemKey, canonical, status.retry]);
+  }, [supported, itemType, itemKey, canonical, identity]);
   async function toggle() {
     if (!session()) {
       login(async () => {
@@ -50,15 +54,20 @@ export function useContentCollection(itemType: string, itemKey: string, login: (
     if (busy || status.loading) return;
     lock(true);
     fail("");
+    let previous = collected;
     try {
       const state = actionState(status.data ?? await api("skit/v2/actionStatus", {itemType, itemKey}), itemType, itemKey);
-      await setContentCollected(itemType, state.itemKey, !state.collected);
+      previous = override?.identity === identity ? override.collected : state.collected;
+      setOverride({identity, collected: !previous});
+      const confirmed = await setContentCollected(itemType, state.itemKey, !previous);
+      setOverride({identity, collected: confirmed.collected});
       if (!canonical) status.retry();
     } catch (e) {
+      setOverride({identity, collected: previous});
       fail((e as Error).message);
     } finally {
       lock(false);
     }
   }
-  return { myScore: status.data?.myScore, collected: status.data?.isCollected === 1, busy: busy || status.loading, error: error || status.error, toggle };
+  return { myScore: status.data?.myScore, collected, busy: busy || status.loading, error: error || status.error, toggle };
 }

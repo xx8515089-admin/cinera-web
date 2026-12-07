@@ -333,7 +333,7 @@ export function EpisodePlayer({
   openEpisodes?: () => void;
   coinStore: CoinStoreRenderer;
   feedFooter?: React.ReactNode;
-  engagement?: EpisodeEngagement;
+  engagement: EpisodeEngagement;
   preview?: boolean;
   active?: boolean;
   onEnded?: () => void;
@@ -761,10 +761,12 @@ export function Detail({
     }
     if (busy) return;
     lock(true);
+    fail("");
+    mark(!saved);
     try {
       await api("skit/collect", {}, { skitId: Number(id), status: saved ? 0 : 1 });
-      mark(!saved);
     } catch (e) {
+      mark(saved);
       fail((e as Error).message);
     } finally {
       lock(false);

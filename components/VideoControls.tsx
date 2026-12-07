@@ -4,9 +4,9 @@ import { selectSubtitle, subtitleSources } from "../lib/subtitles";
 import { currentLanguage } from "../lib/language";
 import EpisodeReactions from "./EpisodeReactions";
 import FlutterIcon from "./FlutterIcon";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, mediaUrl, Row, session, truth } from "../lib/client";
-import { shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts";
+import { episodeReactions, shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts";
 import { compactEngagementCount, Sheet } from "./UI";
 export default function VideoControls({
   stage,
@@ -25,15 +25,16 @@ export default function VideoControls({
   login: () => void;
   shortDrama: boolean;
   detail: Row;
-  engagement?: EpisodeEngagement;
+  engagement: EpisodeEngagement;
   selectedRate?: number;
   onRateChange?: (value: number) => void;
 }) {
   const initialLike = truth(episode.isLiked ?? episode.liked ?? episode.isLike);
   const initialSave = truth(episode.isCollected ?? episode.collected);
-  const [liked, like] = useState(engagement?.get(episode)?.liked ?? initialLike),
-    [saved, save] = useState(engagement?.get(episode)?.saved ?? initialSave),
-    [busy, lock] = useState(false);
+  const reactions = episodeReactions(engagement, episode);
+  const values = useSyncExternalStore(reactions.subscribe, reactions.read, reactions.read);
+  const liked = values.liked ?? initialLike, saved = values.saved ?? initialSave;
+  const [busy, lock] = useState(false);
   const likes = (shortDramaCount(episode, "like") ?? shortDramaCount(detail, "like") ?? 0) + Number(liked) - Number(initialLike);
   const saves = (shortDramaCount(episode, "collect") ?? shortDramaCount(detail, "collect") ?? 0) + Number(saved) - Number(initialSave);
   const [sheet, show] = useState(""),
@@ -70,33 +71,33 @@ export default function VideoControls({
   const [tapLikes, setTapLikes] = useState<{id:number; x:number; y:number; tilt:number}[]>([]);
   const tapId = useRef(0);
   const lastTap = useRef<{time:number; x:number; y:number} | null>(null);
-  const busyRef = useRef(false);
   const id = Number(episode.dramaId ?? episode.episodeId ?? episode.id);
   async function action(kind: string, force = false) {
     if (!session()) {
       login();
       return;
     }
-    if (busyRef.current) return;
     const isLike = kind === "like",
-      active = isLike ? liked : saved;
+      field = isLike ? "liked" : "saved",
+      active = reactions.read()[field] ?? (isLike ? initialLike : initialSave);
+    if (reactions.pending.has(field)) return;
     if (active && force) return;
-    busyRef.current = true;
-    lock(true);
+    let confirmed = !active;
+    reactions.pending.add(field);
+    reactions.update(field, !active);
+    if (isLike && !active && (!shortDrama || !force)) animate("❤️");
     try {
       await api(
         "skit/" + (isLike ? "likeDrama" : "collectDrama"),
         {},
         { dramaId: id, status: active ? 0 : 1 },
       );
-      engagement?.set(episode, {...engagement.get(episode), [isLike ? "liked" : "saved"]: !active});
-      (isLike ? like : save)(!active);
-      if (isLike && !active && (!shortDrama || !force)) animate("❤️");
     } catch (e) {
+      confirmed = active;
       say((e as Error).message);
     } finally {
-      busyRef.current = false;
-      lock(false);
+      reactions.pending.delete(field);
+      reactions.update(field, confirmed);
     }
   }
   useEffect(() => {
@@ -140,7 +141,7 @@ export default function VideoControls({
     }
     el.addEventListener("click", tap);
     return () => el.removeEventListener("click", tap);
-  }, [stage, liked, login, shortDrama]);
+  }, [stage, reactions, id, initialLike, login, shortDrama]);
   async function share() {
     if (sharing) return;
     setSharing(true);
@@ -190,7 +191,7 @@ export default function VideoControls({
           data-engagement={shortDrama ? "like" : undefined}
           aria-label={translate("Like episode")}
           aria-pressed={liked}
-          disabled={busy}
+          disabled={reactions.pending.has("liked")}
           onClick={() => action("like")}
         >
           <span className="engagementIcon"><img
@@ -203,7 +204,7 @@ export default function VideoControls({
           data-engagement={shortDrama ? "collect" : undefined}
           aria-label={translate("Collect episode")}
           aria-pressed={saved}
-          disabled={busy}
+          disabled={reactions.pending.has("saved")}
           onClick={() => action("collect")}
         >
           <span className="engagementIcon"><img
