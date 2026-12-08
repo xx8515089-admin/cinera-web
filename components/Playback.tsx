@@ -100,7 +100,7 @@ function Video({
   useEffect(() => {
     if (active && err) onSourceFailure?.();
   }, [active, err, onSourceFailure]);
-  const gestureSurface = useRef<HTMLDivElement>(null);
+  const gestureSurface = useRef<HTMLCanvasElement>(null);
   const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
@@ -283,7 +283,7 @@ function Video({
         }}
         onEnded={() => { if (active && !document.hidden) next(); }}
       />
-      {active && !err && <div ref={gestureSurface} className="videoGestureSurface" aria-hidden="true"
+      {active && !err && <canvas ref={gestureSurface} width={1} height={1} className="videoGestureSurface" aria-hidden="true"
         onClick={shortDrama ? undefined : () => showControls(visible => !visible)} />}
       {active && !err && <SoundChoice onChange={mute => {
         if (ref.current) ref.current.muted = mute;

@@ -27,6 +27,8 @@ export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: 
       consumeClick = false;
       if (e.button !== 0 || !(e.target instanceof Element) ||
           e.target.closest("button:not(.centerPlayback),input,a,dialog,.episodeProgress,.rail")) return;
+      // Cancel native press handling without cancelling the vertical touch scroll.
+      if (e.pointerType === "touch" && e.cancelable) e.preventDefault();
       release();
       const press = {id:e.pointerId, x:e.clientX, y:e.clientY};
       gesture = press;
@@ -52,10 +54,13 @@ export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: 
       e.preventDefault();
       e.stopImmediatePropagation();
     }
-    function menu(e: MouseEvent) { if (gesture) e.preventDefault(); }
+    function preventNativeHold(e: Event) {
+      if (e.target instanceof Element && e.target.closest(".videoGestureSurface,.centerPlayback")) e.preventDefault();
+    }
     stage.addEventListener("pointerdown", down);
     stage.addEventListener("click", click, true);
-    stage.addEventListener("contextmenu", menu);
+    stage.addEventListener("contextmenu", preventNativeHold);
+    stage.addEventListener("selectstart", preventNativeHold);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
@@ -65,7 +70,8 @@ export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: 
       release();
       stage.removeEventListener("pointerdown", down);
       stage.removeEventListener("click", click, true);
-      stage.removeEventListener("contextmenu", menu);
+      stage.removeEventListener("contextmenu", preventNativeHold);
+      stage.removeEventListener("selectstart", preventNativeHold);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
