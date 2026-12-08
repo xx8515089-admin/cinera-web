@@ -9,8 +9,6 @@ import {
   back,
   unlockCost,
   unpublishedHls,
-  playlistNeedsBase,
-  episodeOwned,
   api,
   ApiError,
   go,
@@ -54,6 +52,23 @@ function episodeHlsAddress(value: unknown, format: unknown) {
   return {url: href, format: "hls"};
 }
 
+async function authorizedEpisodeSource(skitId: string, id: string, signal?: AbortSignal) {
+  const r = await api("skit/media/play", {skitId, dramaId:id, inlineMaster:"1"}, undefined, signal);
+  if (r?.format !== "hls") throw unpublishedHls(skitId,id,r?.requestId);
+  const playlist = typeof r.playlist === "string" && r.playlist.trimStart().startsWith("#EXTM3U")
+    ? r.playlist.trimStart() : undefined;
+  const direct = episodeHlsAddress(r.url, r.format);
+  if (direct) return {...direct, playlist};
+  // A gateway can serve the playlist itself, with relative or absolute child URLs.
+  if (playlist && mediaUrl(r.url).startsWith(API_BASE)) return {url:r.url, format:"hls", playlist};
+  throw Error("Missing playback authorization.");
+}
+
+function purchaseId(id: string) {
+  const number = Number(id);
+  return Number.isSafeInteger(number) && String(number) === id ? number : id;
+}
+
 function remember(scope: string, d: Row, n: number, progress = 0) {
   const { itemKey, itemType, title, cover } = d;
   writeHistory(scope, {
@@ -76,6 +91,8 @@ function Video({
   onRetry,
   onSourceFailure,
   poster,
+  rate,
+  onRateChange,
 }: {
   url: string;
   format: string;
@@ -87,6 +104,8 @@ function Video({
   shortDrama?: boolean;
   initialProgress?: number;
   poster?: string;
+  rate?: number;
+  onRateChange?: (value: number) => void;
   active?: boolean;
   onRetry?: () => void;
   onSourceFailure?: () => void;
@@ -184,6 +203,27 @@ function Video({
       video.load();
     };
   }, [url, format, playlist]);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !active || rate === undefined) return;
+    const holding = () => video.parentElement?.hasAttribute("data-fast-forward");
+    const applyRate = () => {
+      if (video.defaultPlaybackRate !== rate) video.defaultPlaybackRate = rate;
+      if (!holding() && video.playbackRate !== rate) video.playbackRate = rate;
+    };
+    const syncFromPlayer = () => {
+      if (video.readyState > 0 && !holding() && video.playbackRate !== rate) {
+        onRateChange?.(video.playbackRate);
+      }
+    };
+    applyRate();
+    video.addEventListener("loadedmetadata", applyRate);
+    video.addEventListener("ratechange", syncFromPlayer);
+    return () => {
+      video.removeEventListener("loadedmetadata", applyRate);
+      video.removeEventListener("ratechange", syncFromPlayer);
+    };
+  }, [active, rate, onRateChange, url, format, playlist]);
   useEffect(() => {
     const video = ref.current;
     if (!video || !active) return;
@@ -343,6 +383,9 @@ export function EpisodePlayer({
   onRateChange?: (value: number) => void;
 }) {
   const stage = useRef<HTMLDivElement>(null);
+  const [localRate, setLocalRate] = useState(1);
+  const selectedRate = rate ?? localRate;
+  const changeRate = onRateChange ?? setLocalRate;
   const [initialProgress] = useState(() => {
     if (!openEpisodes) return 0;
     const saved = readHistory(scope).find(row => String(row.itemKey) === String(detail.itemKey) &&
@@ -368,7 +411,7 @@ export function EpisodePlayer({
     return () => window.removeEventListener("pageshow", returned);
   }, [topUp]);
   const cost = unlockCost(quote ?? episode);
-  const id = String(episode.dramaId ?? episode.episodeId ?? episode.id),
+  const id = String(episode.dramaId ?? episode.drama_id ?? episode.episodeId ?? episode.episode_id ?? episode.id),
     skitId = String(detail.itemKey);
   const [block, setBlock] = useState(gate),
     [error, fail] = useState(""),
@@ -376,6 +419,7 @@ export function EpisodePlayer({
     [attempt, retry] = useState(0),
     [busy, lock] = useState(false);
   const purchase = useRef<{owner:string; work:string; episode:string; source?:Row} | null>(null);
+  const pendingCheck = useRef<{owner:string; work:string; episode:string; message?:string} | null>(null);
   const unlocking = useRef(false);
   const autoRetried = useRef(false);
   const [networkFailure, setNetworkFailure] = useState(false);
@@ -403,8 +447,29 @@ export function EpisodePlayer({
     setNetworkFailure(false);
     async function fetchGrant() {
       const bought = purchase.current;
-      if (bought?.source && bought.owner===session() && bought.work===skitId && bought.episode===id) {
-        return bought.source;
+      const owner = session();
+      if (bought && bought.owner === owner && bought.work === skitId && bought.episode === id) {
+        return bought.source ?? authorizedEpisodeSource(skitId, id, ctl.signal);
+      }
+      const check = pendingCheck.current;
+      if (check && check.owner === owner && check.work === skitId && check.episode === id) {
+        try {
+          const source = await authorizedEpisodeSource(skitId, id, ctl.signal);
+          if (ctl.signal.aborted || owner !== session()) return;
+          purchase.current = {owner, work:skitId, episode:id};
+          pendingCheck.current = null;
+          window.dispatchEvent(new Event("walletchange"));
+          return source;
+        } catch (e) {
+          if (ctl.signal.aborted) return;
+          if (e instanceof ApiError && Math.abs(e.code) === 403) {
+            pendingCheck.current = null;
+            setBlock("unlock");
+            fail(check.message || e.message);
+            return;
+          }
+          throw e;
+        }
       }
       let catalogEpisode = episode;
       if (attempt || fromFeed) {
@@ -426,15 +491,7 @@ export function EpisodePlayer({
         const direct = episodeHlsAddress(catalogEpisode.dramaSerie, catalogEpisode.playbackFormat);
         if (direct) return direct;
       }
-      const r = await api("skit/media/play", {skitId, dramaId:id, inlineMaster:"1"}, undefined, ctl.signal);
-      if (r?.format !== "hls") throw unpublishedHls(skitId,id,r?.requestId);
-      const playlist = typeof r.playlist === "string" && r.playlist.trimStart().startsWith("#EXTM3U")
-        ? r.playlist.trimStart() : undefined;
-      const direct = episodeHlsAddress(r.url, r.format);
-      if (direct) return {...direct, playlist};
-      // A gateway can serve the playlist itself, with relative or absolute child URLs.
-      if (playlist && mediaUrl(r.url).startsWith(API_BASE)) return {url:r.url, format:"hls", playlist};
-      throw Error("Missing playback authorization.");
+      return authorizedEpisodeSource(skitId, id, ctl.signal);
     }
     const source = fetchGrant();
     source
@@ -497,56 +554,33 @@ export function EpisodePlayer({
       }
       const insufficientBalance = (error: unknown) => error instanceof ApiError &&
         (Math.abs(error.code) === 402 || /余额不足|金币不足|insufficient (?:coin|balance|fund)|not enough coins/i.test(error.message));
-      let confirmed = false;
       try {
-        const r = await api(
-          "skit/buyDrama",
-          {},
-          { skitId: Number(skitId), dramaId: Number(id), includePlayback:true },
-        );
-        confirmed = (r?.skitId == null || String(r.skitId) === skitId) &&
-          (r?.dramaId == null || String(r.dramaId) === id);
-        const playback = r?.playback;
-        if (confirmed && owner === session() && playback) {
-          if (playback.format === "hls") {
-            const playlist = typeof playback.playlist === "string" &&
-              playback.playlist.trimStart().startsWith("#EXTM3U") ? playback.playlist.trimStart() : undefined;
-            const base = mediaUrl(playback.contentLocation || playback.baseUrl || playback.url);
-            const url = base || (playlist && !playlistNeedsBase(playlist) ? API_BASE : "");
-            if (url) purchase.current = {owner, work:skitId, episode:id, source:{url, format:"hls", playlist}};
-          } else if (playback.format) unpublishedHls(skitId, id, r.requestId);
+        const receipt = await api("skit/buyDrama", {}, {
+          skitId: purchaseId(skitId), dramaId: purchaseId(id),
+        });
+        if (owner !== session()) return;
+        const matches = String(receipt?.skitId) === skitId && String(receipt?.dramaId) === id;
+        if (matches || receipt == null || typeof receipt === "string") {
+          purchase.current = {owner, work:skitId, episode:id};
+        } else {
+          pendingCheck.current = {owner, work:skitId, episode:id};
         }
       } catch (e) {
+        if (owner !== session()) return;
         if (insufficientBalance(e)) {
           setTopUp(true);
           return;
         }
-        if (
-          e instanceof ApiError &&
-          ![-1, 408, 429].includes(e.code) &&
-          !(Math.abs(e.code) >= 500 && Math.abs(e.code) < 600)
-        )
-          throw e;
+        if (e instanceof ApiError) {
+          const status = Math.abs(e.code);
+          if (e.code !== -1 && status !== 408 && status !== 429 && !(status >= 500 && status < 600)) throw e;
+        }
+        // An ambiguous POST can already have charged the wallet. Retry only the media GET.
+        pendingCheck.current = {owner, work:skitId, episode:id, message:e instanceof ApiError ? e.message : undefined};
       }
-      if (owner !== session()) return;
-      if (!confirmed) {
-        const fresh = await api("skit/v2/detail", {
-          itemType: "2",
-          itemKey: skitId,
-        });
-        if (
-          String(fresh.itemKey) !== skitId ||
-          !records(fresh.dramas).some(
-            (row) => String(row.dramaId ?? row.id) === id && episodeOwned(row),
-          )
-        )
-          throw Error("Episode unlock has not been confirmed.");
-      }
-      if (owner !== session()) return;
-      purchase.current ??= {owner, work:skitId, episode:id};
       retry((v) => v + 1);
       setBlock("play");
-      window.dispatchEvent(new Event("walletchange"));
+      if (!pendingCheck.current) window.dispatchEvent(new Event("walletchange"));
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -570,6 +604,8 @@ export function EpisodePlayer({
         <>
           <Video
             active={active}
+            rate={fullEpisode ? selectedRate : undefined}
+            onRateChange={changeRate}
             shortDrama={fullEpisode}
             onSourceFailure={recoverSource}
             onRetry={() => {
@@ -591,8 +627,8 @@ export function EpisodePlayer({
             detail={detail}
             engagement={engagement}
             stage={stage}
-            selectedRate={rate}
-            onRateChange={onRateChange}
+            selectedRate={selectedRate}
+            onRateChange={changeRate}
             episode={episode}
             work={skitId}
             login={login}
@@ -623,7 +659,7 @@ export function EpisodePlayer({
             {error && (
               <>
                 <TransientNotice message={error} />
-                <button onClick={() => retry((v) => v + 1)}>{translate("Retry")}</button>
+                {block === "play" && <button onClick={() => retry((v) => v + 1)}>{translate("Retry")}</button>}
               </>
             )}
           </div>

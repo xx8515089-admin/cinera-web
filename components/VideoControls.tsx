@@ -15,7 +15,7 @@ export default function VideoControls({
   login,
   detail,
   engagement,
-  selectedRate,
+  selectedRate: rate,
   onRateChange,
 }: {
   stage: React.RefObject<HTMLDivElement | null>;
@@ -24,8 +24,8 @@ export default function VideoControls({
   login: () => void;
   detail: Row;
   engagement: EpisodeEngagement;
-  selectedRate?: number;
-  onRateChange?: (value: number) => void;
+  selectedRate: number;
+  onRateChange: (value: number) => void;
 }) {
   const initialLike = truth(episode.isLiked ?? episode.liked ?? episode.isLike);
   const initialSave = truth(episode.isCollected ?? episode.collected);
@@ -38,8 +38,7 @@ export default function VideoControls({
   const [sheet, show] = useState(""),
     [reason, select] = useState(""),
     [note, say] = useState("");
-  const [selector, openSelector] = useState(""), [localRate, setRate] = useState(1);
-  const rate = selectedRate ?? localRate;
+  const [selector, openSelector] = useState("");
   const [autoUnlock, setAutoUnlock] = useState(true);
   const [sharing, setSharing] = useState(false);
   function openMore() {
@@ -53,12 +52,6 @@ export default function VideoControls({
       setAutoUnlock(!autoUnlock);
     } catch { say("Unable to save. Please try again."); }
   }
-  useEffect(() => {
-    const video = stage.current?.querySelector("video");
-    if (!video) return;
-    if (video.defaultPlaybackRate !== rate) video.defaultPlaybackRate = rate;
-    if (video.playbackRate !== rate) video.playbackRate = rate;
-  }, [stage, rate]);
   const [subtitle, setSubtitle] = useState("");
   const sources = subtitleSources(episode.subtitles);
   const languages = Object.keys(sources).filter(lang => mediaUrl(sources[lang]));
@@ -233,8 +226,7 @@ export default function VideoControls({
                 <div className="morePicker" data-open={selector === "speed"} inert={selector !== "speed"}>
                   <div><div className="sheetChips">{[0.5,0.75,1,1.25,1.5,2].map(value =>
                     <button key={value} aria-pressed={rate === value} onClick={() => {
-                      setRate(value);
-                      onRateChange?.(value);
+                      onRateChange(value);
                       openSelector("");
                     }}>{speedLabel(value)}</button>
                   )}</div></div>
