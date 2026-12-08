@@ -268,6 +268,12 @@ export function episodeNumber(e: Row) {
   }
 }
 
+export const autoUnlockEpisodesKey = "shortDrama.autoUnlockEpisodes";
+export function autoUnlockEpisodesEnabled() {
+  try { return localStorage.getItem(autoUnlockEpisodesKey) !== "false"; }
+  catch { return false; }
+}
+
 export function unlockCost(e: Row) {
   const cost = typeof e.coin === "string" && /^\d+$/.test(e.coin.trim()) ? Number(e.coin) : e.coin;
   return typeof cost === "number" && Number.isSafeInteger(cost) && cost > 0 ? cost : undefined;

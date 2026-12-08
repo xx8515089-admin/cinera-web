@@ -6,6 +6,7 @@ import FlutterIcon from "./FlutterIcon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   access,
+  autoUnlockEpisodesEnabled,
   back,
   unlockCost,
   episodeNumber,
@@ -349,6 +350,18 @@ function Video({
 }
 export type CoinStoreRenderer = (beforeCheckout: () => void, close: () => void) => React.ReactNode;
 
+// A swipe away and back can mount a second player before the purchase settles.
+const episodePurchases = new Map<string, ReturnType<typeof api>>();
+function buyEpisode(owner: string, skitId: string, id: string) {
+  const key = JSON.stringify([owner, skitId, id]);
+  const pending = episodePurchases.get(key);
+  if (pending) return pending;
+  const request = api("skit/buyDrama", {}, {skitId: purchaseId(skitId), dramaId: purchaseId(id)})
+    .finally(() => episodePurchases.delete(key));
+  episodePurchases.set(key, request);
+  return request;
+}
+
 export function EpisodePlayer({
   episode,
   detail,
@@ -589,9 +602,7 @@ export function EpisodePlayer({
       const insufficientBalance = (error: unknown) => error instanceof ApiError &&
         (Math.abs(error.code) === 402 || /余额不足|金币不足|insufficient (?:coin|balance|fund)|not enough coins/i.test(error.message));
       try {
-        const receipt = await api("skit/buyDrama", {}, {
-          skitId: purchaseId(skitId), dramaId: purchaseId(id),
-        });
+        const receipt = await buyEpisode(owner, skitId, id);
         if (owner !== session()) return;
         const matches = String(receipt?.skitId) === skitId && String(receipt?.dramaId) === id;
         if (matches || receipt == null || typeof receipt === "string") {
@@ -623,6 +634,30 @@ export function EpisodePlayer({
       lock(false);
     }
   }
+  const automaticAttempt = useRef("");
+  useEffect(() => {
+    const owner = session();
+    if (!active || !fullEpisode || !owner || member || block !== "unlock" ||
+        cost === undefined || confirmEpisode || topUp || busy || !autoUnlockEpisodesEnabled()) return;
+    const key = JSON.stringify([owner, skitId, id]);
+    if (automaticAttempt.current === key) return;
+    const ctl = new AbortController();
+    // The directory can still describe the episode as locked after an earlier purchase.
+    async function checkOwnership() {
+      const fresh = await api("skit/v2/detail", {itemType:"2", itemKey:skitId}, undefined, ctl.signal);
+      if (ctl.signal.aborted || owner !== session() || !autoUnlockEpisodesEnabled()) return;
+      const row = String(fresh?.itemType) === "2" && String(fresh.itemKey) === skitId &&
+        records(fresh.dramas).find(e => String(e.dramaId ?? e.episodeId ?? e.id) === id);
+      if (!row) return;
+      automaticAttempt.current = key;
+      setQuote(row);
+      const rights = access(row, true, member);
+      if (rights !== "unlock") { setBlock(rights); return; }
+      if (unlockCost(row) !== undefined) await unlock();
+    }
+    void checkOwnership().catch(e => { if (!ctl.signal.aborted) fail((e as Error).message); });
+    return () => ctl.abort();
+  }, [active, fullEpisode, logged, member, block, cost, scope, skitId, id, confirmEpisode, topUp, busy]);
   const number = episodeNumber(episode);
   const views = shortDramaCount(episode, "view");
   const footer = feedFooter ?? (openEpisodes && <>

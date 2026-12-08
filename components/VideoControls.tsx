@@ -5,7 +5,7 @@ import { currentLanguage } from "../lib/language";
 import EpisodeReactions from "./EpisodeReactions";
 import FlutterIcon from "./FlutterIcon";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { api, mediaUrl, Row, session, truth } from "../lib/client";
+import { api, autoUnlockEpisodesEnabled, autoUnlockEpisodesKey, mediaUrl, Row, session, truth } from "../lib/client";
 import { episodeReactions, shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts";
 import { compactEngagementCount, Sheet } from "./UI";
 export default function VideoControls({
@@ -43,12 +43,12 @@ export default function VideoControls({
   const [sharing, setSharing] = useState(false);
   function openMore() {
     openSelector("");
-    try { setAutoUnlock(localStorage.getItem("shortDrama.autoUnlockEpisodes") !== "false"); } catch {}
+    setAutoUnlock(autoUnlockEpisodesEnabled());
     show("More");
   }
   function toggleAutoUnlock() {
     try {
-      localStorage.setItem("shortDrama.autoUnlockEpisodes", String(!autoUnlock));
+      localStorage.setItem(autoUnlockEpisodesKey, String(!autoUnlock));
       setAutoUnlock(!autoUnlock);
     } catch { say("Unable to save. Please try again."); }
   }
