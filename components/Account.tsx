@@ -491,23 +491,25 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
   const [collectionType, setCollectionType] = useState("2");
   return (
     <div className="library">
-      <h3>{translate("My List")}</h3>
-      <div className="tabs">
-        {libraryTabs.map((tab, i) => (
-          <button
-            key={tab}
-            className={i === active ? "on" : ""}
-            onClick={() =>
-              track.current?.scrollTo({
-                left: track.current.clientWidth * i,
-                behavior: "smooth",
-              })
-            }
-          >
-            {translate(tab)}
-          </button>
-        ))}
-      </div>
+      <header className="libraryHeader">
+        <h3>{translate("My List")}</h3>
+        <div className="tabs">
+          {libraryTabs.map((tab, i) => (
+            <button
+              key={tab}
+              className={i === active ? "on" : ""}
+              onClick={() =>
+                track.current?.scrollTo({
+                  left: track.current.clientWidth * i,
+                  behavior: "smooth",
+                })
+              }
+            >
+              {translate(tab)}
+            </button>
+          ))}
+        </div>
+      </header>
       <div
         className="libraryTrack"
         ref={track}
