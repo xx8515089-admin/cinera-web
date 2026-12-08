@@ -58,13 +58,13 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
         dialog.current?.showModal();
       }}>
       {[0, 1, 2, 3, 4].map(index => <span className="ratingFraction" key={index}>
-        <FlutterIcon name="star_rounded" size={28} />
+        <FlutterIcon name="star_rounded" size={20} />
         <span style={{width: Math.min(1, Math.max(0, (score ?? 0) - index)) * 100 + "%"}}>
-          <FlutterIcon name="star_rounded" size={28} />
+          <FlutterIcon name="star_rounded" size={20} />
         </span>
       </span>)}
       {score != null && <strong>{score.toFixed(2).replace(/0$/, "")}</strong>}
-      <span className="ratingEdit"><FlutterIcon name="edit_rounded" size={18} /></span>
+      <span className="ratingEdit"><FlutterIcon name="edit_rounded" size={14} /></span>
     </button>
     {error && !dialog.current?.open && <TransientNotice message={error} />}
     <dialog ref={dialog} className="storyRatingDialog" aria-label={label}
