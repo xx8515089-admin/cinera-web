@@ -99,6 +99,7 @@ function Video({
   useEffect(() => {
     if (active && err) onSourceFailure?.();
   }, [active, err, onSourceFailure]);
+  const gestureSurface = useRef<HTMLDivElement>(null);
   const fast = useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
@@ -119,7 +120,7 @@ function Video({
     }
     function reveal() { showRail(true); scheduleHide(); }
     function tap(e: MouseEvent) {
-      if (e.target !== video || !video) return;
+      if (e.target !== gestureSurface.current || !video) return;
       const now = performance.now();
       const double = previous && now - previous.time < 300 && Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 48;
       clearTimeout(singleTap);
@@ -256,7 +257,6 @@ function Video({
           setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
         }}
         preload="auto"
-        onClick={shortDrama ? undefined : () => showControls(visible => !visible)}
         onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
         onPlaying={() => { setNeedsPlayTap(false); setBuffering(false); setPaused(false); }}
         onWaiting={() => setBuffering(true)}
@@ -282,6 +282,8 @@ function Video({
         }}
         onEnded={() => { if (active && !document.hidden) next(); }}
       />
+      {active && !err && <div ref={gestureSurface} className="videoGestureSurface" aria-hidden="true"
+        onClick={shortDrama ? undefined : () => showControls(visible => !visible)} />}
       {active && !err && <SoundChoice onChange={mute => {
         if (ref.current) ref.current.muted = mute;
       }} />}
