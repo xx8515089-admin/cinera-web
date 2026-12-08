@@ -6,8 +6,8 @@ import { api, session, useData } from "../lib/client";
 import FlutterIcon from "./FlutterIcon";
 import { Sheet } from "./UI";
 
-export default function CompletionSheet({ skitId, dramaId, close }: {
-  skitId: string; dramaId: string | number; close: () => void;
+export default function CompletionSheet({ skitId, dramaId, close, onRated }: {
+  skitId: string; dramaId: string | number; close: () => void; onRated: () => void;
 }) {
   const previous = useData(session() ? "attitude/findByUserAttitude" : null, { skitId }).data;
   const stored = previous?.attitude ?? previous?.userAttitude ?? previous?.status ?? previous?.value ?? previous;
@@ -17,7 +17,8 @@ export default function CompletionSheet({ skitId, dramaId, close }: {
   const [message, setMessage] = useState("");
   const submitting = useRef(false);
 
-  async function confirm() {
+  async function confirm(event: React.MouseEvent<HTMLButtonElement>) {
+    const button = event.currentTarget;
     if (submitting.current) return;
     if (rating === undefined) { setMessage("Please choose like or dislike."); return; }
     submitting.current = true;
@@ -25,7 +26,7 @@ export default function CompletionSheet({ skitId, dramaId, close }: {
     setMessage("");
     try {
       await api("attitude/createOrUpdate", {}, { skitId: Number(skitId) || skitId, dramaId: Number(dramaId) || "", attitude: rating });
-      close();
+      if (button.isConnected) onRated();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Submit failed, please try again.");
     } finally {

@@ -1075,7 +1075,7 @@ export function Detail({
               }} />
               {completed && <CompletionSheet skitId={id}
                 dramaId={current.dramaId ?? current.episodeId ?? current.id ?? current.episodeNumber ?? n + 1}
-                close={() => setCompleted(false)} />}
+                close={() => setCompleted(false)} onRated={() => replaceAfterSheetClose(link(d))} />}
           </div>
 
         </>
