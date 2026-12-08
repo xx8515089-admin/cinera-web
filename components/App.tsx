@@ -8,9 +8,10 @@ import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
 import { PlaybackSound } from "./PlaybackSound";
 import VideoPager from "./VideoPager";
+import FlutterIcon from "./FlutterIcon";
 import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { go, itemTypeForDetailRoute, link, records, Row, session, useData } from "../lib/client";
+import { go, itemTypeForDetailRoute, link, mediaUrl, records, Row, session, useData } from "../lib/client";
 import { Catalog, Interests, Search } from "./Catalog";
 import PaymentSkeleton from "./PaymentSkeleton";
 import Store from "./Store";
@@ -313,16 +314,38 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
   const progress = Math.max(0, Math.min(1, Number(entry.progress) || 0));
   const interactive = Number(entry.itemType) === 4;
   const subtitle = interactive ? translate(entry.episodeName || "Continue story") : translate("Continuing From Episode {number}").replace("{number}", String(episode + 1));
+  const resume = () => go(link(entry) + "/watch/" + episode);
+  function close() {
+    localStorage.setItem(dismissKey, String(entry.viewedAt));
+    dismiss(true);
+  }
+  const label = `${translate("Continue Playing")} ${entry.title}, ${subtitle}`;
+  if (collapsed && Number(entry.itemType) === 3) {
+    return <div className="resume audioMini">
+      <button className="audioMiniCard" aria-label={label} onClick={resume}>
+        <span className="audioMiniDisc">
+          <FlutterIcon name="headphones_rounded" size={36}/>
+          {mediaUrl(entry.cover) && <img src={mediaUrl(entry.cover)} alt="" onError={e => { e.currentTarget.hidden = true; }}/>}
+          <svg className="audioMiniProgress" viewBox="0 0 84 84" aria-hidden="true">
+            <circle cx="42" cy="42" r="41" fill="none" stroke="#ffffff1f" strokeWidth="2"/>
+            <circle cx="42" cy="42" r="41" fill="none" stroke="#ffffffb3" strokeWidth="2"
+              pathLength="1" strokeDasharray={`${progress} 1`} transform="rotate(-90 42 42)"/>
+          </svg>
+          <span className="audioMiniPlay"><FlutterIcon name="play_arrow_rounded" size={23}/></span>
+        </span>
+      </button>
+      <button className="audioMiniClose" aria-label={translate("Dismiss continue playing")} onClick={close}><FlutterIcon name="close_rounded" size={14}/></button>
+      <button className="audioMiniOpen" aria-label={translate("Details")} onClick={() => go(link(entry))}><FlutterIcon name="open_in_full_rounded" size={13}/></button>
+    </div>;
+  }
   return <div className="resume" data-collapsed={collapsed}>
-    <button className="resumeCard" aria-label={`${translate("Continue Playing")} ${entry.title}, ${subtitle}`} onClick={() => go(link(entry) + "/watch/" + episode)}>
+    <button className="resumeCard" aria-label={label} onClick={resume}>
       {!interactive && <span className="resumeTrack"><i style={{ width: progress * 100 + "%" }} /></span>}
       <Cover src={entry.cover} />
       <span className="resumeInfo"><strong>{entry.title}</strong><small>{subtitle}</small></span>
       <img className="resumePlay" src="/images/PlayCircle2.png" alt="" />
     </button>
-    {collapsed && <button className="resumeDismiss" aria-label={translate("Dismiss continue playing")} onClick={() => {
-      localStorage.setItem(dismissKey, String(entry.viewedAt)); dismiss(true);
-    }}><img src="/images/close.png" width="14" height="14" alt="" /></button>}
+    {collapsed && <button className="resumeDismiss" aria-label={translate("Dismiss continue playing")} onClick={close}><img src="/images/close.png" width="14" height="14" alt="" /></button>}
   </div>;
 }
 export default function App() {

@@ -18,6 +18,8 @@ const phosphor = {
 } as const;
 
 const material = {
+  headphones_rounded: 0xf7da,
+  open_in_full_rounded: 0xf0032,
   login: 0xe3b2,
   lock_outline: 0xe3b1,
   monetization_on_outlined: 0xf1dd,
@@ -29,6 +31,7 @@ const material = {
   close_rounded: 0xf647,
   subscriptions_rounded: 0xf01ed,
   chevron_right_rounded: 0xf63b,
+  arrow_back_rounded: 0xf572,
   arrow_back_ios_new_rounded: 0xf570,
   play_arrow_rounded: 0xf00a0,
   pause_rounded: 0xf0056,

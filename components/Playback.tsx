@@ -350,6 +350,7 @@ export function EpisodePlayer({
     return Number(saved?.progress) || 0;
   });
   const fromFeed = !!feedFooter;
+  const fullEpisode = !fromFeed && !preview;
   const logged = !!session(),
     member = isMember(info);
   const gate = access(episode, logged, member);
@@ -567,7 +568,7 @@ export function EpisodePlayer({
         <>
           <Video
             active={active}
-            shortDrama={!fromFeed}
+            shortDrama={fullEpisode}
             onSourceFailure={recoverSource}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
@@ -584,7 +585,7 @@ export function EpisodePlayer({
             next={onEnded ?? next}
             played={(progress) => { if (!preview) remember(scope, detail, index, progress); }}
           />
-          {active && !fromFeed && engagement && <VideoControls
+          {active && fullEpisode && engagement && <VideoControls
             detail={detail}
             engagement={engagement}
             stage={stage}
@@ -663,7 +664,7 @@ function BalanceNotice() {
 
 function StoryMenuBackdrop({ detail }: { detail: Row }) {
   const source = detail.presentation?.menuBackdrop;
-  const publicUrl = mediaUrl(typeof source === "string" ? source : source?.url);
+  const publicUrl = mediaUrl(typeof source === "string" ? source : source?.publicUrl ?? source?.url);
   const mediaId = source?.mediaId || (!publicUrl && typeof source === "string" && /^[^\s/?:#]+$/.test(source) ? source : "");
   const grant = useData(mediaId ? "interactive/v1/play/media" : null, {
     itemKey: detail.itemKey, publishedReleaseId: detail.publishedReleaseId,
@@ -793,7 +794,7 @@ export function Detail({
       {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
-          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name="caretLeft" size={20} /></button>
+          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name={Number(d.style) === 1 ? "arrow_back_rounded" : "caretLeft"} size={Number(d.style) === 1 ? 24 : 20} /></button>
           <button className="storyCollect" aria-label={collection.collected ? translate("Remove from collection") : translate("Add to collection")}
             aria-pressed={collection.collected} disabled={collection.busy} onClick={collection.toggle}>
             <FlutterIcon name={collection.collected ? "star_rounded" : "star_border_rounded"} />
@@ -816,7 +817,10 @@ export function Detail({
                 restartStory:["story",scope,id,d.publishedReleaseId,d.manifestHash].join(":")},"");
             }}>
               {Number(d.style) !== 1 && <FlutterIcon name="play" size={18} />}
-              {resume === "restart" ? translate("Restart story") : Number(d.style) === 1 ? (resume === "continue" ? translate("CONTINUE  ›") : translate("BEGIN  ›")) : (resume === "continue" ? translate("Continue") : translate("Start Game"))}
+              {Number(d.style) === 1
+                ? resume === "loading" ? <span className="spinner" role="status" aria-label={translate("Loading")} />
+                  : translate(resume === "restart" ? "RESTART  ›" : resume === "continue" ? "CONTINUE  ›" : "BEGIN  ›")
+                : translate(resume === "restart" ? "Restart story" : resume === "continue" ? "Continue" : "Start Game")}
             </button>
 
           </div>
@@ -856,7 +860,7 @@ export function Detail({
               <Video url={previewUrl} format="" subtitles={[]} next={() => {}} played={() => {}} />
             </div>
           ) : eps[0] && (
-            <EpisodePlayer coinStore={coinStore} engagement={episodeEngagement.current}
+            <EpisodePlayer coinStore={coinStore}
               detail={d}
               preview
               episode={eps[0]}

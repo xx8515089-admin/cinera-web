@@ -271,6 +271,7 @@ const messages: Record<string, readonly [string, string, string]> = {
   "Inactive": ["Inactiva", "Inativa", "غير نشط"],
   "Add to collection": ["Añadir a favoritos", "Adicionar aos favoritos", "إضافة إلى المفضلة"],
   "All": ["Todo", "Tudo", "الكل"],
+  "RESTART  ›": ["REINICIAR  ›", "REINICIAR  ›", "البدء من جديد  ›"],
   "BEGIN  ›": ["EMPEZAR  ›", "COMEÇAR  ›", "ابدأ  ›"],
   "CONTINUE  ›": ["CONTINUAR  ›", "CONTINUAR  ›", "متابعة  ›"],
   "Back": ["Volver", "Voltar", "رجوع"],
