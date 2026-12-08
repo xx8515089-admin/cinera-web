@@ -1,9 +1,10 @@
 "use client";
 import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
+import { shortDramaCount } from "../lib/shortDramaCounts";
 import FlutterIcon from "./FlutterIcon";
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { back, go, link, mediaUrl, Row } from "../lib/client";
+import { back, episodeNumber, go, link, mediaUrl, Row } from "../lib/client";
 export function Head({ title, action, onBack = back }: { title: string; action?: React.ReactNode; onBack?: () => void }) {
   return (
     <header className="bar">
@@ -78,9 +79,9 @@ function TrendingCard({ item, mixed }: { item: Row; mixed: boolean }) {
           {+item.itemType === 2 && (
             <span className="trendingCounts">
               {[
-                { count: item.collectCount, icon: "star2", label: "Favorites" },
-                { count: item.likeCount, icon: "heart2", label: "Likes" },
-              ].filter(({ count }) => Number(count) > 0).map(({ count, icon, label }) => (
+                { count: shortDramaCount(item, "collect"), icon: "star2", label: "Favorites" },
+                { count: shortDramaCount(item, "like"), icon: "heart2", label: "Likes" },
+              ].filter(({ count }) => count !== undefined).map(({ count, icon, label }) => (
                 <span key={icon}><img src={"/images/" + icon + ".png"} alt={label} />{compactEngagementCount(Number(count))}</span>
               ))}
             </span>
@@ -151,20 +152,19 @@ export function EpisodeSheet({ episodes, current, marker, play, close }: {
   episodes: Row[]; current: number; marker: (episode: Row) => AccessMarker;
   play: (index: number) => void; close: () => void;
 }) {
-  const numberAt = (episode: Row, index: number) => Number(episode.episodeNumber) || index + 1;
-  const [group, selectGroup] = useState(() => episodes[current] ? Math.floor((numberAt(episodes[current], current) - 1) / 20) : 0);
-  const groups = Math.ceil(episodes.reduce((max, ep, i) => Math.max(max, numberAt(ep, i)), 0) / 20);
+  const [group, selectGroup] = useState(() => Math.floor(current / 20));
+  const groups = Math.ceil(episodes.length / 20);
   return <Sheet variant="episodes" title={translate("Episodes List")} close={close}>
     {!episodes.length && <p>{translate("No episodes available")}</p>}
     {groups > 1 && <div className="episodeGroups">{Array.from({length: groups}, (_, i) =>
-      <button key={i} aria-pressed={i === group} onClick={() => selectGroup(i)}>{i * 20 + 1} - {(i + 1) * 20}</button>
+      <button key={i} aria-pressed={i === group} onClick={() => selectGroup(i)}>{i * 20 + 1} - {Math.min((i + 1) * 20, episodes.length)}</button>
     )}</div>}
     <div className="episodeTiles">{episodes.map((ep, i) => {
-      const number = numberAt(ep, i);
-      if (Math.floor((number - 1) / 20) !== group) return null;
+      const number = episodeNumber(ep);
+      if (Math.floor(i / 20) !== group) return null;
       const kind = marker(ep);
       return <button key={ep.dramaId ?? i} aria-pressed={i === current} onClick={() => play(i)}>
-        {kind && <small><PlaybackAccessMarker kind={kind} /></small>}{number}
+        {kind && <small><PlaybackAccessMarker kind={kind} /></small>}{number ?? ep.episodeTitle ?? translate("Episode")}
       </button>;
     })}</div>
   </Sheet>;

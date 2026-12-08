@@ -46,11 +46,11 @@ export default function AccountRecords({coins,info}: {coins:boolean;info:Row}) {
     rows.map((r,i) => {
       const raw = String(r.createdAt ?? r.date ?? r.updatedAt ?? r.createTime ?? "");
       const date = new Date(raw);
-      const amount = Number(r.coin ?? 0);
+      const amount = r.coin == null || String(r.coin).trim() === "" ? NaN : Number(r.coin);
       return <div className="recordLine" key={String(r.id ?? r.orderId ?? i)+":"+i}>
         <div><strong>{coins ? [r.recordInfo,r.description,r.source,r.dramaName,r.skitName].find(v=>String(v??"").trim()) || translate("Coin record") : orderTitle(r)}</strong>
         <small>{Number.isNaN(+date) ? raw : date.toLocaleDateString(currentLanguage(),{month:"long",day:"numeric",year:"numeric"})}</small></div>
-        {coins ? <b className="coinRecordAmount">{amount>0 ? "+" : ""}{amount}<StoreCoinArt size={20}/></b> :
+        {coins ? <b className="coinRecordAmount">{Number.isFinite(amount) ? (amount > 0 ? "+" : "") + amount : "—"}<StoreCoinArt size={20}/></b> :
         <><b>{r.money == null ? "-" : formatPrice(r.money, r.currency)}</b>
         <button aria-label={translate("Order feedback")} onClick={()=>feedback(String(r.orderId ?? ""))}><img src="/images/question2.png" alt=""/></button></>}
       </div>;

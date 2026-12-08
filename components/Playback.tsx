@@ -8,6 +8,7 @@ import {
   access,
   back,
   unlockCost,
+  episodeNumber,
   unpublishedHls,
   api,
   ApiError,
@@ -418,6 +419,7 @@ export function EpisodePlayer({
     [grant, setGrant] = useState<Row>(),
     [attempt, retry] = useState(0),
     [busy, lock] = useState(false);
+  const canQuoteUnlock = block === "unlock" && cost !== undefined;
   const purchase = useRef<{owner:string; work:string; episode:string; source?:Row} | null>(null);
   const pendingCheck = useRef<{owner:string; work:string; episode:string; message?:string} | null>(null);
   const unlocking = useRef(false);
@@ -541,8 +543,40 @@ export function EpisodePlayer({
     member,
     episode,
   ]);
+  const [checkingPrice, setCheckingPrice] = useState(false);
+  const quoteRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    quoteRequest.current?.abort();
+    quoteRequest.current = null;
+    setCheckingPrice(false);
+  }, [active, scope, skitId, id]);
+  async function openQuote() {
+    if (cost !== undefined) { setConfirmEpisode(true); return; }
+    if (quoteRequest.current) return;
+    const ctl = new AbortController();
+    quoteRequest.current = ctl;
+    setCheckingPrice(true);
+    fail("");
+    try {
+      const fresh = await api("skit/v2/detail", {itemType:"2", itemKey:skitId}, undefined, ctl.signal);
+      if (ctl.signal.aborted) return;
+      const row = String(fresh?.itemType) === "2" && String(fresh.itemKey) === skitId &&
+        records(fresh.dramas).find(row => String(row.dramaId ?? row.drama_id ?? row.episodeId ?? row.episode_id ?? row.id) === id);
+      if (!row) throw Error("Episode unavailable");
+      setQuote(row);
+      const rights = access(row, !!session(), member);
+      if (rights !== "unlock") { setBlock(rights); return; }
+      if (unlockCost(row) === undefined) return;
+      setConfirmEpisode(true);
+    } catch (e) {
+      if (!ctl.signal.aborted) fail((e as Error).message);
+    } finally {
+      if (quoteRequest.current === ctl) quoteRequest.current = null;
+      if (!ctl.signal.aborted) setCheckingPrice(false);
+    }
+  }
   async function unlock() {
-    if (unlocking.current || !active || block !== "unlock") return;
+    if (unlocking.current || !active || block !== "unlock" || cost === undefined) return;
     unlocking.current = true;
     lock(true);
     fail("");
@@ -589,12 +623,13 @@ export function EpisodePlayer({
       lock(false);
     }
   }
+  const number = episodeNumber(episode);
   const views = shortDramaCount(episode, "view");
   const footer = feedFooter ?? (openEpisodes && <>
               <strong>{detail.title}</strong>
               {Array.isArray(detail.genres) && <small>{detail.genres.join(" · ")}</small>}
               <div className="episodeMeta">
-                <button onClick={openEpisodes}>{translate("Episodes")} {String(index + 1).padStart(2, "0")}</button>
+                <button onClick={openEpisodes}>{translate("Episodes")} {number === undefined ? episode.episodeTitle : String(number).padStart(2, "0")}</button>
                 {views !== undefined && <span><FlutterIcon name="visibility_rounded" size={16}/>{compactEngagementCount(views)}</span>}
               </div>
             </>);
@@ -624,7 +659,6 @@ export function EpisodePlayer({
             played={(progress) => { if (!preview) remember(scope, detail, index, progress); }}
           />
           {active && fullEpisode && engagement && <VideoControls
-            detail={detail}
             engagement={engagement}
             stage={stage}
             selectedRate={selectedRate}
@@ -641,16 +675,17 @@ export function EpisodePlayer({
             <EpisodeProgress loading={block === "play" && !error} />
           </div>}
           <div className="gate" data-access={block !== "play"}>
+            {block === "unlock" && cost === undefined && <p>{translate("The price for this episode is unavailable.")}</p>}
             {block === "login" || block === "unlock" || block === "retry" ? (
-              <button className="episodeAccessButton" disabled={busy || confirmEpisode} onClick={() => {
+              <button className="episodeAccessButton" disabled={busy || checkingPrice || confirmEpisode} onClick={() => {
                 if (block === "login") login();
-                else if (block === "unlock") setConfirmEpisode(true);
+                else if (block === "unlock") void openQuote();
                 else { retry(value => value + 1); setBlock("play"); }
               }}>
-                {busy || confirmEpisode ? <span className="spinner" role="status" aria-label={translate("Loading")} /> : <>
-                  {block === "unlock" ? <img src="/images/playback-lock.png" width="18" height="18" alt="" /> :
+                {busy || checkingPrice || confirmEpisode ? <span className="spinner" role="status" aria-label={translate("Loading")} /> : <>
+                  {canQuoteUnlock ? <img src="/images/playback-lock.png" width="18" height="18" alt="" /> :
                     <FlutterIcon name={block === "login" ? "person_rounded" : "refresh_rounded"} size={18} />}
-                  <span>{translate(block === "login" ? "Log in to watch" : block === "unlock" ? "Unlock now" : "Retry")}</span>
+                  <span>{translate(block === "login" ? "Log in to watch" : canQuoteUnlock ? "Unlock now" : "Retry")}</span>
                 </>}
               </button>
             ) : (
@@ -665,13 +700,13 @@ export function EpisodePlayer({
           </div>
         </>
       )}
-      {active && block === "unlock" && confirmEpisode && !topUp && <Sheet variant="segment"
+      {active && block === "unlock" && cost !== undefined && confirmEpisode && !topUp && <Sheet variant="segment"
         title={translate("Unlock this episode")} close={() => { if (!unlocking.current) setConfirmEpisode(false); }}>
         <div className="segmentPrice episodeQuote">
           <span className="episodeQuoteCover">{mediaUrl(episode.cover || detail.cover)
             ? <Cover src={episode.cover || detail.cover} /> : <FlutterIcon name="movie_outlined" size={24} />}</span>
           <span className="episodeQuoteText"><b>{detail.title}</b>
-            <small>{(feedFooter && episode.episodeTitle) || translate("Episode") + " " + (Number(episode.episodeNumber) || index + 1)}</small>
+            <small>{(feedFooter && episode.episodeTitle) || (number === undefined ? episode.episodeTitle : translate("Episode") + " " + number)}</small>
           </span>
           <strong><StoreCoinArt size={22}/>{cost} {translate(cost === 1 ? "coin" : "coins")}</strong>
         </div>
@@ -864,8 +899,8 @@ export function Detail({
     );
   function episodeMarker(ep: Row) {
     const gate = access(ep, !!session(), isMember(info));
-    if (gate === "play") return null;
-    return access(ep, true, false) === "unlock" ? "unlock" : "login";
+    if (gate === "login") return "login";
+    return gate === "unlock" && unlockCost(ep) !== undefined ? "unlock" : null;
   }
 
   if (type === "2" && episode === undefined) {
@@ -929,7 +964,7 @@ export function Detail({
           onClick={() => play(i)}
         >
           {type === "2" && <PlaybackAccessMarker kind={episodeMarker(e)} />}
-          {e.episodeNumber ?? e.sort ?? i + 1}
+          {episodeNumber(e) ?? e.episodeTitle ?? translate("Episode")}
         </button>
       ))}
     </div>

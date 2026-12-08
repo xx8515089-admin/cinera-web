@@ -254,9 +254,9 @@ export function Me({ info, login, loginThen }: { info: Row; login: () => void; l
                 : (info.nickname || "User")[0].toUpperCase()}
             </div>
             <b className="meNickname">{info.nickname || translate("User")}</b>
-            <button className="meCoinBalance" aria-label={translate("Recharge coins, balance") + " " + (info.balance ?? 0)} onClick={() => go("/store/coin")}>
+            <button className="meCoinBalance" aria-label={translate("Recharge coins, balance") + " " + (info.balance ?? "—")} onClick={() => go("/store/coin")}>
               <StoreCoinArt size={22}/>
-              <span>{info.balance ?? 0}</span>
+              <span>{info.balance ?? "—"}</span>
               <img src="/images/add.png" width="24" height="24" alt=""/>
             </button>
           </>
@@ -678,7 +678,7 @@ function LibraryPanel({
                       <small>
                         {+i.itemType !== 4 && percent + "% · "}
                         {i.episodeName ||
-                          translate("Episode") + " " + (Number(i.episode || 0) + 1)}
+                          (i.episode != null ? translate("Episode") + " " + (Number(i.episode) + 1) : "")}
                       </small>
                       {+i.itemType !== 4 && <progress max="100" value={percent} />}
                       {i.viewedAt && (

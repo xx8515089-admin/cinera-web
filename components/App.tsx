@@ -318,7 +318,7 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
   const episode = Number(entry.episode || 0);
   const progress = Math.max(0, Math.min(1, Number(entry.progress) || 0));
   const interactive = Number(entry.itemType) === 4;
-  const subtitle = interactive ? translate(entry.episodeName || "Continue story") : translate("Continuing From Episode {number}").replace("{number}", String(episode + 1));
+  const subtitle = interactive ? translate(entry.episodeName || "Continue story") : entry.episode != null && Number.isSafeInteger(episode) && episode >= 0 ? translate("Continuing From Episode {number}").replace("{number}", String(episode + 1)) : translate("Continue Playing");
   const resume = () => go(link(entry) + "/watch/" + episode);
   function close() {
     localStorage.setItem(dismissKey, String(entry.viewedAt));

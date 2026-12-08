@@ -57,8 +57,8 @@ export default function ShortDetail({
   }, []);
   const top = offset ?? (expanded ? bounds.min : bounds.max),
     pinned = top <= 88;
-  const collectCount = (shortDramaCount(detail, "collect") ?? shortDramaCount(episodes[0], "collect") ?? 0)
-    + Number(saved) - Number(truth(detail.isCollected ?? detail.collected));
+  const count = shortDramaCount(detail, "collect");
+  const collectCount = count === undefined ? undefined : Math.max(0, count + Number(saved) - Number(truth(detail.isCollected ?? detail.collected)));
   const genres = (detail.genres || [])
     .map((genre: string | Row) => typeof genre === "string" ? genre : genre?.genre)
     .filter(Boolean).join(" / ");
@@ -162,7 +162,7 @@ export default function ShortDetail({
           />
         </b>
         {!pinned && translate("Collect")}
-        {!pinned && collectCount > 0 && <small>{compactEngagementCount(collectCount)}</small>}
+        {!pinned && collectCount !== undefined && <small>{compactEngagementCount(collectCount)}</small>}
       </button>
       <div className="detailFooter">
         <button disabled={!episodes.length} onClick={() => watch()}>

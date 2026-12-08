@@ -9,8 +9,9 @@ import { Notice, Sheet } from "./UI";
 const currencySymbols: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CNY: "¥", RMB: "¥", JPY: "¥" };
 
 function subscriptionPrice(item: Row) {
-  const currency = String(item.currency || "USD").trim().toUpperCase();
-  return (currencySymbols[currency] ?? currency + " ") + Number(item.price || 0).toFixed(2);
+  if (item.price == null || String(item.price).trim() === "" || !Number.isFinite(Number(item.price))) return "";
+  const currency = String(item.currency ?? "").trim().toUpperCase();
+  return (currencySymbols[currency] ?? (currency ? currency + " " : "")) + Number(item.price).toFixed(2);
 }
 
 function subscriptionTimeline(item: Row) {
@@ -101,7 +102,7 @@ export default function Subscriptions({
         </section>;
       })}
       {detail && !action && !options && <Sheet title={detail.name || translate("Subscription")} variant="subscription" close={()=>inspect(undefined)}>
-        <p>{detail.description || detail.payName}</p><p>{detail.currency || "USD"} {Number(detail.price||0).toFixed(2)} · {detail.payName}</p>
+        <p>{detail.description || detail.payName}</p><p>{[subscriptionPrice(detail), detail.payName].filter(Boolean).join(" · ")}</p>
         <p>{detail.renewalDate ? translate("Renews on") + " "+detail.renewalDate : detail.expirationDate ? translate("Expires on") + " "+detail.expirationDate : detail.purchaseDate ? translate("Purchased on") + " "+detail.purchaseDate : ""}</p>
         <button className="row" onClick={()=>{choosePlan(undefined);fail("");showPlans(true);}}>{translate("View Plans")}</button>
         {+detail.canCancel === 1 && <button className="row" onClick={()=>select({kind:"cancel",order:detail.orderId})}>{translate("Unsubscribe")}</button>}

@@ -25,8 +25,9 @@ export function legalUrl(document: "terms_of_service" | "privacy_policy" | "subs
 }
 
 export function formatPrice(value: unknown, currency: unknown) {
-  if (value == null || value === "" || !Number.isFinite(Number(value))) return "";
-  const code = String(currency || "USD").trim().toUpperCase();
+  if (value == null || String(value).trim() === "" || !Number.isFinite(Number(value))) return "";
+  const code = String(currency ?? "").trim().toUpperCase();
+  if (!code) return String(value);
   if (!/^[A-Z]{3}$/.test(code)) return String(value) + " " + code;
   return new Intl.NumberFormat(currentLanguage(), {style:"currency", currency:code}).format(Number(value));
 }

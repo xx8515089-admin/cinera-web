@@ -238,6 +238,7 @@ const messages: Record<string, readonly [string, string, string]> = {
   "Allow sound for this and future visits on this browser?": ["¿Permitir el sonido en esta visita y en las próximas en este navegador?", "Permitir som nesta visita e nas próximas neste navegador?", "هل تسمح بالصوت في هذه الزيارة والزيارات القادمة عبر هذا المتصفح؟"],
   "Not now": ["Ahora no", "Agora não", "ليس الآن"],
   "Enable sound": ["Activar sonido", "Ativar som", "تشغيل الصوت"],
+  "The price for this episode is unavailable.": ["El precio de este episodio no está disponible.", "O preço deste episódio está indisponível.", "سعر هذه الحلقة غير متاح."],
   "Episode price": ["Precio del episodio", "Preço do episódio", "سعر الحلقة"],
   "Unlock for": ["Desbloquear por", "Desbloquear por", "فتح مقابل"],
   "Bonus": ["Bonificación", "Bônus", "مكافأة"],

@@ -245,7 +245,7 @@ export function access(
         )
       : !owned;
   const paid = flag(e.needPay ?? e.requiresPayment ?? e.requiresPurchase, true);
-  const purchaseNeeded = !owned && (locked || paid);
+  const purchaseNeeded = !owned && (paid ?? locked);
   if (playbackStatus === 401 || (!logged && login)) return "login";
   if (playbackStatus === 403) {
     if (purchaseNeeded && !(logged && member)) return logged ? "unlock" : "login";
@@ -261,9 +261,16 @@ function intField(value: unknown) {
       ? Number(value)
       : 0;
 }
+export function episodeNumber(e: Row) {
+  for (const value of [e.episodeNumber, e.episodeNo, e.number, e.sort]) {
+    const n = typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : value;
+    if (typeof n === "number" && Number.isSafeInteger(n) && n > 0) return n;
+  }
+}
+
 export function unlockCost(e: Row) {
-  const cost = intField(e.coin);
-  return cost > 0 ? cost : 30;
+  const cost = typeof e.coin === "string" && /^\d+$/.test(e.coin.trim()) ? Number(e.coin) : e.coin;
+  return typeof cost === "number" && Number.isSafeInteger(cost) && cost > 0 ? cost : undefined;
 }
 export function coinBalance(info: Row) {
   return intField(

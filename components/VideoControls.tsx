@@ -13,7 +13,6 @@ export default function VideoControls({
   episode,
   work,
   login,
-  detail,
   engagement,
   selectedRate: rate,
   onRateChange,
@@ -22,7 +21,6 @@ export default function VideoControls({
   episode: Row;
   work: string;
   login: () => void;
-  detail: Row;
   engagement: EpisodeEngagement;
   selectedRate: number;
   onRateChange: (value: number) => void;
@@ -33,8 +31,10 @@ export default function VideoControls({
   const values = useSyncExternalStore(reactions.subscribe, reactions.read, reactions.read);
   const liked = values.liked ?? initialLike, saved = values.saved ?? initialSave;
   const [busy, lock] = useState(false);
-  const likes = (shortDramaCount(episode, "like") ?? shortDramaCount(detail, "like") ?? 0) + Number(liked) - Number(initialLike);
-  const saves = (shortDramaCount(episode, "collect") ?? shortDramaCount(detail, "collect") ?? 0) + Number(saved) - Number(initialSave);
+  const likeCount = shortDramaCount(episode, "like");
+  const collectCount = shortDramaCount(episode, "collect");
+  const likes = likeCount === undefined ? undefined : Math.max(0, likeCount + Number(liked) - Number(initialLike));
+  const saves = collectCount === undefined ? undefined : Math.max(0, collectCount + Number(saved) - Number(initialSave));
   const [sheet, show] = useState(""),
     [reason, select] = useState(""),
     [note, say] = useState("");
@@ -172,7 +172,7 @@ export default function VideoControls({
             src={"/images/" + (liked ? "active-thumbs_up" : "thumbs_up") + ".png"}
             alt=""
           /></span>
-          {likes > 0 && <small>{compactEngagementCount(likes)}</small>}
+          {likes !== undefined && <small>{compactEngagementCount(likes)}</small>}
         </button>
         <button
           data-engagement="collect"
@@ -185,7 +185,7 @@ export default function VideoControls({
             src={"/images/" + (saved ? "active-star" : "star") + ".png"}
             alt=""
           /></span>
-          {saves > 0 && <small>{compactEngagementCount(saves)}</small>}
+          {saves !== undefined && <small>{compactEngagementCount(saves)}</small>}
         </button>
         <button aria-label={translate("More")} onClick={openMore}>
           <FlutterIcon name="more_horiz_rounded" size={28} />

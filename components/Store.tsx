@@ -53,11 +53,13 @@ const cost = (p: Row, value = amount(p)) => {
 function planFields(p: Row) {
   const description = String(p.describe ?? "").trim();
   const suffix = description.split("/").slice(1).join("/").trim();
-  const name = String(p.name ?? "Subscription").trim();
+  const name = String(p.name ?? "").trim();
   const period = (name + " " + suffix).toLowerCase();
-  const count = period.match(/\d+(?:\.\d+)?/)?.[0] ?? "1";
-  const unit = (period.includes("year") ? "Year" : period.includes("week") ? "Week" : "Month") + (count === "1" ? "" : "s");
-  const percent = Number(p.originalCost) > Number(amount(p)) ? Math.round((1 - Number(amount(p)) / Number(p.originalCost)) * 100) : 0;
+  const duration = period.match(/\b(?:(\d+)\s*[- ]?\s*)?(week|month|year)(?:s|ly)?\b|\b(annual)(?:ly)?\b/i);
+  const count = duration ? duration[1] || "1" : "";
+  const unitName = duration?.[2] ?? (duration?.[3] ? "year" : "");
+  const unit = unitName && unitName[0].toUpperCase() + unitName.slice(1) + (count === "1" ? "" : "s");
+  const percent = amount(p) != null && String(amount(p)).trim() !== "" && Number(p.originalCost) > Number(amount(p)) ? Math.round((1 - Number(amount(p)) / Number(p.originalCost)) * 100) : 0;
   return {name: translate(name), count, unit, description, periodPrice:description.replace(/\s*\/\s*/g,"/") || cost(p),
     discount: String(p.priceDescribe || (percent ? percent + "% off" : "")),
     detail: p.priceDescribe || (p.immediateCoins != null && p.dailyCoins != null
@@ -183,9 +185,9 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       const bonus = Number(p.awardCoin) || 0;
       return <button key={p.id} disabled={busy || (locked(p) ? !premium : passStore && !preferredMethod)}
         data-premium={premium} data-locked={locked(p)} aria-pressed={active(p,"coin")} onClick={() => locked(p) ? showPlans() : pick("coin",p)}>
-        {list ? <span><strong>{p.coin ?? 0}{bonus > 0 && " + " + bonus} {translate("Coins")}</strong>
+        {list ? <span><strong>{p.coin ?? "—"}{bonus > 0 && " + " + bonus} {translate("Coins")}</strong>
           <small>{bonus > 0 ? [badge, "+" + bonus + " " + translate("coins")].filter(Boolean).join(" ") : badge || translate("Standard coin package")}</small></span>
-          : <><span className="coinBadge">{banner}</span><strong>{p.coin ?? 0}</strong>
+          : <><span className="coinBadge">{banner}</span><strong>{p.coin ?? "—"}</strong>
             {styleId === 0 && bonus > 0 && <small>+{bonus} {translate("Bonus")}</small>}
             <StoreCoinArt coins={Number(p.coin)} />
             {styleId === 0 && p.describe && p.describe !== banner && <small>{p.describe}</small>}</>}
@@ -204,16 +206,8 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
     });
     const product = planList[nearest];
     if (product && !active(product,"member")) choose({kind:"member",product});
-  } : undefined}>{planList.map((p,index) => {
+  } : undefined}>{planList.map(p => {
     const fields = planFields(p);
-    const benefits = [
-      ["Instant Full Access", "No Ads. No Waiting.", "Ultra HD on Demand"],
-      ["Fresh Hits, All Yours", "Binge Without Breaks", "Crystal-Clear Streaming"],
-      ["A Full Year Unlocked", "Zero Ads, All Year", "Premium HD Anytime"],
-      ["More Stories for Less", "Watch Without Limits", "Smooth on Every Screen"],
-    ];
-    const benefitIndex = fields.unit.startsWith("Week") ? 0 : fields.unit.startsWith("Year") || Number(fields.count) >= 12 ? 2
-      : Number(fields.count) <= 1 ? 1 : index % benefits.length;
     const points = fields.description.match(/^(.*?)\b(points)\b(.*)$/i);
     const original = p.originalCost != null && cost(p,p.originalCost) !== cost(p) && <del>{cost(p,p.originalCost)}</del>;
     return <button className={passStore ? "passCard passStoreCard" : "passCard"} disabled={busy || (passStore && !preferredMethod)} key={p.id} data-featured={Number(p.isHot) === 1}
@@ -234,20 +228,20 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
         <span className="modernPlanTitle"><strong>{fields.name}</strong><em>{fields.discount}</em></span>
         {original}<span className="modernPlanPrice">{cost(p)}<b>{fields.periodPrice}</b></span>
       </> : styleId === 2 ? <>
-        <span>{Number(p.isHot) === 1 && <small>{translate("Most Popular")}</small>}<strong>{fields.count}</strong>{translate(fields.unit)}</span>
-        <span>{cost(p)}{active(p,"member") ? benefits[benefitIndex].map(line => <small key={line}>{translate(line)}</small>) : <>{fields.discount && <small>{fields.discount}</small>}{original}</>}<b>{fields.periodPrice}</b></span>
+        <span>{Number(p.isHot) === 1 && <small>{translate("Most Popular")}</small>}<strong>{fields.count || fields.name}</strong>{fields.unit && translate(fields.unit)}</span>
+        <span>{cost(p)}{active(p,"member") ? <small>{fields.detail || fields.description}</small> : <>{fields.discount && <small>{fields.discount}</small>}{original}</>}<b>{fields.periodPrice}</b></span>
       </> : <><span><strong>{fields.name}</strong>{fields.discount && <small>{fields.discount}</small>}</span><span>{original}{cost(p)}<b>{fields.periodPrice}</b></span></>}
     </button>})}</div>;
   return <section className={'recharge style' + styleId + (sparks ? ' sparksStore' : '')}>
     <Head onBack={onBack} title={sparks ? translate("Recharge") : ""} action={sparks ? <span className="sparkBalance"><img alt="" src={flame}/><span>{balance?.value?.toLocaleString(currentLanguage()) ?? "—"} Sparks</span></span> :
-      styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? 0}</span></span> : undefined}/>
+      styleId === 3 ? <span className="storeCoinBalance"><StoreCoinArt size={24}/><span>{info.balance ?? "—"}</span></span> : undefined}/>
     <div className="rechargeContent">
     {sparks ? <>
       <div className="sparkHero"><b><img src={flame} alt=""/> Sparks</b><h1>{translate("Power every conversation")}<br/>{translate("with AI Sparks.")}</h1></div>
       <h2>{translate("Choose a Sparks pack")}</h2>{packs.loading ? <PaymentSkeleton kind="sparks" styleId={styleId}/> : <Notice state={packs}/>}
       {sparkPacks.map(p => <button className="sparkPack" aria-pressed={active(p,"sparks")} key={p.id} onClick={() => choose({kind:"sparks",product:p})}>
-        <span><b><img src={flame} alt=""/> {Number(p.points ?? 0).toLocaleString(currentLanguage())}</b> {Number(p.awardPoints) > 0 ? "+ " + Number(p.awardPoints).toLocaleString(currentLanguage()) + " " + translate("bonus Sparks") : "Sparks"}
-        {Number(p.awardPoints) > 0 && <small>+{Number(p.points) + Number(p.awardPoints)} Sparks</small>}</span>
+        <span><b><img src={flame} alt=""/> {p.points == null || String(p.points).trim() === "" ? "—" : Number(p.points).toLocaleString(currentLanguage())}</b> {Number(p.awardPoints) > 0 ? "+ " + Number(p.awardPoints).toLocaleString(currentLanguage()) + " " + translate("bonus Sparks") : "Sparks"}
+        {p.points != null && String(p.points).trim() !== "" && Number(p.awardPoints) > 0 && <small>+{Number(p.points) + Number(p.awardPoints)} Sparks</small>}</span>
         <span>{p.originalCost != null && <del>{cost(p,p.originalCost)}</del>}<strong>{cost(p)}</strong></span></button>)}
       {!signedIn ? <p>{translate("Sign in before purchasing Sparks.")}</p> : packs.data && !sparkPacks.length && <p>{translate("Sparks packs are currently unavailable.")}</p>}
       <p className="sparkPaymentNote">{translate("Sparks are credited after payment confirmation. Check your balance when you close checkout.")}</p>
@@ -256,7 +250,7 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
         <h1>{coinsTab ? translate("Top Up Coins") : styleId === 2 ? translate("Prime Member") : translate("Unlimited Drama Starts Here")}</h1><p>{coinsTab ? translate("Unlock episodes on demand with coins.") : styleId === 2 ? translate("Unlimited Premium Access.") : translate("Unlimited Access To Exclusive Short Dramas.")}</p>
         {type === "coin" && <div className="storeTabs">{["member","coin"].map((k,i) => <button key={k} aria-pressed={coinsTab === !!i} onClick={() => switchTab(k === "coin")}>{i ? translate("Coins") : translate("Prime Member")}</button>)}</div>}</div>}
       {(passStore || !coinsTab) && <>{passStore && <h2>{translate("Select a Subscription Plan")}</h2>}{plans.loading ? <PaymentSkeleton kind="member" styleId={styleId}/> : <Notice state={plans}/>}
-        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{translate(String(selected.product.name ?? ""))}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{planFields(selected.product).periodPrice}</p>{["Unlock Every Hit","Watch Without Ads","Stream in Ultra HD"].map(line => <div key={line}><FlutterIcon name="check_rounded" size={16} /> {translate(line)}</div>)}</div>}
+        {styleId === 0 && selected?.kind === "member" && <div className="legacyPlan"><strong>{translate(String(selected.product.name ?? ""))}</strong><small>{selected.product.priceDescribe}</small><h1>{cost(selected.product)}</h1><p>{planFields(selected.product).periodPrice}</p>{selected.product.describe && <div><FlutterIcon name="check_rounded" size={16} /> {selected.product.describe}</div>}</div>}
         {passCards}
         {plans.data && !planList.length && <p>{translate("Membership plans are unavailable.")}</p>}</>}
       {(passStore || coinsTab) && <>{(passStore && !coins.loading && coinList.some(p => !Number(p.isMemberSpecial))) && <h2 ref={target} className={passStore ? "passSectionTitle" : undefined}>{passStore ? translate("Points packs") : translate("Top Up Coins")}</h2>}{coins.loading ? <PaymentSkeleton kind="coin" styleId={styleId}/> : <Notice state={coins}/>}
