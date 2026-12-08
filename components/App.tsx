@@ -78,7 +78,7 @@ function Feed({
     }} onTouchCancel={()=>{swipe.current=null;}} onTouchEnd={event=>{
       const start = swipe.current;
       swipe.current = null;
-      if (!start || event.currentTarget.querySelector(".fastForwardHint,dialog[open]")) return;
+      if (!start || event.currentTarget.querySelector(".videoStage[data-fast-forward],dialog[open]")) return;
       const touch = event.changedTouches[0], dx = touch.clientX - start.x;
       const speed = Math.abs(dx) / Math.max(1,performance.now()-start.time);
       if (Math.abs(dx) > Math.abs(touch.clientY-start.y)*1.5 && (Math.abs(dx)>=56 || (Math.abs(dx)>16 && speed>=.65)))

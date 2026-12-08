@@ -1,8 +1,7 @@
 "use client";
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 
 export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: boolean, url: string) {
-  const [fast, setFast] = useState(false);
   useEffect(() => {
     const video = ref.current;
     const stage = video?.parentElement;
@@ -18,9 +17,9 @@ export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: 
       if (!previous) return;
       const {rate, paused} = previous;
       previous = undefined;
-      video!.playbackRate = rate;
+      if (video!.playbackRate !== rate) video!.playbackRate = rate;
       if (paused) video!.pause();
-      setFast(false);
+      stage!.removeAttribute("data-fast-forward");
     }
     function down(e: PointerEvent) {
       if (!e.isPrimary) { release(); return; }
@@ -36,9 +35,9 @@ export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: 
         if (gesture !== press || document.hidden || document.querySelector("dialog[open]") ||
             video!.readyState < 1 || video!.ended || video!.error) return;
         previous = {rate:video!.playbackRate, paused:video!.paused};
-        video!.playbackRate = 2;
+        if (video!.playbackRate !== 2) video!.playbackRate = 2;
         consumeClick = true;
-        setFast(true);
+        stage!.setAttribute("data-fast-forward", "");
         if (previous.paused) void video!.play().catch(() => { if (gesture === press) release(); });
       }, 500);
     }
@@ -79,5 +78,4 @@ export function useFastForward(ref: RefObject<HTMLVideoElement | null>, active: 
       document.removeEventListener("visibilitychange", release);
     };
   }, [ref, active, url]);
-  return fast;
 }

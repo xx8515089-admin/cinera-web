@@ -101,7 +101,7 @@ function Video({
     if (active && err) onSourceFailure?.();
   }, [active, err, onSourceFailure]);
   const gestureSurface = useRef<HTMLCanvasElement>(null);
-  const fast = useFastForward(ref, active, url);
+  useFastForward(ref, active, url);
   const {muted} = usePlaybackSound();
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
   const [railVisible, showRail] = useState(true);
@@ -164,7 +164,7 @@ function Video({
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState<[number, number][]>([]);
   const [controlTap, recordControlTap] = useState(0);
-  const centerButtonVisible = active && !fast && !err && (needsPlayTap || (controlsVisible && (paused || !buffering)));
+  const centerButtonVisible = active && !err && (needsPlayTap || (controlsVisible && (paused || !buffering)));
   useSubtitles(ref, subtitles);
   useEffect(() => {
     if (!centerButtonVisible || needsPlayTap) return;
@@ -288,7 +288,7 @@ function Video({
       {active && !err && <SoundChoice onChange={mute => {
         if (ref.current) ref.current.muted = mute;
       }} />}
-      {fast && <div className="fastForwardHint" role="status">{translate("Speed: 2.0x")}
+      {active && <div className="fastForwardHint" role="status">{translate("Speed: 2.0x")}
         <span aria-hidden="true"><FlutterIcon name="play_arrow_rounded" size={20}/><FlutterIcon name="play_arrow_rounded" size={20}/></span>
       </div>}
       {!err && buffering && !paused && <Spinner />}
