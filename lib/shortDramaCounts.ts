@@ -16,6 +16,43 @@ type Reactions = Partial<Record<Reaction, boolean>>;
 class EpisodeReactions {
   snapshot: Reactions = {};
   pending = new Set<Reaction>();
+  private likeTimer?: ReturnType<typeof setTimeout>;
+  private confirmedLike?: boolean;
+  private sendingLike = false;
+  private likeRevision = 0;
+
+  scheduleLike(active: boolean, send: (target: boolean) => Promise<void>, onError: (e: unknown) => void) {
+    this.confirmedLike ??= active;
+    this.likeRevision++;
+    this.update("liked", !active);
+    clearTimeout(this.likeTimer);
+    this.likeTimer = setTimeout(() => {
+      this.likeTimer = undefined;
+      void this.flushLike(send, onError);
+    }, 500);
+  }
+
+  private async flushLike(send: (target: boolean) => Promise<void>, onError: (e: unknown) => void) {
+    if (this.sendingLike) return;
+    this.sendingLike = true;
+    try {
+      while (this.likeTimer === undefined && this.snapshot.liked !== this.confirmedLike) {
+        const target = this.snapshot.liked!;
+        const revision = this.likeRevision;
+        try {
+          await send(target);
+          this.confirmedLike = target;
+        } catch (e) {
+          if (revision === this.likeRevision) {
+            this.update("liked", this.confirmedLike!);
+            onError(e);
+          }
+        }
+      }
+    } finally {
+      this.sendingLike = false;
+    }
+  }
   private listeners = new Set<() => void>();
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);

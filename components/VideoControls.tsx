@@ -65,27 +65,33 @@ export default function VideoControls({
   const currentSubtitle = subtitle || selectSubtitle(sources, currentLanguage()) || "Off";
   const languageLabel = (value: string) => value === "Off" ? translate("Off") : value.toUpperCase();
   const speedLabel = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value)) + "x";
-  const [emoji, animate] = useState("");
   const [tapLikes, setTapLikes] = useState<{id:number; x:number; y:number; tilt:number}[]>([]);
   const tapId = useRef(0);
   const id = Number(episode.dramaId ?? episode.episodeId ?? episode.id);
   async function action(kind: string, force = false) {
-    if (!session()) {
+    const account = session();
+    if (!account) {
       login();
       return;
     }
     const isLike = kind === "like",
       field = isLike ? "liked" : "saved",
       active = reactions.read()[field] ?? (isLike ? initialLike : initialSave);
-    if (reactions.pending.has(field)) return;
     if (active && force) return;
+    if (isLike) {
+      reactions.scheduleLike(active, async target => {
+        if (session() !== account) throw Error("Please sign in again.");
+        await api("skit/likeDrama", {}, { dramaId: id, status: Number(target) });
+      }, e => say((e as Error).message));
+      return;
+    }
+    if (reactions.pending.has(field)) return;
     let confirmed = !active;
     reactions.pending.add(field);
     reactions.update(field, !active);
-    if (isLike && !active && !force) animate("❤️");
     try {
       await api(
-        "skit/" + (isLike ? "likeDrama" : "collectDrama"),
+        "skit/collectDrama",
         {},
         { dramaId: id, status: active ? 0 : 1 },
       );
@@ -97,11 +103,6 @@ export default function VideoControls({
       reactions.update(field, confirmed);
     }
   }
-  useEffect(() => {
-    if (!emoji) return;
-    const t = setTimeout(() => animate(""), 900);
-    return () => clearTimeout(t);
-  }, [emoji]);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => say(""), 3000);
@@ -172,7 +173,6 @@ export default function VideoControls({
           data-engagement="like"
           aria-label={translate("Like episode")}
           aria-pressed={liked}
-          disabled={reactions.pending.has("liked")}
           onClick={() => action("like")}
         >
           <span className="engagementIcon"><img
@@ -203,11 +203,6 @@ export default function VideoControls({
         onAnimationEnd={e => { if (e.target === e.currentTarget) setTapLikes(items => items.filter(item => item.id !== tap.id)); }}>
         <img src="/images/active-thumbs_up.png" alt="" style={{rotate:tap.tilt + "rad"}}/>
       </div>)}
-      {emoji && (
-        <div className="emoji" aria-hidden>
-          {emoji}
-        </div>
-      )}
       {note && (
         <div className="toast" role="status">
           {translate(note)}

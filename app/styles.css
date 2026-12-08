@@ -1196,17 +1196,12 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
   object-fit: contain;
   filter: drop-shadow(0 1px 3px #0008);
 }
-.emoji,
 .toast {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
-}
-.emoji {
-  font-size: 70px;
-  animation: heart 0.9s ease-out both;
 }
 .toast {
   font-size: 14px;
@@ -1219,20 +1214,6 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
 }
 .playback .videoStage {
   overflow: hidden;
-}
-@keyframes heart {
-  0% {
-    opacity: 0;
-    scale: 0.45;
-  }
-  30% {
-    opacity: 1;
-    scale: 1.18;
-  }
-  100% {
-    opacity: 0;
-    translate: 0 -45px;
-  }
 }
 .heroMain > div {
   flex-direction: row;
