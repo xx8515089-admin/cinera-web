@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { playbackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
@@ -213,7 +214,7 @@ export function Login({ close, success = close }: { close: () => void; success?:
         </LoginField>}
         <button className="primary" disabled={busy || !canSubmit}>{busy || waitingForProvider ? <span className="loginPending" role="status" aria-label={translate("Signing in")}><span className="spinner" /></span> : translate(label[step])}</button>
       </form>
-      {msg && <p role="status">{translate(msg)}</p>}
+      {msg && <TransientNotice message={msg} />}
       {step === "email" && <>
       <div className="loginDivider">{translate("or")}</div>
       <div className="loginSocial">
@@ -359,7 +360,7 @@ function BindEmailSheet({close, bound}: {close: () => void; bound: (email: strin
         </button>
       </LoginField>
       <button className="primary" disabled={!canBind}>{pending === "bind" ? translate("Binding...") : translate("Bind Email")}</button>
-      {message && <p role="status">{translate(message)}</p>}
+      {message && <TransientNotice message={message} />}
     </form>
     {codeSentNotice && <div className="codeSentNotice" role="status" popover="manual" ref={notice}>
       <FlutterIcon name="check_rounded" size={16} />{translate("Verification code sent")}
@@ -478,7 +479,7 @@ export function ProfilePage({
           {(id === "orders" || id === "coins") && <AccountRecords coins={id === "coins"} info={info}/>}
         </>
       )}
-      {!binding && msg && <p role="status">{translate(msg)}</p>}
+      {!binding && msg && <TransientNotice message={msg} />}
     </>
   );
 }
@@ -706,7 +707,7 @@ function LibraryPanel({
               </button>
             </div>, editFooter
           )}
-          {error && <p role="alert">{translate(error)}</p>}
+          {error && <TransientNotice message={error} />}
         </>
       )}
       {!items.length && !r.loading && !r.error && (

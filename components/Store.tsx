@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { formatPrice, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import { useSparksBalance } from "../lib/sparks";
@@ -279,7 +280,7 @@ export default function Store({type, styleId, info, login, scope, beforeCheckout
       </div>
       {ways.data && !methods.length && <p>{translate("No web payment methods available")}</p>}
     </section>}
-    {error && <p role="alert">{translate(error)}</p>}
+    {error && <TransientNotice message={error} />}
     {!sparks && <div className="storeTerms">{terms.map(([title,body]) => <section key={title}><h3>{translate(title)}</h3><p>{translate(body)}</p></section>)}
         <h3>{translate("Manage Subscriptions")}</h3><button onClick={manageSubscriptions}>{translate("You can view, change, or cancel your subscriptions")}<FlutterIcon name="caretRight" size={20}/></button></div>
     }

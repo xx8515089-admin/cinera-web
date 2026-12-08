@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import { fiveStarScore } from "../lib/storyScore";
 import FlutterIcon from "./FlutterIcon";
@@ -41,7 +42,7 @@ function StoryCard({ item, login }: { item: Row; login: () => void }) {
             <FlutterIcon size={23} name={collected ? "check_rounded" : "add_rounded"} />
           </button>
         </div>
-        {error && <small role="alert">{translate(error)}</small>}
+        {error && <TransientNotice message={error} />}
       </div>
     </article>
   );

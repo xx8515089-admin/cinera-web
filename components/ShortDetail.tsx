@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -142,7 +143,7 @@ export default function ShortDetail({
             ))}
           </div>
           <p>{detail.description}</p>
-          {error && <small role="alert">{translate(error)}</small>}
+          {error && <TransientNotice message={error} />}
         </div>
       </div>
       <button

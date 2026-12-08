@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import { useRef, useState } from "react";
 import { api, ApiError, session, type Row } from "../lib/client";
@@ -65,7 +66,7 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
       {score != null && <strong>{score.toFixed(2).replace(/0$/, "")}</strong>}
       <span className="ratingEdit"><FlutterIcon name="edit_rounded" size={18} /></span>
     </button>
-    {error && !dialog.current?.open && <p role="alert">{translate(error)}</p>}
+    {error && !dialog.current?.open && <TransientNotice message={error} />}
     <dialog ref={dialog} className="storyRatingDialog" aria-label={label}
       onCancel={event => { if (busy) event.preventDefault(); }}
       onClick={event => { if (event.target === dialog.current && !busy) dialog.current?.close(); }}>
@@ -79,7 +80,7 @@ export default function StoryRating({ detail, totals, myScore, login, onSaved, o
             data-filled={value <= selected} aria-label={value + " " + translate(value === 1 ? "star" : "stars")}
             onClick={() => select(value)}><FlutterIcon size={32} name="star_rounded" /></button>)}
         </div>
-        {error && <p role="alert">{translate(error)}</p>}
+        {error && dialog.current?.open && <TransientNotice message={error} />}
         <button className="submitRating" disabled={busy} aria-busy={busy} aria-label={translate("Submit rating")} onClick={() => void rate(selected)}>
           {busy ? <span className="spinner" /> : translate("Submit rating")}
         </button>

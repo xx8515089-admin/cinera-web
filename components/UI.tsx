@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useId, useLayoutEffect, useRef, useState } from "react";
@@ -34,8 +35,8 @@ export function Notice({
   return state.loading ? (
     <Spinner />
   ) : state.error ? (
-    <div className="empty" role="alert">
-      <p>{translate(state.error)}</p>
+    <div className="empty">
+      <TransientNotice message={state.error} />
       <button onClick={state.retry}>{translate("Retry")}</button>
     </div>
   ) : null;

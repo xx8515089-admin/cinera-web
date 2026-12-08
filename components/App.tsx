@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { playbackCache, preparePlaybackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { captureAttribution, isAdPlaybackEntry } from "../lib/attribution";
@@ -458,7 +459,7 @@ export default function App() {
   return (
     <div className="device">
       {startupError ? (
-        <Empty>{translate(startupError)} <button onClick={() => location.reload()}>{translate("Retry")}</button></Empty>
+        <Empty><TransientNotice message={startupError} /> <button onClick={() => location.reload()}>{translate("Retry")}</button></Empty>
       ) : mounted ? (
         <Shell
           language={uiLanguage}

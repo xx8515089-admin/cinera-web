@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import ChatImageCard from "./ChatImageCard";
@@ -335,7 +336,7 @@ export default function Characters({
           <button disabled={busy} className="primary">
             {translate("Start chatting")}
           </button>
-          {error && <p role="alert">{translate(error)}</p>}
+          {error && <TransientNotice message={error} />}
         </form>
       </Sheet>}
       {conversation && (

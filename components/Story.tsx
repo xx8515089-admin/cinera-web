@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { playbackCache } from "../lib/playbackCache";
 import { translate } from "../lib/messages";
 import { requestSignal } from "../lib/requestSignal";
@@ -792,15 +793,15 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       <div className="storyShade" />
       {playing && loaded && !gate && !treeOpen && !sheet && !ending && !problem &&
         <SoundChoice onChange={mute => host()?.setContentMuted(mute)} />}
-      {!ending && <div className="storyTop">
+      <div className="storyTop">
         <button aria-label={translate("Back")} onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>
-        {toolsVisible && <>
+        {!ending && toolsVisible && <>
           {!branchCut && <div className="storyHeading"><strong>{detail.title}</strong><small>{chapterLabel}</small></div>}
           <button className="storySpeed" aria-label={translate("Playback speed") + " " + rate + "×"} onClick={changeRate}>{rate}×</button>
           <button aria-label={translate("Story tree")} onClick={openTree}><FlutterIcon name="treeStructure" size={19} /></button>
 
         </>}
-      </div>}
+      </div>
       {(loading || (awaitingFrame && !state.paused && !gate && !problem)) && <Spinner />}
       {state.choiceCountdownSeconds > 0 && !choosing && !loading && !problem && !state.paused && !treeOpen &&
         <ChoiceCountdown seconds={state.choiceCountdownSeconds} />}
@@ -835,7 +836,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
         </section>
       </>}
       {problem && <div className="storyOutcome">
-        <p role="alert">{translate(problem)}</p>
+        <TransientNotice message={problem} />
         <button onClick={retryPlayback}>{checkpointRejected.current ? translate("Restart story") : translate("Retry")}</button>
         <button onClick={menu}>{translate("Story menu")}</button>
       </div>}

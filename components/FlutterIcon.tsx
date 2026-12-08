@@ -31,7 +31,6 @@ const material = {
   close_rounded: 0xf647,
   subscriptions_rounded: 0xf01ed,
   chevron_right_rounded: 0xf63b,
-  arrow_back_rounded: 0xf572,
   arrow_back_ios_new_rounded: 0xf570,
   play_arrow_rounded: 0xf00a0,
   pause_rounded: 0xf0056,

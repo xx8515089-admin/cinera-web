@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
@@ -620,7 +621,7 @@ export function EpisodePlayer({
             )}
             {error && (
               <>
-                <p>{translate(error)}</p>
+                <TransientNotice message={error} />
                 <button onClick={() => retry((v) => v + 1)}>{translate("Retry")}</button>
               </>
             )}
@@ -794,15 +795,11 @@ export function Detail({
       {episode === undefined && <div className="storyMenu" data-style={d.style}>
         <StoryMenuBackdrop detail={d} />
         <header className="storyMenuNav">
-          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name={Number(d.style) === 1 ? "arrow_back_rounded" : "caretLeft"} size={Number(d.style) === 1 ? 24 : 20} /></button>
-          <button className="storyCollect" aria-label={collection.collected ? translate("Remove from collection") : translate("Add to collection")}
-            aria-pressed={collection.collected} disabled={collection.busy} onClick={collection.toggle}>
-            <FlutterIcon name={collection.collected ? "star_rounded" : "star_border_rounded"} />
-          </button>
+          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name={Number(d.style) === 1 ? "arrowLeft" : "caretLeft"} size={Number(d.style) === 1 ? 24 : 20} /></button>
           <CharacterEntry key={id} work={id} />
         </header>
         <div className="storyMenuScroll"><article>
-          {collection.error && <p role="alert">{collection.error}</p>}
+          {collection.error && <TransientNotice message={collection.error} />}
           <h1 data-long={d.title?.length > 20}>{d.title}</h1>
           <small>{translate("INTERACTIVE STORY")}</small>
           <StoryRating detail={d} totals={ratingTotals && ratingTotals.source === d ? ratingTotals.totals : d}
@@ -962,7 +959,7 @@ export function Detail({
           </article>
         </>
       )}
-      {error && <p role="alert">{translate(error)}</p>}
+      {error && <TransientNotice message={error} />}
       {sheet && (
         <EpisodeSheet episodes={eps} current={n} marker={episodeMarker} play={play} close={() => show(false)} />
       )}

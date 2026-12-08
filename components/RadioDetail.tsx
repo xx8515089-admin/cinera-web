@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
 import { currentLanguage } from "../lib/language";
@@ -360,7 +361,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>
-      <article ref={transcript}><h1>{detail.title}</h1>{problem && <p role="alert">{translate(problem)}</p>}{receipt && <p role="status">{receipt}</p>}
+      <article ref={transcript}><h1>{detail.title}</h1>{problem && <TransientNotice message={problem} />}{receipt && <p role="status">{receipt}</p>}
         <small>{(detail.tags || []).join(" · ")}</small>
         {!parts.some(p=>p.transcript?.text) && <p>{detail.description}</p>}
         {episode && <h2>{episode.title}</h2>}

@@ -1332,7 +1332,6 @@ dialog[data-sheet=chapters] button:disabled { opacity: .5; }
 }
 .storyMenuNav button { display: inline-flex; align-items: center; justify-content: center; }
 .storyMenuNav > :first-child { width: 48px; height: 48px; padding: 0; }
-.storyMenuNav .storyCollect { margin-left:auto; margin-right:8px; width:44px; height:44px; }
 .storyChatEntry {
   gap: 8px;
   padding: 12px 15px;

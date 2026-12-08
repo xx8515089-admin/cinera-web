@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import { currentLanguage } from "../lib/language";
 import { useEffect, useRef, useState } from "react";
@@ -140,7 +141,7 @@ export default function StoryAccessSheet({ publication, id, title, close, grant,
     close={() => {if (!inFlight.current) close();}}>
     {title && <p>{title}</p>}
     {price !== undefined && <div className="segmentPrice">{translate("Branch price")} <strong><StoreCoinArt size={22}/>{price} {price === 1 ? translate("coin") : translate("coins")}</strong></div>}
-    {error && <p role="alert">{translate(error)}</p>}
+    {error && <TransientNotice message={error} />}
     <button className="segmentAction" data-primary={!signIn} disabled={busy} aria-busy={busy} onClick={() => void confirm()}>
       {busy ? <span className="spinner" role="status" aria-label={translate("Checking branch access")} />
         : error || access === "unknown" || (!signIn && access === "login") ? translate("Retry") : signIn ? translate("Sign in") : translate("Unlock")}

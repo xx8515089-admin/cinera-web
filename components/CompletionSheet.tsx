@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import { useRef, useState } from "react";
 import { api, session, useData } from "../lib/client";
@@ -43,7 +44,7 @@ export default function CompletionSheet({ skitId, dramaId, close }: {
           : <FlutterIcon name="thumb_down_rounded" size={28} />}
       </button>)}
     </div>
-    {message && <p role="alert">{translate(message)}</p>}
+    {message && <TransientNotice message={message} />}
     <button className="completionConfirm" onClick={confirm} disabled={busy}>{busy ? translate("Submitting...") : translate("Confirm")}</button>
   </Sheet>;
 }

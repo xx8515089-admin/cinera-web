@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { legalUrl, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
@@ -114,7 +115,7 @@ export default function Subscriptions({
           onClick={()=>choosePlan(p.memberId)}>{p.title}<small>{p.priceText || p.billingPriceText}</small></button>)}
         {plans.data && !plans.loading && !plans.error && !records(plans.data.plans).length && <p>{translate("No subscription plans available")}</p>}
         {canChange && <button className="primary" disabled={busy} onClick={changePlan}>{translate("Change Subscription")}</button>}
-        {error && <p role="alert">{translate(error)}</p>}
+        {error && <TransientNotice message={error} />}
       </Sheet>}
       {action && (
         <Sheet variant={action.kind === "cancel" ? "confirmation" : "subscription"}
@@ -131,7 +132,7 @@ export default function Subscriptions({
             ) : (
               <p>{translate("Confirm cancellation of your subscription?")}</p>
             )}
-            {error && <p role="alert">{translate(error)}</p>}
+            {error && <TransientNotice message={error} />}
             {action.kind === "cancel" && <button type="button" disabled={busy} onClick={() => select(undefined)}>{translate("Cancel")}</button>}
             <button className="primary" disabled={busy}>
               {translate("Confirm")}

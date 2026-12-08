@@ -1,4 +1,5 @@
 "use client";
+import TransientNotice from "./TransientNotice";
 import { formatPrice, currentLanguage } from "../lib/language";
 import { translate } from "../lib/messages";
 import { useState } from "react";
@@ -29,7 +30,7 @@ export function FeedbackSheet({info, orderId, close}: {info:Row; orderId?:string
         onChange={e => setEmail(e.target.value)} placeholder={translate("Email Address")} /></label>
       <label className="feedbackField"><span>{translate("Feedback Content")}</span><textarea required value={content}
         onChange={e => setContent(e.target.value)} placeholder={translate("Feedback Content")} /></label>
-      {error && <p role="alert">{translate(error)}</p>}
+      {error && <TransientNotice message={error} />}
       <button className="primary" disabled={busy}>{busy ? translate("Submitting...") : translate("Submit")}</button>
     </form></Sheet>;
 }
