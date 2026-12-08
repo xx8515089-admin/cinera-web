@@ -2355,7 +2355,6 @@ main[data-page="discover"] .shelf .card {
 .radioControls { display: flex; justify-content: center; align-items: center; gap: 24px; }
 .radioControls button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; backdrop-filter: blur(12px); background: #33333325; color: white; font-size: 24px; }
 .radioControls button:nth-child(2) { position: relative; width: 68px; height: 68px; background: white; color: black; font-size: 32px; }
-.radioControls button[data-transport-hidden="true"]:not(:focus-visible) { opacity: 0; }
 .radioProgress { margin: 8px 0; display: flex; justify-content: space-between; flex-wrap: wrap; }
 .radioProgress .episodeProgress { flex: 0 0 100%; height: 36px; }
 .radioProgress .episodeTrack { bottom: calc(50% - 3px); }
