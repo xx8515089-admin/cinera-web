@@ -10,7 +10,6 @@ import {
   unlockCost,
   unpublishedHls,
   playlistNeedsBase,
-  coinBalance,
   episodeOwned,
   api,
   ApiError,
@@ -491,15 +490,13 @@ export function EpisodePlayer({
     lock(true);
     fail("");
     try {
-      if (coinBalance(info) < cost) {
-        setTopUp(true);
-        return;
-      }
       const owner = session();
       if (!owner) {
         login();
         return;
       }
+      const insufficientBalance = (error: unknown) => error instanceof ApiError &&
+        (Math.abs(error.code) === 402 || /余额不足|金币不足|insufficient (?:coin|balance|fund)|not enough coins/i.test(error.message));
       let confirmed = false;
       try {
         const r = await api(
@@ -520,6 +517,10 @@ export function EpisodePlayer({
           } else if (playback.format) unpublishedHls(skitId, id, r.requestId);
         }
       } catch (e) {
+        if (insufficientBalance(e)) {
+          setTopUp(true);
+          return;
+        }
         if (
           e instanceof ApiError &&
           ![-1, 408, 429].includes(e.code) &&
@@ -545,9 +546,9 @@ export function EpisodePlayer({
       purchase.current ??= {owner, work:skitId, episode:id};
       retry((v) => v + 1);
       setBlock("play");
+      window.dispatchEvent(new Event("walletchange"));
     } catch (e) {
-      if (e instanceof ApiError && Math.abs(e.code) === 402) setTopUp(true);
-      else fail((e as Error).message);
+      fail((e as Error).message);
     } finally {
       setConfirmEpisode(false);
       unlocking.current = false;

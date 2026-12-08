@@ -120,6 +120,7 @@ export async function api(
 export function useData(
   path: string | null,
   query: Record<string, string> = {},
+  requestContext = "",
 ) {
   const key = JSON.stringify(query);
   const [revision, setRevision] = useState(0);
@@ -130,7 +131,7 @@ export function useData(
     errorCode?: number;
   }>({ id: "" });
   const retry = useCallback(() => setRevision((i) => i + 1), []);
-  const id = JSON.stringify([path, key, revision]);
+  const id = JSON.stringify([path, key, revision, requestContext]);
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();

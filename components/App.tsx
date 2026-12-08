@@ -162,14 +162,21 @@ function Shell({
       return undefined;
     }
   }, [cacheKey]);
-  const user = useData(scope === "guest" ? null : "user/info", {language});
-  const info = user.data || {};
+  const [page = "discover", a, b, , ep] = path,
+    nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
+  const detailType = page === "detail" ? itemTypeForDetailRoute(a) : undefined;
+  // Refresh on entry to a work's player, without refetching for every episode or branch.
+  const playerKey = ep !== undefined && (detailType === "2" || detailType === "4")
+    ? [detailType, b].join("/") : page === "for-you" ? page : "";
+  const user = useData(scope === "guest" ? null : "user/info", {language}, JSON.stringify([scope, playerKey]));
   // A wallet refresh temporarily clears useData.data. Keep the active story's
   // membership key stable until the same account returns its updated profile.
-  const [storyProfile, setStoryProfile] = useState<{scope: string; info: Row}>();
+  const [lastProfile, setLastProfile] = useState<{scope: string; info: Row}>();
   useEffect(() => {
-    if (user.data) setStoryProfile({scope, info: user.data});
+    if (user.data) setLastProfile({scope, info: user.data});
   }, [scope, user.data]);
+  const profile = user.data ?? (lastProfile?.scope === scope ? lastProfile.info : undefined);
+  const info = profile ?? {};
   const [profileChecked, setProfileChecked] = useState(false);
   useEffect(() => {
     if (user.data || user.error) setProfileChecked(true);
@@ -213,9 +220,6 @@ function Shell({
       onStartupError("Allow site storage in your browser, then retry.");
     }
   }, [stage, data, hasChannel, waitingForChannel, setStage, onStartupError, path]);
-  const [page = "discover", a, b, , ep] = path,
-    nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
-  const detailType = page === "detail" ? itemTypeForDetailRoute(a) : undefined;
   const history =
     stage === "ready" && page === "discover"
       ? readHistory(scope)[0]
@@ -251,7 +255,7 @@ function Shell({
         className={nav ? "withNav" : ""}
       >
         <PlaybackSound adEntry={adPlaybackEntry}>
-        {needsPlaybackAccount && (user.loading || user.error) ? (
+        {needsPlaybackAccount && !profile && (user.loading || user.error) ? (
           <Notice state={user} />
         ) : ["discover", "play", "more"].includes(page) ? (
           <Catalog
@@ -271,7 +275,7 @@ function Shell({
           <Detail
             type={detailType}
             id={b}
-            info={detailType === "4" && !user.data && storyProfile?.scope === scope ? storyProfile.info : info}
+            info={info}
             login={login}
             scope={scope}
             coinStore={(beforeCheckout, close) => renderStore("coin", beforeCheckout, close)}
