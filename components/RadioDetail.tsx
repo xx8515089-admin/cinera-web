@@ -24,6 +24,24 @@ function fresh(grant?: Row) {
   return deadlines.every(deadline => Date.parse(deadline) > Date.now());
 }
 
+function episodeGrant(data: Row | undefined, episode: Row | undefined, itemKey: string) {
+  const grant = data?.playback;
+  const row = records(data?.episodes).find(it => it.episodeKey === episode?.episodeKey);
+  return episode && data?.itemType === 3 && data.itemKey === itemKey && row?.unlocked === true &&
+    !data.playbackError && grant?.itemType === 3 && grant.itemKey === itemKey && grant.episodeKey === episode.episodeKey &&
+    grant.publishedVersion === row.publishedVersion && /^[a-f0-9]{64}$/i.test(grant.snapshotHash) ? grant : undefined;
+}
+
+function useRadioEpisode(detail: Row, episode?: Row) {
+  const [skipInitial, setSkipInitial] = useState(false);
+  const initial = episodeGrant(detail, episode, detail.itemKey);
+  const reusable = !skipInitial && initial && fresh(initial) && audioUrl(partsOf(initial)[0]?.media?.url);
+  const request = useData(episode && !reusable ? "skit/v2/detail" : null,
+    {itemType:"3", itemKey:detail.itemKey, episodeKey:episode?.episodeKey});
+  if (!reusable) return request;
+  return {...request, data:detail, loading:false, retry:() => setSkipInitial(true)};
+}
+
 export default function RadioDetail({ detail, episodes, initial, saved, busy, collect, error, remember, login, coinStore, refreshDirectory }: {
   detail: Row; episodes: Row[]; initial: number; saved: boolean; busy: boolean;
   login: () => void; refreshDirectory: () => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode;
@@ -92,21 +110,14 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   const [slot, setSlot] = useState(0);
   const promptSelection = useRef(false);
   const next = episodes[index + 1];
-  const queued = foreground && next?.unlocked === true && Number(next.publishedVersion) > 0 ? next : undefined;
+  const [startedEpisode, setStartedEpisode] = useState<string>();
+  const queued = startedEpisode === episode?.episodeKey && foreground && next?.unlocked === true && Number(next.publishedVersion) > 0 ? next : undefined;
   const slots = slot === 0 ? [episode, queued] : [queued, episode];
-  function query(e?: Row) {
-    return {itemType:"3", itemKey:detail.itemKey, episodeKey:e?.episodeKey};
-  }
-  const first = useData(slots[0] ? "skit/v2/detail" : null, query(slots[0]));
-  const second = useData(slots[1] ? "skit/v2/detail" : null, query(slots[1]));
+  const first = useRadioEpisode(detail, slots[0]);
+  const second = useRadioEpisode(detail, slots[1]);
   const requests = [first, second];
   function playback(i: number) {
-    const g = requests[i].data?.playback, e = slots[i];
-    const data = requests[i].data;
-    const row = records(data?.episodes).find(it => it.episodeKey === e?.episodeKey);
-    return e && data?.itemType === 3 && data.itemKey === detail.itemKey && row?.unlocked === true &&
-      !data.playbackError && g?.itemType === 3 && g.itemKey === detail.itemKey && g.episodeKey === e.episodeKey &&
-      g.publishedVersion === row.publishedVersion && /^[a-f0-9]{64}$/i.test(g.snapshotHash) ? g : undefined;
+    return episodeGrant(requests[i].data, slots[i], detail.itemKey);
   }
   const req = requests[slot], grant = playback(slot);
   const selectedDetail = req.data?.itemKey === detail.itemKey && req.data.itemType === 3 ? req.data : undefined;
@@ -387,6 +398,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
         if (e.currentTarget.paused) return;
         lastPlayingDecoder.current = decoder;
         hasPlayed.current = true;
+        setStartedEpisode(episode?.episodeKey);
         setPlaying(true);
         if (navigator.mediaSession) navigator.mediaSession.playbackState = "playing";
         remember(index);
