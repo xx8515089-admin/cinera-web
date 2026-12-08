@@ -68,6 +68,9 @@ a:focus-visible {
   outline: 2px solid white;
   outline-offset: -2px;
 }
+:where(html[data-pointer-focus]) :is(button, a):focus-visible {
+  outline: none;
+}
 h1,
 h2,
 h3,

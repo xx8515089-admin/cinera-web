@@ -364,6 +364,18 @@ export default function App() {
     [revision, bump] = useState(0),
     [scope, setScope] = useState("guest");
   useEffect(() => {
+    const root = document.documentElement;
+    const onPointerDown = () => { root.dataset.pointerFocus = "true"; };
+    const onKeyDown = () => { delete root.dataset.pointerFocus; };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+      delete root.dataset.pointerFocus;
+    };
+  }, []);
+  useEffect(() => {
     let generation = 0;
     let hadSession: boolean;
     try {
