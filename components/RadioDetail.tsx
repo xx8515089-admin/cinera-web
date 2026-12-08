@@ -58,21 +58,44 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
   const [confirmManual, setConfirmManual] = useState(false);
   const [previewPart, previewSegment] = useState<number | null>(null);
   const transcript = useRef<HTMLElement>(null);
+  const browsingTranscript = useRef(false);
+  const gesturePending = useRef(false);
   useEffect(() => {
     const article = transcript.current;
-    if (!article) return;
-    // Let the first vertical gesture reach the document even over a long transcript.
-    const update = () => {
-      const root = document.scrollingElement;
-      article.toggleAttribute("data-page-swipe", !!root &&
-        root.scrollHeight > document.documentElement.clientHeight + 4 && window.scrollY < 4);
+    const page = article?.closest(".radioDetail");
+    if (!article || !page) return;
+    const browse = (event: Event) => {
+      gesturePending.current = event.target instanceof Element &&
+        !event.target.closest("dialog,input,[role=slider],.radioParagraphActions");
     };
-    update();
-    window.addEventListener("scroll", update, {passive:true});
-    window.addEventListener("resize", update);
+    const update = () => {
+      if (!gesturePending.current) return;
+      const paragraphs = article.querySelectorAll<HTMLElement>("[data-segment]");
+      if (!paragraphs.length) return;
+      const top = Math.max(article.getBoundingClientRect().top,
+        page.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 8;
+      let selected = paragraphs[0];
+      for (const paragraph of paragraphs) {
+        if (paragraph.getBoundingClientRect().top > top) break;
+        selected = paragraph;
+      }
+      browsingTranscript.current = true;
+      previewSegment(Number(selected.dataset.segment));
+    };
+    page.addEventListener("touchmove", browse, {passive:true});
+    page.addEventListener("wheel", browse, {passive:true});
+    const resetGesture = () => { gesturePending.current = false; };
+    page.addEventListener("pointerdown", resetGesture, true);
+    page.addEventListener("click", resetGesture, true);
+    article.addEventListener("scroll", update);
+    window.addEventListener("scroll", update);
     return () => {
+      page.removeEventListener("touchmove", browse);
+      page.removeEventListener("wheel", browse);
+      page.removeEventListener("pointerdown", resetGesture, true);
+      page.removeEventListener("click", resetGesture, true);
+      article.removeEventListener("scroll", update);
       window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
     };
   }, []);
   const [fault, setFault] = useState("");
@@ -225,6 +248,8 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     setConfirm(false); setReceipt("");
     if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) { setSlot(1-slot); }
     else req.retry();
+    gesturePending.current = false;
+    browsingTranscript.current = false;
     previewSegment(null);
     pendingSeek.current = 0;
     resumeOnLoad.current = true;
@@ -256,7 +281,12 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       pendingSeek.current = same ? point.position : 0;
       musicSeek.current = same ? point.music : 0;
       setTime(pendingSeek.current);
-      if (!same && part !== 0) { setPart(0); return; }
+      if (!same) {
+        gesturePending.current = false;
+        browsingTranscript.current = false;
+        previewSegment(null);
+        if (part !== 0) { setPart(0); return; }
+      }
     }
     if (!element || !src || !fresh(grant)) return;
     if (element.error) return;
@@ -315,11 +345,16 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     setTime(target);
   }
   useEffect(() => {
-    if (playing && previewPart === null)
+    if (playing && !browsingTranscript.current && previewPart === null) {
+      gesturePending.current = false;
       transcript.current?.querySelector(".radioParagraph [aria-current=true]")?.scrollIntoView({block:"nearest"});
+    }
   }, [part, playing, previewPart]);
   function startSegment(i: number) {
+    if (!parts[i]?.transcript?.text || !grant || gated) return;
     clearTimeout(delay.current);
+    gesturePending.current = false;
+    browsingTranscript.current = false;
     previewSegment(null);
     resumeOnLoad.current = true;
     pendingSeek.current = 0;
@@ -359,15 +394,16 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
         <small>{(detail.tags || []).join(" · ")}</small>
         {!parts.some(p=>p.transcript?.text) && <p>{detail.description}</p>}
         {episode && <h2>{episode.title}</h2>}
-        {parts.some(p=>p.transcript?.text) ? parts.map((p,i)=>p.transcript?.text && <div className="radioParagraph" key={i}>
-          <button aria-current={i===part} aria-pressed={previewPart===i} onClick={()=>previewSegment(i)}>{p.transcript.text}</button>
+        {parts.some(p=>p.transcript?.text) ? parts.map((p,i)=>p.transcript?.text && <div className="radioParagraph" data-segment={i} key={i}>
+          <button aria-current={i===part} aria-pressed={(previewPart ?? part)===i} onClick={()=>{ browsingTranscript.current = true; previewSegment(i); }}>{p.transcript.text}</button>
 
         </div>) : <p>{episode?.description}</p>}
-        {previewPart !== null && <div className="radioParagraphActions"><button onClick={()=>{
+      </article>
+        {previewPart !== null && parts[previewPart]?.transcript?.text && <div className="radioParagraphActions"><button onClick={()=>{
+          browsingTranscript.current = false;
           previewSegment(null);
           transcript.current?.querySelector("[aria-current=true]")?.scrollIntoView({block:"nearest"});
-        }}>{translate("Return")}</button><button onClick={()=>startSegment(previewPart)}>{translate("Start Here")}</button></div>}
-      </article>
+        }}><FlutterIcon name="arrowLeft" size={20} />{translate("Return")}</button><button onClick={()=>startSegment(previewPart)}><FlutterIcon name="headphones_rounded" size={20} />{translate("Start Here")}</button></div>}
     </div>
     {[0, 1].map(decoder => {
       const active = decoder === activeDecoder;

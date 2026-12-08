@@ -184,8 +184,15 @@ main {
       max-width: 576px;
     }
     main[data-page="discover"] ~ .audioMini { left:auto; right:max(16px, calc((100% - 600px) / 2 + 16px)); }
-    .device > main:has(.radioDetail), .device .radioDetail { overflow: clip; }
-    .device .radioBody article[data-page-swipe] { overflow-y: hidden; }
+    main[data-document-scroll] .radioDetail { height:auto; min-height:calc(100lvh + 96px); overflow:visible; }
+    main[data-document-scroll] .radioArt { position:fixed; max-width:600px; margin-inline:auto; }
+    main[data-document-scroll] .radioDetail header { position:sticky; top:var(--top); z-index:2; }
+    main[data-document-scroll] .radioBody { position:relative; inset:auto; padding: max(16px,calc(45.2svh - 46px)) 28px calc(108px + var(--safe)) 31px; }
+    main[data-document-scroll] .radioBody article { flex:none; overflow:visible; }
+    main[data-document-scroll] .radioParagraph { scroll-margin-block:52px calc(154px + var(--safe)); }
+    main[data-document-scroll] .radioParagraph:last-child { margin-bottom:calc(100svh - 220px); }
+    main[data-document-scroll] .radioDetail footer { position:fixed; inset:auto 0 0; margin-inline:auto; max-width:600px; z-index:2; }
+    main[data-document-scroll] .radioParagraphActions { position:fixed; bottom:calc(103px + var(--safe)); z-index:2; }
     html:has(dialog[open]) { overflow-y: hidden; }
   }
 }
@@ -2338,9 +2345,9 @@ main[data-page="discover"] .shelf .card {
 .deleteSpinner { width:16px; height:16px; border:2px solid #fff6; border-top-color:white; border-radius:50%; animation:spin .8s linear infinite; }
 .libraryEditBar .libraryRemove:disabled { background:#ffffff14; color:#ffffff4d; }
 .radioParagraph > button { width:100%; text-align:left; padding:8px 0; font-size:16px; line-height:1.5; color:#ffffffa8; }
-.radioParagraph > button:is([aria-current=true],[aria-pressed=true]) { color:white; }
-.radioParagraphActions { position:sticky; bottom:13px; width:max-content; max-width:100%; margin:0 auto; display:flex; align-items:center; background:#2b201be5; border-radius:28px; padding:0 6px; }
-.radioParagraphActions button { min-height:44px; padding:0 16px; font-size:16px; }
+.radioParagraph > button[aria-pressed=true] { color:white; }
+.radioParagraphActions { position:absolute; inset:auto 0 13px; width:max-content; min-width:min(228px,100%); justify-content:center; max-width:100%; margin:0 auto; display:flex; align-items:center; background:#2b201be5; border-radius:28px; padding:0 6px; }
+.radioParagraphActions button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:44px; padding:0 10px; font-size:16px; }
 .radioParagraphActions button + button { border-left:1px solid #fff6; }
 .radioDetail { position: relative; isolation: isolate; height: 100%; overflow: hidden; background: black; color: white; }
 .radioArt, .radioArt::after, .radioArt .cover { position: absolute; inset: 0; pointer-events: none; }
@@ -2357,11 +2364,13 @@ main[data-page="discover"] .shelf .card {
 .radioControls button:nth-child(2) { position: relative; width: 68px; height: 68px; background: white; color: black; font-size: 32px; }
 .radioProgress { margin: 8px 0; display: flex; justify-content: space-between; flex-wrap: wrap; }
 .radioProgress .episodeProgress { flex: 0 0 100%; height: 36px; }
+.radioProgress input { touch-action:none; }
 .radioProgress .episodeTrack { bottom: calc(50% - 3px); }
 .audioThumbTravel { position: absolute; inset: 0 12px 0 0; }
 .episodeTrack .audioThumbTravel i { width: 12px; height: 12px; top: -3px; border-radius: 50%; background: white; box-shadow: 0 0 4px #0004; }
 .radioProgress small { font-size: 11px; color: #fffc; font-variant-numeric: tabular-nums; }
 .radioBody article { flex: 1; min-height: 0; overflow-y: auto; padding: 0; }
+.radioBody article:has(+ .radioParagraphActions) { padding-bottom:60px; }
 .radioBody h1 { font-size: 24px; line-height: 1.13; font-weight: 900; margin: 0 0 8px; }
 .radioBody h2 { font-size: 16px; margin: 16px 0 0; }
 .radioBody p { color: #fffb; line-height: 1.5; margin: 12px 0 0; }

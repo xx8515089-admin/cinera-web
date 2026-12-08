@@ -245,7 +245,7 @@ function Shell({
   }
   const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (detailType === "2"));
   const documentScroll = (nav && (page === "discover" || page === "me" || page === "my-list")) ||
-    page === "search" || page === "store" || (page === "detail" && a === "0");
+    page === "search" || page === "store" || detailType === "3" || (page === "detail" && a === "0");
   return (
     <>
       <main
