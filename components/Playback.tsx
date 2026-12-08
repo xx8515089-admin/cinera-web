@@ -125,7 +125,7 @@ function Video({
   }, [active, err, onSourceFailure]);
   const gestureSurface = useRef<HTMLCanvasElement>(null);
   useFastForward(ref, active, url);
-  const {muted} = usePlaybackSound();
+  const {muted, audiblePlayback} = usePlaybackSound();
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
   const [railVisible, showRail] = useState(true);
   useEffect(() => {
@@ -267,7 +267,7 @@ function Video({
           return;
         }
         if (e.name === "NotAllowedError") {
-          if (unlockedEpisode && !video.muted && !document.hidden) {
+          if (unlockedEpisode && !audiblePlayback.current && !video.muted && !document.hidden) {
             video.muted = true;
             mutedForAutoplay = true;
             resumeWhenVisible = true;
@@ -304,7 +304,7 @@ function Video({
       document.removeEventListener("visibilitychange", visibility);
       video.pause();
     };
-  }, [active, url, format, playlist, unlockedEpisode]);
+  }, [active, url, format, playlist, unlockedEpisode, audiblePlayback]);
   return (
     <>
       <video
@@ -325,7 +325,15 @@ function Video({
         }}
         preload="auto"
         onCanPlay={e => { restorePosition(e.currentTarget); setBuffering(false); }}
-        onPlaying={() => { setNeedsPlayTap(false); setBuffering(false); setPaused(false); }}
+        onVolumeChange={e => {
+          if (active && !e.currentTarget.paused && !e.currentTarget.muted) audiblePlayback.current = true;
+        }}
+        onPlaying={e => {
+          if (active && !e.currentTarget.muted) audiblePlayback.current = true;
+          setNeedsPlayTap(false);
+          setBuffering(false);
+          setPaused(false);
+        }}
         onWaiting={() => setBuffering(true)}
         onPause={e => {
           setPaused(true);
@@ -362,6 +370,7 @@ function Video({
         const video = ref.current;
         if (!video) return;
         recordControlTap(tap => tap + 1);
+        video.muted = muted;
         if (video.paused) void video.play().catch(() => setPaused(true));
         else video.pause();
       }} />}
@@ -829,8 +838,9 @@ export function Detail({
   info,
   login,
   scope,
-  episode,
+  episode, radioMini,
 }: {
+  radioMini?: {open: () => void; close: () => void};
   coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode;
   type: string;
   id: string;
@@ -1028,7 +1038,7 @@ export function Detail({
   if (type === "3") {
     const last = readHistory(scope).find(row => String(row.itemType) === type && String(row.itemKey) === id);
     const initial = episode === undefined ? Number(last?.episode || 0) : n;
-    return <RadioDetail key={scope + ":" + id + ":" + episode} detail={d} episodes={eps}
+    return <RadioDetail mini={radioMini} key={scope + ":" + id + ":" + episode} detail={d} episodes={eps}
       login={login} coinStore={coinStore} refreshDirectory={req.retry}
       initial={eps[initial] ? initial : 0}
       saved={collection.collected} busy={collection.busy} collect={collection.toggle} error={collection.error || ""} remember={i => remember(scope, d, i)} />;

@@ -186,11 +186,12 @@ main {
     main[data-page="discover"] ~ .audioMini { left:auto; right:max(16px, calc((100% - 600px) / 2 + 16px)); }
     main[data-document-scroll] .radioDetail { height:auto; min-height:calc(100lvh + 96px); overflow:visible; }
     main[data-document-scroll] .radioArt { position:fixed; max-width:600px; margin-inline:auto; }
-    main[data-document-scroll] .radioDetail header { position:sticky; top:var(--top); z-index:2; }
+    main[data-document-scroll] .radioDetail header { position:sticky; top:var(--top); z-index:3; background:#141315; }
     main[data-document-scroll] .radioBody { position:relative; inset:auto; padding: max(16px,calc(45.2svh - 46px)) 28px calc(108px + var(--safe)) 31px; }
     main[data-document-scroll] .radioBody article { flex:none; overflow:visible; }
     main[data-document-scroll] .radioParagraph { scroll-margin-block:52px calc(154px + var(--safe)); }
-    main[data-document-scroll] .radioParagraph:last-child { margin-bottom:calc(100svh - 220px); }
+    main[data-document-scroll] .radioTransport { position:sticky; top:calc(var(--top) + 46px); z-index:1; background:#141315; margin-inline:-31px -28px; padding-inline:31px 28px; }
+    main[data-document-scroll] .radioParagraph button { scroll-margin-block:calc(var(--top) + 195px) calc(158px + var(--safe)); }
     main[data-document-scroll] .radioDetail footer { position:fixed; inset:auto 0 0; margin-inline:auto; max-width:600px; z-index:2; }
     main[data-document-scroll] .radioParagraphActions { position:fixed; bottom:calc(103px + var(--safe)); z-index:2; }
     html:has(dialog[open]) { overflow-y: hidden; }
@@ -3235,3 +3236,12 @@ dialog.storyRatingDialog { inset:0; margin:auto; width:min(328px,calc(100% - 40p
 .rail button[data-engagement] small { color:white; font:500 11px/1.1 Commissioner,sans-serif; }
 .episodeMeta { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
 .episodeMeta > span { display:inline-flex; align-items:center; gap:4px; color:#ffffffb3; font-size:13px; }
+
+body > .audioMini { position:fixed; right:max(16px,calc((100% - 600px)/2 + 16px)); }
+.audioMiniDisc > * { grid-area:1 / 1; }
+.audioMiniPlay { padding:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .audioMiniDisc img { animation:audio-disc-turn 12s linear infinite paused; }
+  .audioMiniDisc[data-playing=true] img { animation-play-state:running; }
+  @keyframes audio-disc-turn { to { transform:rotate(1turn); } }
+}

@@ -1,11 +1,13 @@
 "use client";
 import { translate } from "../lib/messages";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 
 import { createPortal } from "react-dom";
 import { Sheet } from "./UI";
 
 const soundPreferenceKey = "playbackSoundAllowed";
+
+const AudiblePlayback = createContext({current:false});
 
 type SoundMode = "muted" | "audible";
 const Sound = createContext<{mode: SoundMode | null; choose: (mode: SoundMode) => void}>({
@@ -13,6 +15,7 @@ const Sound = createContext<{mode: SoundMode | null; choose: (mode: SoundMode) =
 });
 
 export function PlaybackSound({children, adEntry}: {children: ReactNode; adEntry: boolean}) {
+  const audiblePlayback = useRef(false);
   const [mode, choose] = useState<SoundMode | null>(() => {
     try {
       return localStorage.getItem(soundPreferenceKey) === "1" ? "audible" : null;
@@ -20,11 +23,13 @@ export function PlaybackSound({children, adEntry}: {children: ReactNode; adEntry
       return null;
     }
   });
-  return <Sound.Provider value={{mode: mode ?? (adEntry ? null : "audible"), choose}}>{children}</Sound.Provider>;
+  return <AudiblePlayback.Provider value={audiblePlayback}>
+    <Sound.Provider value={{mode: adEntry ? mode : "audible", choose}}>{children}</Sound.Provider>
+  </AudiblePlayback.Provider>;
 }
 
 export function usePlaybackSound() {
-  return {muted: useContext(Sound).mode !== "audible"};
+  return {audiblePlayback: useContext(AudiblePlayback), muted: useContext(Sound).mode !== "audible"};
 }
 
 export function SoundChoice({onChange}: {onChange: (muted: boolean) => void}) {

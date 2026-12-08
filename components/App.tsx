@@ -9,6 +9,7 @@ import { accountScope } from "../lib/transport";
 import { readHistory } from "../lib/history";
 import { PlaybackSound } from "./PlaybackSound";
 import VideoPager from "./VideoPager";
+import AudioMiniPlayer from "./AudioMiniPlayer";
 import FlutterIcon from "./FlutterIcon";
 import Characters from "./Characters";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -133,7 +134,6 @@ function Feed({
 }
 function Shell({
   language,
-  adPlaybackEntry,
   path,
   login,
   scope,
@@ -143,7 +143,6 @@ function Shell({
   setStage,
 }: {
   language: ReturnType<typeof currentLanguage>;
-  adPlaybackEntry: boolean;
   stage: string;
   setStage: (stage: string) => void;
   path: string[];
@@ -165,6 +164,10 @@ function Shell({
   const [page = "discover", a, b, , ep] = path,
     nav = ["discover", "play", "for-you", "my-list", "me"].includes(page) && !a;
   const detailType = page === "detail" ? itemTypeForDetailRoute(a) : undefined;
+  const radioPage = detailType === "3" && !!b;
+  const [radio, keepRadio] = useState<{id:string; ep?:string} | null>(null);
+  if (radioPage && (radio?.id !== b || radio.ep !== ep)) keepRadio({id:b, ep});
+  if (!radioPage && page !== "discover" && radio) keepRadio(null);
   // Refresh on entry to a work's player, without refetching for every episode or branch.
   const playerKey = ep !== undefined && (detailType === "2" || detailType === "4")
     ? [detailType, b].join("/") : page === "for-you" ? page : "";
@@ -248,13 +251,12 @@ function Shell({
     page === "search" || page === "store" || detailType === "3" || (page === "detail" && a === "0");
   return (
     <>
-      <main
+      {!radioPage && <main
         data-page={page}
         data-document-scroll={documentScroll || undefined}
         key={language + ":" + (detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/"))}
         className={nav ? "withNav" : ""}
       >
-        <PlaybackSound adEntry={adPlaybackEntry}>
         {needsPlaybackAccount && !profile && (user.loading || user.error) ? (
           <Notice state={user} />
         ) : ["discover", "play", "more"].includes(page) ? (
@@ -299,9 +301,20 @@ function Shell({
             <button onClick={() => go("/discover")}>{translate("Discover")}</button>
           </Empty>
         )}
-        </PlaybackSound>
-      </main>
-      {history && <ContinuePlaying key={scope + ":" + history.viewedAt} entry={history} scope={scope} />}
+      </main>}
+      {radio && <main key={JSON.stringify([language, scope, radio.id, radio.ep])} hidden={!radioPage}
+        data-page="detail" data-document-scroll={radioPage || undefined}>
+          <Detail type="3" id={radio.id} episode={radio.ep} scope={scope} info={info} login={login}
+            radioMini={radioPage ? undefined : {
+              open:() => go("/detail/2/" + radio.id + (radio.ep === undefined ? "" : "/watch/" + radio.ep)),
+              close:() => {
+                if (history) localStorage.setItem("resume-dismissed:" + scope, String(history.viewedAt));
+                keepRadio(null);
+              }
+            }}
+            coinStore={(before, close) => renderStore("coin", before, close)} />
+      </main>}
+      {history && !radio && <ContinuePlaying key={scope + ":" + history.viewedAt} entry={history} scope={scope} />}
       {nav && <Nav active={page} />}
     </>
   );
@@ -325,24 +338,9 @@ function ContinuePlaying({ entry, scope }: { entry: Row; scope: string }) {
     dismiss(true);
   }
   const label = `${translate("Continue Playing")} ${entry.title}, ${subtitle}`;
-  if (collapsed && Number(entry.itemType) === 3) {
-    return <div className="resume audioMini">
-      <button className="audioMiniCard" aria-label={label} onClick={resume}>
-        <span className="audioMiniDisc">
-          <FlutterIcon name="headphones_rounded" size={36}/>
-          {mediaUrl(entry.cover) && <img src={mediaUrl(entry.cover)} alt="" onError={e => { e.currentTarget.hidden = true; }}/>}
-          <svg className="audioMiniProgress" viewBox="0 0 84 84" aria-hidden="true">
-            <circle cx="42" cy="42" r="41" fill="none" stroke="#ffffff1f" strokeWidth="2"/>
-            <circle cx="42" cy="42" r="41" fill="none" stroke="#ffffffb3" strokeWidth="2"
-              pathLength="1" strokeDasharray={`${progress} 1`} transform="rotate(-90 42 42)"/>
-          </svg>
-          <span className="audioMiniPlay"><FlutterIcon name="play_arrow_rounded" size={23}/></span>
-        </span>
-      </button>
-      <button className="audioMiniClose" aria-label={translate("Dismiss continue playing")} onClick={close}><FlutterIcon name="close_rounded" size={14}/></button>
-      <button className="audioMiniOpen" aria-label={translate("Details")} onClick={() => go(link(entry))}><FlutterIcon name="open_in_full_rounded" size={13}/></button>
-    </div>;
-  }
+  if (collapsed && Number(entry.itemType) === 3)
+    return <AudioMiniPlayer cover={entry.cover} label={label} playing={false} progress={progress}
+      toggle={resume} open={() => go(link(entry))} close={close} />;
   return <div className="resume" data-collapsed={collapsed}>
     <button className="resumeCard" aria-label={label} onClick={resume}>
       {!interactive && <span className="resumeTrack"><i style={{ width: progress * 100 + "%" }} /></span>}
@@ -477,22 +475,23 @@ export default function App() {
       {startupError ? (
         <Empty><TransientNotice message={startupError} /> <button onClick={() => location.reload()}>{translate("Retry")}</button></Empty>
       ) : mounted ? (
-        <Shell
-          language={uiLanguage}
-          adPlaybackEntry={adEntryPath !== null && route === adEntryPath}
-          stage={stage}
-          setStage={setStage}
-          onStartupError={setStartupError}
-          key={revision}
-          path={guestOrders ? ["me"] : route.split("/").filter(Boolean)}
-          scope={scope}
-          loginThen={path=>{cancelSignIn.current = undefined;afterSignIn.current = undefined;setAfterLogin(path);setAuth(true);}}
-          login={(action, cancel)=>{
-            cancelSignIn.current = cancel;
-            afterSignIn.current = typeof action === "function" ? action : undefined;
-            setActionError(""); setAfterLogin(""); setAuth(true);
-          }}
-        />
+        <PlaybackSound adEntry={adEntryPath !== null && route === adEntryPath}>
+          <Shell
+            language={uiLanguage}
+            stage={stage}
+            setStage={setStage}
+            onStartupError={setStartupError}
+            key={revision}
+            path={guestOrders ? ["me"] : route.split("/").filter(Boolean)}
+            scope={scope}
+            loginThen={path=>{cancelSignIn.current = undefined;afterSignIn.current = undefined;setAfterLogin(path);setAuth(true);}}
+            login={(action, cancel)=>{
+              cancelSignIn.current = cancel;
+              afterSignIn.current = typeof action === "function" ? action : undefined;
+              setActionError(""); setAfterLogin(""); setAuth(true);
+            }}
+          />
+        </PlaybackSound>
       ) : <Spinner/>}
       {notice && <div className="toast feedbackNotice" role="status">{notice}</div>}
       {actionError && <button className="toast" role="alert" onClick={() => setActionError("")}>{actionError}</button>}

@@ -1,4 +1,6 @@
 "use client";
+import { createPortal } from "react-dom";
+import AudioMiniPlayer from "./AudioMiniPlayer";
 import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
@@ -42,13 +44,17 @@ function useRadioEpisode(detail: Row, episode?: Row) {
   return {...request, data:detail, loading:false, retry:() => setSkipInitial(true)};
 }
 
-export default function RadioDetail({ detail, episodes, initial, saved, busy, collect, error, remember, login, coinStore, refreshDirectory }: {
+export default function RadioDetail({ detail, episodes, initial, saved, busy, collect, error, remember, login, coinStore, refreshDirectory, mini }: {
+  mini?: {open: () => void; close: () => void};
   detail: Row; episodes: Row[]; initial: number; saved: boolean; busy: boolean;
   login: () => void; refreshDirectory: () => void; coinStore: (beforeCheckout: () => void, close: () => void) => React.ReactNode;
   collect: () => void; error: string; remember: (index: number) => void;
 }) {
-  const {muted} = usePlaybackSound();
-  const returnKey = "radio-checkout:" + location.pathname;
+  const sound = usePlaybackSound();
+  const expandedMuted = useRef(sound.muted);
+  useEffect(() => { if (!mini) expandedMuted.current = sound.muted; }, [!!mini, sound.muted]);
+  const muted = mini ? expandedMuted.current : sound.muted;
+  const [returnKey] = useState(() => "radio-checkout:" + location.pathname);
   const target = history.state?.radioEpisode ?? sessionStorage.getItem(returnKey);
   const restored = episodes.findIndex(e => e.episodeKey === target);
   const [index, select] = useState(restored >= 0 ? restored : initial), [part, setPart] = useState(0);
@@ -73,11 +79,15 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       const paragraphs = article.querySelectorAll<HTMLElement>("[data-segment]");
       if (!paragraphs.length) return;
       const top = Math.max(article.getBoundingClientRect().top,
-        page.querySelector("header")?.getBoundingClientRect().bottom ?? 0) + 8;
+        page.querySelector(".radioProgress")?.getBoundingClientRect().bottom ?? 0) + 8;
       let selected = paragraphs[0];
       for (const paragraph of paragraphs) {
         if (paragraph.getBoundingClientRect().top > top) break;
         selected = paragraph;
+      }
+      const scroller = article.scrollHeight > article.clientHeight + 1 ? article : document.scrollingElement;
+      if (scroller && scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) {
+        selected = paragraphs[paragraphs.length - 1];
       }
       browsingTranscript.current = true;
       previewSegment(Number(selected.dataset.segment));
@@ -154,7 +164,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     history.replaceState({...history.state, radioEpisode:episode?.episodeKey}, "", location.href);
   }
   useEffect(() => {
-    if (!promptSelection.current || req.loading || document.hidden) return;
+    if (mini || !promptSelection.current || req.loading || document.hidden) return;
     promptSelection.current = false;
     if (signIn) { retainTarget(); login(); }
     else if (canBuy) setConfirm(true);
@@ -243,7 +253,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     clearTimeout(delay.current);
     generation.current++;
     promptSelection.current = prompt;
-    history.replaceState({...history.state, radioEpisode:episodes[i]?.episodeKey}, "", location.href);
+    if (!mini) history.replaceState({...history.state, radioEpisode:episodes[i]?.episodeKey}, "", location.href);
     renewal.current = null; recovered.current = false; musicSeek.current = 0;
     setConfirm(false); setReceipt("");
     if (i === index + 1 && queued && (requests[1-slot].loading || (standby && fresh(standby)))) { setSlot(1-slot); }
@@ -345,11 +355,11 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     setTime(target);
   }
   useEffect(() => {
-    if (playing && !browsingTranscript.current && previewPart === null) {
+    if (!mini && playing && !browsingTranscript.current && previewPart === null) {
       gesturePending.current = false;
       transcript.current?.querySelector(".radioParagraph [aria-current=true]")?.scrollIntoView({block:"nearest"});
     }
-  }, [part, playing, previewPart]);
+  }, [part, playing, previewPart, !!mini]);
   function startSegment(i: number) {
     if (!parts[i]?.transcript?.text || !grant || gated) return;
     clearTimeout(delay.current);
@@ -375,7 +385,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     <div className="radioArt" aria-hidden="true"><Cover src={detail.cover || detail.banner} /><Cover src={detail.cover || detail.banner} /></div>
     <header><button onClick={back} aria-label={translate("Back")}><svg width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 1-8 7 8 7"/></svg></button>
       <button onClick={() => showSheet(true)} aria-label={translate("Episodes List")}><RadioEpisodesIcon outlined /></button></header>
-    {!gated && src && <SoundChoice onChange={mute => {
+    {!mini && !gated && src && <SoundChoice onChange={mute => {
       if (music.current) music.current.muted = mute;
       if (audio.current) {
         audio.current.muted = mute;
@@ -383,6 +393,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       }
     }} />}
     <div className="radioBody">
+      <div className="radioTransport">
       <div className="radioControls">
         <button onClick={() => showSheet(true)} aria-label={translate("Episodes List")}><RadioEpisodesIcon /></button>
         <button onClick={toggle} disabled={!episode || req.loading} aria-label={signIn ? translate("Sign in") : canBuy ? translate("Unlock episode") : playing ? translate("Pause") : translate("Start playback")}>{req.loading ? <Spinner /> : <FlutterIcon size={36} name={signIn ? "login" : canBuy ? "lock_outline" : playing ? "pause_rounded" : "play_arrow_rounded"} />}</button>
@@ -390,6 +401,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
       </div>
       <div className="radioProgress"><EpisodeProgress audio position={offset + currentTime} duration={total} seek={src ? seek : undefined} />
         <small>{time(offset + currentTime)}</small><small>{time(total)}</small></div>
+      </div>
       <article ref={transcript}><h1>{detail.title}</h1>{problem && <TransientNotice message={problem} />}{receipt && <p role="status">{receipt}</p>}
         <small>{(detail.tags || []).join(" · ")}</small>
         {!parts.some(p=>p.transcript?.text) && <p>{detail.description}</p>}
@@ -441,6 +453,9 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     })}
     {media?.backgroundMusic && !musicError && <RadioMedia elementRef={music} muted={muted} loop gain={media.musicVolume ?? 1} descriptor={media.backgroundMusic} failed={() => setMusicError(true)}
       onLoadedMetadata={e=>{if(musicSeek.current){e.currentTarget.currentTime=musicSeek.current;musicSeek.current=0;} if(audio.current && !audio.current.paused) void e.currentTarget.play().catch(()=>{});}} />}
+    {mini && createPortal(<AudioMiniPlayer cover={detail.cover || detail.banner} label={translate(playing ? "Pause" : "Start playback")}
+      playing={playing} busy={req.loading} progress={total > 0 ? Math.min(1,(offset + currentTime)/total) : 0}
+      toggle={gated ? mini.open : toggle} open={mini.open} close={mini.close} />, document.body)}
     <footer><button aria-pressed={autoplay} onClick={()=>autoplay ? setConfirmManual(true) : setAutoplay(true)}>{translate("Autoplay")}</button>
       <button disabled={index+1>=episodes.length} onClick={()=>choose(index+1)}>{translate("Next")}</button></footer>
     {confirm && canBuy && quote && <Sheet variant="audioUnlock"
