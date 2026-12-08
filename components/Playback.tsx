@@ -10,6 +10,7 @@ import {
   back,
   unlockCost,
   episodeNumber,
+  episodeOwned,
   unpublishedHls,
   api,
   ApiError,
@@ -386,6 +387,10 @@ function buyEpisode(owner: string, skitId: string, id: string) {
   return request;
 }
 
+function shortEpisodeId(episode: Row) {
+  return String(episode.dramaId ?? episode.drama_id ?? episode.episodeId ?? episode.episode_id ?? episode.id);
+}
+
 export function EpisodePlayer({
   episode,
   detail,
@@ -395,7 +400,7 @@ export function EpisodePlayer({
   previous,
   scope,
   index,
-  openEpisodes, feedFooter, coinStore, engagement,
+  openEpisodes, feedFooter, coinStore, engagement, onUnlocked,
   preview = false,
   active = true,
   onEnded,
@@ -414,6 +419,7 @@ export function EpisodePlayer({
   coinStore: CoinStoreRenderer;
   feedFooter?: React.ReactNode;
   engagement?: EpisodeEngagement;
+  onUnlocked?: (id: string) => void;
   preview?: boolean;
   active?: boolean;
   onEnded?: () => void;
@@ -449,7 +455,7 @@ export function EpisodePlayer({
     return () => window.removeEventListener("pageshow", returned);
   }, [topUp]);
   const cost = unlockCost(quote ?? episode);
-  const id = String(episode.dramaId ?? episode.drama_id ?? episode.episodeId ?? episode.episode_id ?? episode.id),
+  const id = shortEpisodeId(episode),
     skitId = String(detail.itemKey);
   const [block, setBlock] = useState(gate),
     [error, fail] = useState(""),
@@ -495,7 +501,8 @@ export function EpisodePlayer({
         try {
           const source = await authorizedEpisodeSource(skitId, id, ctl.signal);
           if (ctl.signal.aborted || owner !== session()) return;
-          purchase.current = {owner, work:skitId, episode:id};
+          purchase.current = {owner, work:skitId, episode:id, source};
+          onUnlocked?.(id);
           pendingCheck.current = null;
           window.dispatchEvent(new Event("walletchange"));
           return source;
@@ -601,6 +608,7 @@ export function EpisodePlayer({
         records(fresh.dramas).find(row => String(row.dramaId ?? row.drama_id ?? row.episodeId ?? row.episode_id ?? row.id) === id);
       if (!row) throw Error("Episode unavailable");
       setQuote(row);
+      if (episodeOwned(row)) onUnlocked?.(id);
       const rights = access(row, !!session(), member);
       if (rights !== "unlock") { setBlock(rights); return; }
       if (unlockCost(row) === undefined) return;
@@ -631,6 +639,7 @@ export function EpisodePlayer({
         const matches = String(receipt?.skitId) === skitId && String(receipt?.dramaId) === id;
         if (matches || receipt == null || typeof receipt === "string") {
           purchase.current = {owner, work:skitId, episode:id};
+          onUnlocked?.(id);
         } else {
           pendingCheck.current = {owner, work:skitId, episode:id};
         }
@@ -675,6 +684,7 @@ export function EpisodePlayer({
       if (!row) return;
       automaticAttempt.current = key;
       setQuote(row);
+      if (episodeOwned(row)) onUnlocked?.(id);
       const rights = access(row, true, member);
       if (rights !== "unlock") { setBlock(rights); return; }
       if (unlockCost(row) !== undefined) await unlock();
@@ -843,6 +853,14 @@ export function Detail({
   const lastMediaConflict = useRef("");
   const [resume, setResume] = useState<"loading" | "start" | "continue" | "restart">("loading");
   const [completed, setCompleted] = useState(false);
+  // Detail is keyed by account and work. Keep confirmed grants when switching episodes.
+  const [unlockedEpisodes, setUnlockedEpisodes] = useState<ReadonlyMap<string, Row>>(new Map());
+  const onUnlocked = useCallback((episodeId: string) => {
+    const row = records(d?.dramas).find(e => shortEpisodeId(e) === episodeId);
+    if (!row || episodeOwned(row)) return;
+    setUnlockedEpisodes(previous => previous.has(episodeId) ? previous :
+      new Map(previous).set(episodeId, {...row, isUnlocked:true}));
+  }, [d]);
   if (!d && req.loading && type === "4" && episode !== undefined)
     return <div className="story">
       <div className="storyOpening" aria-hidden="true" />
@@ -863,9 +881,8 @@ export function Detail({
         <Empty>{translate("Content unavailable")}</Empty>
       </>
     );
-  const eps = records(
-    type === "2" ? d.dramas : type === "3" ? d.episodes : d.chapters,
-  );
+  const eps = type === "2" ? records(d.dramas).map(ep => unlockedEpisodes.get(shortEpisodeId(ep)) ?? ep)
+    : records(type === "3" ? d.episodes : d.chapters);
   let n = 0;
   if (episode !== undefined && type !== "4") {
     const index = Number(episode);
@@ -990,7 +1007,7 @@ export function Detail({
               <Video url={previewUrl} format="" subtitles={[]} next={() => {}} played={() => {}} />
             </div>
           ) : eps[0] && (
-            <EpisodePlayer coinStore={coinStore}
+            <EpisodePlayer coinStore={coinStore} onUnlocked={onUnlocked}
               detail={d}
               preview
               episode={eps[0]}
@@ -1043,7 +1060,7 @@ export function Detail({
               <VideoPager index={n} count={eps.length} select={play} page={i => {
                 const ep = eps[i], active = i === n;
                 if (!active && access(ep, !!session(), isMember(info)) !== "play") return <Cover src={ep.cover || d.cover} />;
-                return <EpisodePlayer coinStore={coinStore} engagement={episodeEngagement.current}
+                return <EpisodePlayer coinStore={coinStore} onUnlocked={onUnlocked} engagement={episodeEngagement.current}
                   key={String(ep.dramaId ?? ep.episodeId ?? ep.id ?? i)}
                   active={active}
                   rate={rate} onRateChange={setRate}
