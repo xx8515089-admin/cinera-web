@@ -213,7 +213,15 @@ function closeSheet(dialog: HTMLDialogElement) {
 // A modal occupies one browser-history entry, like a Flutter modal route.
 // Nested sheets share the entry and re-arm it while a lower sheet stays open.
 const sheetDismissals = new Map<HTMLDialogElement, () => void>();
-let closingEntry: {url:string; state:Record<string, unknown>} | undefined;
+let closingEntry: {url:string; state:Record<string, unknown>; afterClose?: () => void} | undefined;
+// When changing episodes, replace the player entry underneath the sheet.
+export function replaceAfterSheetClose(path: string) {
+  if (!history.state?.cineraSheet) return go(path, true);
+  if (closingEntry) return;
+  const {cineraSheet, ...state} = history.state;
+  closingEntry = {url:location.href, state, afterClose:() => go(path, true)};
+  history.back();
+}
 function syncSheetHistory() {
   if (closingEntry) return;
   if (sheetDismissals.size && !history.state?.cineraSheet) {
@@ -228,7 +236,10 @@ function sheetHistoryChanged() {
   const cleanup = closingEntry;
   closingEntry = undefined;
   // Keep changes made by the sheet (including story login handoff state).
-  if (cleanup && cleanup.url === location.href) history.replaceState(cleanup.state, "");
+  if (cleanup && cleanup.url === location.href) {
+    history.replaceState(cleanup.state, "");
+    cleanup.afterClose?.();
+  }
   if (!cleanup && !history.state?.cineraSheet) {
     const top = Array.from(sheetDismissals.keys()).reverse().find(dialog => dialog.open);
     if (top) sheetDismissals.get(top)?.();

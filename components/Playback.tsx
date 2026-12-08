@@ -23,7 +23,7 @@ import {
   useData,
 } from "../lib/client";
 import { shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts";
-import { compactEngagementCount, PlaybackAccessMarker, Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
+import { compactEngagementCount, replaceAfterSheetClose, PlaybackAccessMarker, Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
 import { attachHls } from "../lib/hlsPlayback";
@@ -827,7 +827,8 @@ export function Detail({
     show(false);
     setCompleted(false);
     const path = link(d) + "/watch/" + i;
-    go(path, type === "2" && episode !== undefined);
+    if (type === "2" && episode !== undefined) replaceAfterSheetClose(path);
+    else go(path);
   };
   async function collect() {
     if (!session()) {
