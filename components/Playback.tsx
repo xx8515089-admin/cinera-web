@@ -88,6 +88,7 @@ function Video({
   subtitles,
   episodeFooter,
   shortDrama = false,
+  unlockedEpisode = false,
   initialProgress = 0,
   active = true,
   onRetry,
@@ -104,6 +105,7 @@ function Video({
   subtitles: unknown;
   episodeFooter?: React.ReactNode;
   shortDrama?: boolean;
+  unlockedEpisode?: boolean;
   initialProgress?: number;
   poster?: string;
   rate?: number;
@@ -242,16 +244,35 @@ function Video({
     video.addEventListener("timeupdate", sample);
     window.addEventListener("pagehide", save);
     let resumeWhenVisible = true;
+    let retriedAbort = false;
+    let retryTimer: ReturnType<typeof setTimeout>;
+    let mutedForAutoplay = false;
+    const restoreSound = (event: Event) => {
+      if (!event.isTrusted || !mutedForAutoplay || !video.parentElement?.contains(event.target as Node)) return;
+      mutedForAutoplay = false;
+      video.muted = false;
+    };
     const start = () => {
-      if (document.hidden || !resumeWhenVisible) return;
+      if (cancelled || document.hidden || !resumeWhenVisible) return;
       resumeWhenVisible = false;
       video.play().catch(e => {
         if (cancelled) return;
         if (e.name === "AbortError") {
           resumeWhenVisible = true;
+          if (!retriedAbort && video.readyState >= 2 && !document.hidden) {
+            retriedAbort = true;
+            retryTimer = setTimeout(start, 0);
+          }
           return;
         }
         if (e.name === "NotAllowedError") {
+          if (unlockedEpisode && !video.muted && !document.hidden) {
+            video.muted = true;
+            mutedForAutoplay = true;
+            resumeWhenVisible = true;
+            start();
+            return;
+          }
           setNeedsPlayTap(true);
           setPaused(true);
           showControls(true);
@@ -265,12 +286,15 @@ function Video({
         video.pause();
       } else if (video.readyState >= 1) start();
     };
+    document.addEventListener("click", restoreSound, true);
     if (video.readyState >= 1) start();
     video.addEventListener("loadedmetadata", start);
     video.addEventListener("canplay", start);
     document.addEventListener("visibilitychange", visibility);
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
+      document.removeEventListener("click", restoreSound, true);
       save();
       video.removeEventListener("timeupdate", sample);
       window.removeEventListener("pagehide", save);
@@ -279,7 +303,7 @@ function Video({
       document.removeEventListener("visibilitychange", visibility);
       video.pause();
     };
-  }, [active, url, format, playlist]);
+  }, [active, url, format, playlist, unlockedEpisode]);
   return (
     <>
       <video
@@ -677,6 +701,7 @@ export function EpisodePlayer({
             rate={fullEpisode ? selectedRate : undefined}
             onRateChange={changeRate}
             shortDrama={fullEpisode}
+            unlockedEpisode={fullEpisode && !!purchase.current}
             onSourceFailure={recoverSource}
             onRetry={() => {
               if (purchase.current) purchase.current.source = undefined;
