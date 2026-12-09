@@ -1920,11 +1920,11 @@ main[data-page="play"] {
   color: #fffc;
   margin-bottom: 4px;
 }
+.shortCopyHeader { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; column-gap:12px; overflow-wrap:anywhere; }
 .shortCopy h1 {
   font-size: 25px;
   line-height: 1.08;
   font-weight: 900;
-  padding-right: 76px;
 }
 .detailTags {
   display: flex;
@@ -1948,9 +1948,7 @@ main[data-page="play"] {
   margin: 12px 0 0;
 }
 .collectBadge {
-  position: absolute;
-  right: 24px;
-  top: calc(var(--panelTop) - 17px);
+  margin-top:-20px;
   width: 56px;
   height: 96px;
   border-radius: 28px;
@@ -1978,6 +1976,8 @@ main[data-page="play"] {
 }
 .collectBadge > small { color:rgba(255,255,255,.82); }
 .collectBadge.pinned {
+  position:absolute;
+  margin:0;
   top: 6px;
   right: 12px;
   width: 44px;

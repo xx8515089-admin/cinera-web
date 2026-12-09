@@ -176,7 +176,7 @@ export default function VideoControls({
         </button>
         <button
           data-engagement="collect"
-          aria-label={translate("Collect episode")}
+          aria-label={translate("Save episode")}
           aria-pressed={saved}
           disabled={reactions.pending.has("saved")}
           onClick={() => action("collect")}

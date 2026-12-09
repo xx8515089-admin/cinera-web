@@ -505,7 +505,7 @@ export function MyList({ scope, login }: { scope: string; login: () => void }) {
                 })
               }
             >
-              {translate(tab)}
+              {translate(tab === "Collect" ? "Saved" : tab === "Like" ? "Liked" : tab)}
             </button>
           ))}
         </div>
@@ -718,19 +718,19 @@ function LibraryPanel({
           <strong>
             {!session() && tab !== "History"
               ? translate("Sign in to view your list")
-              : translate("No saved series")}
+              : translate(tab === "History" ? "No watch history yet" : tab === "Like" ? "No liked shows yet" : "No saved series")}
           </strong>
           <span>
             {!session() && tab !== "History"
-              ? translate("Your collect and like list will appear here.")
-              : translate("Go To Chapter Details — Add To Favorites")}
+              ? translate("Your saved and liked shows will appear here.")
+              : translate(tab === "History" ? "Shows you watch will appear here." : tab === "Like" ? "Shows you like will appear here." : "Shows you save will appear here.")}
           </span>
           <button
             onClick={
               !session() && tab !== "History" ? login : () => go("/discover")
             }
           >
-            {!session() && tab !== "History" ? translate("Sign In") : translate("Go to Read")}
+            {!session() && tab !== "History" ? translate("Sign In") : translate("Browse shows")}
           </button>
         </div>
       )}

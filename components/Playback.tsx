@@ -1107,7 +1107,7 @@ export function Detail({
                 <FlutterIcon name="play_arrow_rounded" size={20} /> {type === "3" ? translate("Start playback") : translate("Watch Now")}
               </button>
               <button disabled={busy} onClick={collect}>
-                <FlutterIcon name={saved ? "check_rounded" : "add_rounded"} /> {saved ? translate("Collected") : translate("Collect")}
+                <FlutterIcon name={saved ? "check_rounded" : "add_rounded"} /> {translate(saved ? "Saved" : "Save")}
               </button>
             </div>
             <h2>

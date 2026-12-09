@@ -62,6 +62,29 @@ export default function ShortDetail({
   const genres = (detail.genres || [])
     .map((genre: string | Row) => typeof genre === "string" ? genre : genre?.genre)
     .filter(Boolean).join(" / ");
+  function badge(compact: boolean) {
+    return (
+      <button
+        className={"collectBadge" + (compact ? " pinned" : "")}
+        style={!compact && pinned ? { visibility: "hidden" } : undefined}
+        aria-label={translate("Save")}
+        aria-pressed={saved}
+        disabled={busy}
+        onClick={collect}
+      >
+        <b>
+          <img
+            width="20"
+            height="20"
+            src={saved ? "/images/active-star.png" : "/images/star.png"}
+            alt=""
+          />
+        </b>
+        {!compact && translate(saved ? "Saved" : "Save")}
+        {!compact && collectCount !== undefined && <small>{compactEngagementCount(collectCount)}</small>}
+      </button>
+    );
+  }
   return (
     <div
       ref={root}
@@ -98,6 +121,7 @@ export default function ShortDetail({
         className="glassPanel"
         style={{ borderRadius: pinned ? "0" : "30px 30px 0 0" }}
         onPointerDown={(e) => {
+          if ((e.target as Element).closest("button")) return;
           drag.current = {
             y: e.clientY,
             top,
@@ -135,35 +159,23 @@ export default function ShortDetail({
       >
         <div ref={body} className="shortCopy">
           <div className="grip" />
-          {genres && <div className="genres">{genres}</div>}
-          <h1>{detail.title}</h1>
-          <div className="detailTags">
-            {(detail.tags || []).map((s: string) => (
-              <span key={s}>{s}</span>
-            ))}
+          <div className="shortCopyHeader">
+            <div>
+              {genres && <div className="genres">{genres}</div>}
+              <h1>{detail.title}</h1>
+              <div className="detailTags">
+                {(detail.tags || []).map((s: string) => (
+                  <span key={s}>{s}</span>
+                ))}
+              </div>
+            </div>
+            {badge(false)}
           </div>
           <p>{detail.description}</p>
           {error && <TransientNotice message={error} />}
         </div>
       </div>
-      <button
-        className={"collectBadge" + (pinned ? " pinned" : "")}
-        aria-label={translate("Collect")}
-        aria-pressed={saved}
-        disabled={busy}
-        onClick={collect}
-      >
-        <b>
-          <img
-            width="20"
-            height="20"
-            src={saved ? "/images/active-star.png" : "/images/star.png"}
-            alt=""
-          />
-        </b>
-        {!pinned && translate("Collect")}
-        {!pinned && collectCount !== undefined && <small>{compactEngagementCount(collectCount)}</small>}
-      </button>
+      {pinned && badge(true)}
       <div className="detailFooter">
         <button disabled={!episodes.length} onClick={() => watch()}>
           {translate("Watch now")}
