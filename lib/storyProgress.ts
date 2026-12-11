@@ -152,9 +152,12 @@ export function sceneDestination(doc:Row, target:string, key:string, edges:Row[]
   const nodes = records(doc.nodes);
   const visible = new Set(nodes.map(n=>n.id));
   if (!visible.has(target)) return null;
-  const point = readStoryValue<Row|null>(key+":scene:"+target,null);
-  if (point?.engine?.state?.currentNodeId === target && point.manifestHash === pub.manifestHash) return point;
-  if (records(doc.variables).length || records(doc.flags).length || nodes.some(n=>!["normal","choice","ending"].includes(n.type))) return null;
+  const chapter = nodes.find(n=>n.id===target)?.chapterId;
+  for (const bookmark of [key+":scene:"+target, key+":chapter:"+chapter, key]) {
+    const point = readStoryValue<Row|null>(bookmark,null);
+    if (point?.engine?.state?.currentNodeId === target && point.manifestHash === pub.manifestHash &&
+        point.runtime === pub.manifest.runtimeVersion) return point;
+  }
   const root = doc.entryNodeId;
   if (!root) return null;
   const pending:{id:string; path:Row[];events:Row[]}[]=[{id:root,path:[],events:[{type:"ENTER",nodeId:root}]}];
@@ -162,13 +165,14 @@ export function sceneDestination(doc:Row, target:string, key:string, edges:Row[]
   for (const {id,path,events} of pending) {
     if (id===target) return {schemaVersion:1,manifestHash:pub.manifestHash,runtime:pub.manifest.runtimeVersion,replayPath:path,events};
     const node=nodes.find(n=>n.id===id);
-    if (!node) continue;
+    // The graph records transitions, but cannot reconstruct a puzzle solution or variable-dependent history.
+    if (!node || !["normal","choice"].includes(node.type) || records(doc.variables).length || records(doc.flags).length) continue;
     const choice=node.type==="choice", options=records(choice ? node.options : node.edges);
     for (const e of edges.filter(e=>e.fromNodeId===id)) {
       const to=e.toNodeId;
       if (!visible.has(to) || seen.has(to)) continue;
-      const matches=options.filter((o,i)=>o.targetNodeId===to && (e.optionId==null || e.optionId===o.id) &&
-        (e.edgeId==null || e.edgeId===o.id) && (e.edgeIndex==null || e.edgeIndex===i));
+      const matches=options.filter((o,i)=>o.targetNodeId===to && (choice ? e.optionId==null || e.optionId===o.id :
+        (e.edgeId==null || o.id==null || e.edgeId===o.id) && (e.edgeIndex==null || e.edgeIndex===i)));
       if (matches.length!==1) continue;
       seen.add(to);
       const option=matches[0];

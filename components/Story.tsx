@@ -193,15 +193,24 @@ export default function Story(props: StoryProps) {
     return () => clearTimeout(timer);
   }, [props.membershipExpiry,request.retry]);
   const refreshedMedia = useRef(new Set<string>());
-  const [replay, setReplay] = useState<{point:Row|null;generation:number} | null>(null);
+  const [replay, setReplay] = useState<{point:Row|null;generation:number;source:Row;publication:Row} | null>(null);
   return <StoryPlayer restartRequired={resumeCheck?.mode === "restart"} checked={!!pub && resumeCheck?.pub === pub && resumeCheck?.menu === session.menu && resumeCheck.playing === props.playing}
     refreshMedia={(id,code) => {
       if (refreshedMedia.current.has(id)) return;
       refreshedMedia.current.add(id);
       if (code === 409) props.refreshDetail(id); else request.retry();
-    }} request={request} destination={replay?.generation === session.generation ? replay.point : props.chapter ? null : resumeCheck?.point ?? null} onReplay={point=>{setSession({...session,generation:session.generation+1});setReplay({point,generation:session.generation+1});}} key={request.requestKey + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
+    }}
+    request={replay?.generation === session.generation && replay.source === pub
+      ? {...request, data:replay.publication} : request}
+    destination={replay?.generation === session.generation ? replay.point : props.chapter ? null : resumeCheck?.point ?? null}
+    onReplay={(point,publication)=>{
+      const generation = session.generation + 1;
+      setSession({...session,generation});
+      setReplay({point,generation,source:pub,publication});
+    }}
+    key={request.requestKey + ":" + session.generation + ":" + (props.chapter ?? "")} {...props} />;
 }
-function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {restartRequired:boolean; checked:boolean; refreshMedia:(id:string,code:number)=>void;destination:Row|null;onReplay:(point:Row|null)=>void;request:ReturnType<typeof useData>}) {
+function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, coinStore, login, detail, scope, chapter, playing, destination, onReplay, request }: StoryProps & {restartRequired:boolean; checked:boolean; refreshMedia:(id:string,code:number)=>void;destination:Row|null;onReplay:(point:Row|null,publication:Row)=>void;request:ReturnType<typeof useData>}) {
   // Keep the server identity/hash for media and progress. Only the runtime view
   // uses the catalog opening, including during menu warm-up and scene replay.
   const publication = useMemo(() => {
@@ -363,8 +372,8 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       }
       if (!node) return;
       const sceneKey = key + ":scene:" + node.id;
-      if ((kind === "entry" || (!engine.finished && !engine.clipIndex && engine.position === 0)) &&
-          !playbackCache.getItem(sceneKey)) playbackCache.setItem(sceneKey, saved);
+      // Slow media or a restored cloud visit can yield a normal checkpoint before an entry notification.
+      if (kind === "entry" || !playbackCache.getItem(sceneKey)) playbackCache.setItem(sceneKey, saved);
 
       // Playback position changes between saves. The history and tree only change on visits.
       const visit = engine.state.visitId;
@@ -716,7 +725,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (pendingReplay.current) {
       const point=pendingReplay.current;
       pendingReplay.current=null;
-      onReplay(point);
+      onReplay(point,updatedPub.current ?? publication);
     } else if (!document.hidden) host()?.setContentPlaybackActive(true, true);
   }
   useEffect(() => {
@@ -745,13 +754,13 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       const key = ["story",scope,detail.itemKey,publication.publishedReleaseId,publication.manifestHash].join(":");
       const point = readStoryValue<Row|null>(key,null);
       if (state.nodeId && point?.engine?.state?.currentNodeId === state.nodeId) {
-        onReplay(point);
+        onReplay(point,currentPub);
         request.retry();
       }
       return;
     }
     if (chapter && state.visitId) go(menuPath + "/watch/0");
-    else onReplay(null);
+    else onReplay(null,currentPub);
   }
   function restart() {
     discardingCheckpoint.current = true;
@@ -765,7 +774,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       ].join(":"),
     );
     if (chapter) go(menuPath + "/watch/0");
-    else onReplay(null);
+    else onReplay(null,currentPub);
   }
   const openingPoster = mediaUrl(detail.cover) || mediaUrl(detail.banner);
   const awaitingFrame = !state.firstFrameVisible && !ending && !choosing;

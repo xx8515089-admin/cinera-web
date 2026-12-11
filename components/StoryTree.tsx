@@ -147,6 +147,7 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
       return {scale,x:to.x-(from.x-c.x)*scale/c.scale,y:to.y-(from.y-c.y)*scale/c.scale};});
   }
   function local(e:{clientX:number;clientY:number}){const rect=viewport.current!.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
+  const inspectedPoint = inspect && sceneDestination(doc,inspect.id,storageKey,allEdges,pub);
   const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function cancelHold() {clearTimeout(hold.current);}
   useEffect(()=>cancelHold,[]);
@@ -195,7 +196,7 @@ export default function StoryTree({pub,title,current,visited,edges,storageKey,so
       <div className="treeInspectArt"><SceneArt node={inspect} pub={pub} source={source}/></div>
       <div><small>{inspect.id===current ? translate("CURRENT") : translate("DISCOVERED")} {inspect.type==="ending" ? translate("ENDING") : translate("SCENE")}</small>
         <h3>{inspect.title}</h3>
-        {!sceneDestination(doc,inspect.id,storageKey,allEdges,pub) && <p>{translate("Play again from the beginning to explore a different path.")}</p>}
+        {inspectedPoint ? <button onClick={()=>replay(inspectedPoint)}>{translate("Start playback")}</button> : <p>{translate("Play again from the beginning to explore a different path.")}</p>}
         <button autoFocus onClick={()=>setInspect(null)}>{translate("Back to tree")}</button>
       </div></article></div>}
   </dialog>;
