@@ -602,7 +602,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
   const gateNode = nodes.find(n => n.id === gate?.id);
   const forced = gate && gateNode && (!gate.option || !state.choiceReady);
   const choosing = !problem && (forced || (state.choiceReady && choices.length > 0));
-  const [feedback, setFeedback] = useState<{ view: Row; id: string; chapterLabel?: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ view: Row; id: string } | null>(null);
   useEffect(() => {
     if (!feedback) return;
     if (problem || loading || treeOpen || (choosing && feedback.view.visitId !== state.visitId)) {
@@ -680,7 +680,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     if (forced && id === gate.id) return openGate();
     if (displayedFeedback || !choosing || state.paused || state.buffering) return;
     if (command("choose", id) && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-      setFeedback({ view: state, id, chapterLabel });
+      setFeedback({ view: state, id });
   }
   useEffect(() => {
     if (!choosing || document.hidden || modalOpen.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -691,9 +691,6 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
     const animation = ref.current?.animate(frames, 320);
     return () => animation?.cancel();
   }, [choosing, state.visitId]);
-  const chapters = records(publication?.manifest?.document?.chapters ?? detail.chapters);
-  const current = chapters.find(c => c.id === state.chapterId);
-  const chapterLabel = current?.number ? translate("Chapter") + " " + current.number : current?.title;
   const [controlTap, recordControlTap] = useState(0);
   const centerButtonVisible = (controlsVisible || state.autoplayBlocked) && !gate && !sheet && !treeOpen && !loading && !problem &&
     !!state.canPause && (!choosing || state.paused);
@@ -805,7 +802,7 @@ function StoryPlayer({ refreshDetail, restartRequired, checked, refreshMedia, co
       <div className="storyTop">
         <button aria-label={translate("Back")} onClick={menu}><FlutterIcon name="caretLeft" size={20} /></button>
         {!ending && toolsVisible && <>
-          {!branchCut && <div className="storyHeading"><strong>{detail.title}</strong><small>{chapterLabel}</small></div>}
+          {!branchCut && <div className="storyHeading"><strong>{detail.title}</strong></div>}
           <button className="storySpeed" aria-label={translate("Playback speed") + " " + rate + "×"} onClick={changeRate}>{rate}×</button>
           <button aria-label={translate("Story tree")} onClick={openTree}><FlutterIcon name="treeStructure" size={19} /></button>
 
