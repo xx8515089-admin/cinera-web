@@ -168,10 +168,10 @@ function Shell({
   const [radio, keepRadio] = useState<{id:string; ep?:string} | null>(null);
   if (radioPage && (radio?.id !== b || radio.ep !== ep)) keepRadio({id:b, ep});
   if (!radioPage && page !== "discover" && radio) keepRadio(null);
-  // Refresh on entry to a work's player, without refetching for every episode or branch.
-  const playerKey = ep !== undefined && (detailType === "2" || detailType === "4")
-    ? [detailType, b].join("/") : page === "for-you" ? page : "";
-  const user = useData(scope === "guest" ? null : "user/info", {language}, JSON.stringify([scope, playerKey]));
+  // Refresh on entry to Me or a player, without refetching for every episode or branch.
+  const profileKey = ep !== undefined && (detailType === "2" || detailType === "4")
+    ? [detailType, b].join("/") : page === "for-you" || (page === "me" && !a) ? page : "";
+  const user = useData(scope === "guest" ? null : "user/info", {language}, JSON.stringify([scope, profileKey]));
   // A wallet refresh temporarily clears useData.data. Keep the active story's
   // membership key stable until the same account returns its updated profile.
   const [lastProfile, setLastProfile] = useState<{scope: string; info: Row}>();
@@ -247,13 +247,10 @@ function Shell({
       login={login} info={info} beforeCheckout={beforeCheckout} onBack={onBack}/>;
   }
   const needsPlaybackAccount = scope !== "guest" && (page === "for-you" || (detailType === "2"));
-  const documentScroll = (nav && (page === "discover" || page === "me" || page === "my-list")) ||
-    page === "search" || page === "store" || detailType === "3" || (page === "detail" && a === "0");
   return (
     <>
       {!radioPage && <main
         data-page={page}
-        data-document-scroll={documentScroll || undefined}
         key={language + ":" + (detailType === "4" ? [scope, page, a, b].join("/") : detailType === "2" && ep !== undefined ? [scope, page, a, b, "watch"].join("/") : path.join("/"))}
         className={nav ? "withNav" : ""}
       >
@@ -303,7 +300,7 @@ function Shell({
         )}
       </main>}
       {radio && <main key={JSON.stringify([language, scope, radio.id, radio.ep])} hidden={!radioPage}
-        data-page="detail" data-document-scroll={radioPage || undefined}>
+        data-page="detail">
           <Detail type="3" id={radio.id} episode={radio.ep} scope={scope} info={info} login={login}
             radioMini={radioPage ? undefined : {
               open:() => go("/detail/2/" + radio.id + (radio.ep === undefined ? "" : "/watch/" + radio.ep)),

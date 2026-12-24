@@ -195,8 +195,10 @@ export function Catalog({
   more?: string;
   login: () => void;
 }) {
-  const [tab, setTab] = useState(0);
+  // Scope the selection to this Discover history entry, including browser Back.
+  const [tabId, setTabId] = useState<string | undefined>(() => history.state?.discoverTabId);
   const tabs = records(home.data?.init);
+  const tab = Math.max(0, tabs.findIndex(t => String(t.id) === tabId));
   const [featured, feature] = useState(false);
   const playList = useMemo(() => {
     const seen = new Set();
@@ -228,16 +230,11 @@ export function Catalog({
       main = el?.closest("main");
     if (!el || !main) return;
     const update = () => {
-      const offset = getComputedStyle(main).overflowY === "visible" ? window.scrollY : main.scrollTop;
-      el.style.setProperty("--scroll", String(Math.min(1, Math.max(0, offset) / 60)));
+      el.style.setProperty("--scroll", String(Math.min(1, Math.max(0, main.scrollTop) / 60)));
     };
     update();
     main.addEventListener("scroll", update);
-    window.addEventListener("scroll", update);
-    return () => {
-      main.removeEventListener("scroll", update);
-      window.removeEventListener("scroll", update);
-    };
+    return () => main.removeEventListener("scroll", update);
   }, [more]);
   if (more) {
     const m = tabs.flatMap(modules).find((m) => String(m.id) === more);
@@ -281,7 +278,11 @@ export function Catalog({
               <button
                 key={t.id}
                 className={n === tab ? "on" : ""}
-                onClick={() => setTab(n)}
+                onClick={() => {
+                  const id = String(t.id);
+                  history.replaceState({...history.state, discoverTabId: id}, "");
+                  setTabId(id);
+                }}
               >
                 {t.title || translate("Discover")}
               </button>

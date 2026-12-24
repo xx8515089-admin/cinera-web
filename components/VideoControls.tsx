@@ -273,6 +273,7 @@ export function useSubtitles(
   raw: unknown,
 ) {
   const [chosen, choose] = useState("");
+  const [caption, setCaption] = useState("");
   useEffect(() => {
     const element = video.current;
     const change = (e: Event) => choose((e as CustomEvent<string>).detail);
@@ -280,6 +281,7 @@ export function useSubtitles(
     return () => element?.removeEventListener("subtitle-language", change);
   }, [video]);
   useEffect(() => {
+    setCaption("");
     const v = video.current;
     if (!v || !raw || chosen === "Off" || typeof raw !== "object") return;
     const sources = subtitleSources(raw);
@@ -289,10 +291,15 @@ export function useSubtitles(
     if (!src) return;
     const ctl = new AbortController();
     const track = document.createElement("track");
+    function syncCaption() {
+      if (ctl.signal.aborted) return;
+      const cues = Array.from(track.track.activeCues ?? []);
+      setCaption(cues.map(cue => (cue as VTTCue).getCueAsHTML().textContent).join("\n"));
+    }
     let objectUrl = "";
     (async () => {
-      const r = await fetch(src, { mode: "cors", credentials: "omit", signal: ctl.signal });
-      if (!r.ok) return;
+      const r = await fetch(src, { mode: "cors", credentials: "omit", cache: "no-store", signal: ctl.signal });
+      if (!r.ok) throw Error("HTTP " + r.status);
       const s = await r.text();
       if (ctl.signal.aborted) return;
       const vtt = s.trimStart().startsWith("WEBVTT")
@@ -303,14 +310,21 @@ export function useSubtitles(
       track.srclang = lang;
       track.label = "Subtitles";
       track.src = objectUrl;
-      track.default = true;
+      track.addEventListener("load", syncCaption);
+      track.track.addEventListener("cuechange", syncCaption);
       v.appendChild(track);
-      track.track.mode = "showing";
-    })().catch(() => {});
+      // Keep native cue timing, but render above the episode footer.
+      track.track.mode = "hidden";
+    })().catch(error => {
+      if (!ctl.signal.aborted) console.warn("Subtitle load failed", lang, error);
+    });
     return () => {
       ctl.abort();
+      track.removeEventListener("load", syncCaption);
+      track.track.removeEventListener("cuechange", syncCaption);
       track.remove();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [video, raw, chosen]);
+  return caption;
 }

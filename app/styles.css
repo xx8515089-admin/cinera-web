@@ -117,83 +117,17 @@ main {
 .withNav {
   padding-bottom: calc(85px + var(--safe));
 }
-/* Give browser chrome a native scroll range even on single-screen players. */
+/* Only paged videos use the document as their scroll track. */
 @media (hover: none) and (pointer: coarse) and (display-mode: browser) {
   @supports (height: 100svh) and (overflow: clip) {
-    body:has(.device > main) {
-      min-height: calc(100lvh + (100lvh - 100svh));
-    }
-    .device:has(> main) {
+    .device:has(.videoPager[data-document-paging]) {
       position: sticky;
       top: 0;
       overflow: clip;
     }
-    .device > main, .device .videoPager {
+    .device > main:has(.videoPager[data-document-paging]), .videoPager[data-document-paging] {
       overscroll-behavior-y: auto;
     }
-    /* Let Safari move its toolbars as full-page content scrolls. */
-    .device:has(> main[data-document-scroll]) {
-      position: relative;
-      height: auto;
-      min-height: 100dvh;
-      overflow: visible;
-    }
-    .device > main[data-document-scroll] {
-      height: auto;
-      overflow: visible;
-      min-height: calc(100dvh - var(--top));
-    }
-    main[data-document-scroll] > :is(.recharge, .searchPage) {
-      min-height: calc(100lvh + (100lvh - 100svh) - var(--top) - var(--safe));
-    }
-    main.withNav[data-document-scroll] ~ .bottomNav {
-      position: fixed;
-      max-width: 568px;
-      margin-inline: auto;
-    }
-    main[data-document-scroll] .searchTools { top: var(--top); }
-    /* Keep short lists in view while the extra body scroll collapses Safari's toolbar. */
-    .device:has(> main[data-page="my-list"][data-document-scroll]) {
-      position: sticky;
-      top: 0;
-    }
-    main[data-document-scroll] .libraryHeader {
-      position: sticky;
-      top: var(--top);
-      z-index: 1;
-      background: #000;
-    }
-    main[data-document-scroll] .libraryPanel :is(.libraryPosters, .historyRows) {
-      padding-bottom: 12px;
-    }
-    main[data-document-scroll] > .library {
-      height: auto;
-      min-height: calc(100dvh - var(--top) - var(--safe) - 85px);
-    }
-    main[data-document-scroll] .libraryTrack { flex: 1 0 auto; }
-    main[data-document-scroll] .libraryPanel { overflow: clip; }
-    main[data-document-scroll] .libraryPanel[inert] { contain: size; }
-    main[data-document-scroll] .libraryFooter {
-      position: sticky;
-      bottom: calc(85px + var(--safe));
-      z-index: 1;
-    }
-    main[data-page="discover"] ~ .resume {
-      position: fixed;
-      left: max(12px, calc((100% - 600px) / 2 + 12px));
-      max-width: 576px;
-    }
-    main[data-page="discover"] ~ .audioMini { left:auto; right:max(16px, calc((100% - 600px) / 2 + 16px)); }
-    main[data-document-scroll] .radioDetail { height:auto; min-height:calc(100lvh + 96px); overflow:visible; }
-    main[data-document-scroll] .radioArt { position:fixed; max-width:600px; margin-inline:auto; }
-    main[data-document-scroll] .radioDetail header { position:sticky; top:var(--top); z-index:3; background:#141315; }
-    main[data-document-scroll] .radioBody { position:relative; inset:auto; padding: max(16px,calc(45.2svh - 46px)) 28px calc(108px + var(--safe)) 31px; }
-    main[data-document-scroll] .radioBody article { flex:none; overflow:visible; }
-    main[data-document-scroll] .radioParagraph { scroll-margin-block:52px calc(154px + var(--safe)); }
-    main[data-document-scroll] .radioTransport { position:sticky; top:calc(var(--top) + 46px); z-index:1; background:#141315; margin-inline:-31px -28px; padding-inline:31px 28px; }
-    main[data-document-scroll] .radioParagraph button { scroll-margin-block:calc(var(--top) + 195px) calc(158px + var(--safe)); }
-    main[data-document-scroll] .radioDetail footer { position:fixed; inset:auto 0 0; margin-inline:auto; max-width:600px; z-index:2; }
-    main[data-document-scroll] .radioParagraphActions { position:fixed; bottom:calc(103px + var(--safe)); z-index:2; }
     html:has(dialog[open]) { overflow-y: hidden; }
   }
 }
@@ -2400,6 +2334,21 @@ dialog[data-sheet=confirmation] form p { grid-column: 1/-1; }
 .episodeNav button { width: 36px; height: 36px; padding: 6px; pointer-events: auto; }
 .episodeNav :is(img,svg) { width: 24px; height: 24px; }
 .episodeFooter { position: absolute; inset: auto 0 0; padding: 64px 24px calc(18px + var(--safe)); display: grid; text-align: left; pointer-events: none; background: linear-gradient(transparent,#000c 50%,#000f); }
+.episodeCaption {
+  position: absolute;
+  z-index: 1;
+  inset-inline: max(60px, 17%);
+  bottom: max(23%, calc(165px + var(--safe)));
+  transform: translateY(50%);
+  pointer-events: none;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: clamp(21px, 6vw, 28px);
+  line-height: 1.2;
+  font-weight: 700;
+  color: white;
+}
 .episodeFooter strong, .episodeFooter button { font-size: 17px; font-weight: 600; }
 .episodeFooter strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .episodeFooter button { justify-self: start; padding: 4px 0; pointer-events: auto; }

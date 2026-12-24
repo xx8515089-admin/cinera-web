@@ -3,7 +3,7 @@ import TransientNotice from "./TransientNotice";
 import { translate } from "../lib/messages";
 import StoreCoinArt from "./StoreCoinArt";
 import FlutterIcon from "./FlutterIcon";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   access,
   autoUnlockEpisodesEnabled,
@@ -28,7 +28,8 @@ import { shortDramaCount, type EpisodeEngagement } from "../lib/shortDramaCounts
 import { compactEngagementCount, replaceAfterSheetClose, PlaybackAccessMarker, Cover, Empty, EpisodeSheet, Head, Notice, PlaybackButton, Sheet, Spinner } from "./UI";
 import { CharacterEntry } from "./Characters";
 import { API_BASE } from "../lib/transport";
-import { attachHls } from "../lib/hlsPlayback";
+import { attachHls, hlsBufferedToEnd } from "../lib/hlsPlayback";
+import { watchEpisodeEnd } from "../lib/episodeEnd";
 import { useContentCollection } from "../lib/contentCollection";
 import { SoundChoice, usePlaybackSound } from "./PlaybackSound";
 import { useFastForward } from "./useFastForward";
@@ -128,6 +129,14 @@ function Video({
   const {muted, audiblePlayback} = usePlaybackSound();
   const [needsPlayTap, setNeedsPlayTap] = useState(false);
   const [railVisible, showRail] = useState(true);
+  const finishEpisode = useEffectEvent(() => {
+    if (active && !err) next();
+  });
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || !active || !shortDrama) return;
+    return watchEpisodeEnd(video, () => hlsBufferedToEnd(video), finishEpisode);
+  }, [active, shortDrama, url, format, playlist]);
   useEffect(() => {
     const video = ref.current;
     const stage = video?.parentElement;
@@ -187,10 +196,10 @@ function Video({
   const [duration, setDuration] = useState(0);
   const [buffered, setBuffered] = useState<[number, number][]>([]);
   const [controlTap, recordControlTap] = useState(0);
-  const centerButtonVisible = active && !err && (needsPlayTap || (controlsVisible && (paused || !buffering)));
-  useSubtitles(ref, subtitles);
+  const centerButtonVisible = active && !err && (needsPlayTap || paused || (controlsVisible && !buffering));
+  const caption = useSubtitles(ref, subtitles);
   useEffect(() => {
-    if (!centerButtonVisible || needsPlayTap) return;
+    if (!centerButtonVisible || needsPlayTap || paused) return;
     const timer = setTimeout(() => showControls(false), 1000);
     return () => clearTimeout(timer);
   }, [centerButtonVisible, paused, controlTap, needsPlayTap]);
@@ -355,8 +364,9 @@ function Video({
             played(v.currentTime / v.duration);
           }
         }}
-        onEnded={() => { if (active && !document.hidden) next(); }}
+        onEnded={() => { if (!shortDrama && active && !document.hidden) next(); }}
       />
+      {active && !err && caption && <div className="episodeCaption" dir="auto" translate="no">{caption}</div>}
       {active && !err && <canvas ref={gestureSurface} width={1} height={1} className="videoGestureSurface" aria-hidden="true"
         onClick={shortDrama ? undefined : () => showControls(visible => !visible)} />}
       {active && !err && <SoundChoice onChange={mute => {

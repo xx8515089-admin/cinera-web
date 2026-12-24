@@ -85,8 +85,7 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
         if (paragraph.getBoundingClientRect().top > top) break;
         selected = paragraph;
       }
-      const scroller = article.scrollHeight > article.clientHeight + 1 ? article : document.scrollingElement;
-      if (scroller && scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) {
+      if (article.scrollTop > 0 && article.scrollTop + article.clientHeight >= article.scrollHeight - 2) {
         selected = paragraphs[paragraphs.length - 1];
       }
       browsingTranscript.current = true;
@@ -98,14 +97,12 @@ export default function RadioDetail({ detail, episodes, initial, saved, busy, co
     page.addEventListener("pointerdown", resetGesture, true);
     page.addEventListener("click", resetGesture, true);
     article.addEventListener("scroll", update);
-    window.addEventListener("scroll", update);
     return () => {
       page.removeEventListener("touchmove", browse);
       page.removeEventListener("wheel", browse);
       page.removeEventListener("pointerdown", resetGesture, true);
       page.removeEventListener("click", resetGesture, true);
       article.removeEventListener("scroll", update);
-      window.removeEventListener("scroll", update);
     };
   }, []);
   const [fault, setFault] = useState("");

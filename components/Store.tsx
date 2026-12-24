@@ -46,9 +46,9 @@ const digital = "api/v2/digital-human/";
 const catalogOrder = (a: Row, b: Row) => Number(a.sort ?? 0) - Number(b.sort ?? 0) || Number(a.id) - Number(b.id);
 const amount = (p: Row) => p.currentCost ?? p.subscriptionPrice?.cost ?? p.onetimePrice?.cost ?? p.originalCost;
 const cost = (p: Row, value = amount(p)) => {
-  if (value == null || String(value).trim() === "") return "";
-  if (p.points != null) return [p.currency, value].filter(v => v != null && v !== "").join(" ");
-  return formatPrice(value, p.currency ?? p.subscriptionPrice?.currency ?? p.onetimePrice?.currency);
+  const currency = [p.currency, p.subscriptionPrice?.currency, p.onetimePrice?.currency]
+    .find(code => typeof code === "string" && code.trim())?.trim();
+  return formatPrice(value, !currency || currency === "$" ? "USD" : currency);
 };
 function planFields(p: Row) {
   const description = String(p.describe ?? "").trim();

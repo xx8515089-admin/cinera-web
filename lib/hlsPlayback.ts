@@ -2,6 +2,10 @@ import type { LoaderCallbacks, LoaderConfiguration, LoaderContext } from "hls.js
 
 export type HlsSource = { url: string; playlist?: string; headers?: Record<string, string> };
 const attached = new WeakMap<HTMLMediaElement, () => void>();
+const msePlayers = new WeakMap<HTMLMediaElement, import("hls.js").default>();
+export function hlsBufferedToEnd(video: HTMLMediaElement) {
+  return msePlayers.get(video)?.bufferedToEnd;
+}
 export function detachHls(video: HTMLMediaElement) { attached.get(video)?.(); }
 
 // Only native playback needs a blob URL. Its child URIs must retain the
@@ -21,6 +25,7 @@ export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: (
   const stop = () => {
     stopped = true;
     attached.delete(video);
+    msePlayers.delete(video);
     player?.destroy();
     if (blob) URL.revokeObjectURL(blob);
   };
@@ -64,6 +69,7 @@ export function attachHls(video: HTMLMediaElement, source: HlsSource, onError: (
       reported = true;
       onError();
     });
+    msePlayers.set(video, player);
     player.attachMedia(video);
     player.loadSource(source.url);
   }
