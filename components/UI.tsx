@@ -16,6 +16,14 @@ export function Head({ title, action, onBack = back }: { title: string; action?:
     </header>
   );
 }
+export function AccountListBar({ title, titleId, onBack = back }: { title: string; titleId?: string; onBack?: () => void }) {
+  return (
+    <header className="bar accountListBar">
+      <button aria-label={translate("Back")} onClick={onBack}><FlutterIcon name="arrow_back_ios_new_rounded" size={20} /></button>
+      <strong id={titleId}>{title}</strong>
+    </header>
+  );
+}
 export function Spinner() {
   return <div className="loadingCenter" role="status" aria-label={translate("Loading")}><span className="spinner" /></div>;
 }
@@ -176,7 +184,7 @@ function closeSheet(dialog: HTMLDialogElement) {
   if (!dialog.open) return;
   const bounds = dialog.getBoundingClientRect();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (dialog.dataset.sheet === "audioUnlock" || reduced || !dialog.isConnected || bounds.top >= innerHeight) {
+  if (!dialog.hasAttribute("data-entering") || reduced || !dialog.isConnected || bounds.top >= innerHeight) {
     dialog.close();
     return;
   }
@@ -249,7 +257,7 @@ function sheetHistoryChanged() {
 
 export function Sheet({ title, close, backAction, children, routeBacked = false, variant = "actions" }: {
   title: string; close: () => void; routeBacked?: boolean; backAction?: () => void; children: React.ReactNode;
-  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "audioUnlock" | "more" | "report" | "subscription" | "payment" | "coinStore" | "segment";
+  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "audioUnlock" | "more" | "report" | "subscription" | "subscriptionDetail" | "payment" | "coinStore" | "segment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dismiss = useRef(close);
@@ -294,7 +302,7 @@ export function Sheet({ title, close, backAction, children, routeBacked = false,
     d.removeAttribute("data-entering");
     d.showModal();
     d.style.setProperty("--sheet-travel", (innerHeight - d.getBoundingClientRect().top) + "px");
-    if (d.dataset.sheet !== "audioUnlock") d.setAttribute("data-entering", "");
+    if (d.dataset.sheet !== "audioUnlock" && d.dataset.sheet !== "subscriptionDetail") d.setAttribute("data-entering", "");
     return () => closeSheet(d);
   }, []);
   return (
@@ -302,7 +310,7 @@ export function Sheet({ title, close, backAction, children, routeBacked = false,
       onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === dialog.current) close(); }}>
       <div className="sheet">
-        {variant !== "coinStore" && <div className="sheetHead"
+        {variant === "subscriptionDetail" ? <AccountListBar title={title} titleId={titleId} onBack={close} /> : variant !== "coinStore" && <div className="sheetHead"
           onPointerDown={event => {
             if ((variant !== "radio" && variant !== "completion") || (event.target as Element).closest("button")) return;
             drag.current = {y: event.clientY, height: dialog.current!.offsetHeight};

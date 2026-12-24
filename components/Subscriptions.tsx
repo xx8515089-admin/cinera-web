@@ -14,15 +14,31 @@ function subscriptionPrice(item: Row) {
   return (currencySymbols[currency] ?? (currency ? currency + " " : "")) + Number(item.price).toFixed(2);
 }
 
+function subscriptionDate(raw: string) {
+  const date = new Date(raw.replace(" ", "T"));
+  return Number.isNaN(date.getTime()) ? raw : date.toLocaleDateString(currentLanguage(), {
+    month: "long", day: "numeric", year: "numeric",
+    timeZone: /Z$|[+-]\d{2}:?\d{2}$|^\d{4}-\d{2}-\d{2}$/.test(raw) ? "UTC" : undefined,
+  });
+}
+
 function subscriptionTimeline(item: Row) {
   for (const [field, label] of [["renewalDate", "Renews on"], ["expirationDate", "Expires on"], ["purchaseDate", "Purchased on"]]) {
     const raw = String(item[field] ?? "").trim();
-    if (!raw) continue;
-    const date = new Date(raw.replace(" ", "T"));
-    return translate(label) + " " + (Number.isNaN(date.getTime()) ? raw :
-      date.toLocaleDateString(currentLanguage(), { month: "long", day: "numeric", year: "numeric", timeZone: /Z$|[+-]\d{2}:?\d{2}$|^\d{4}-\d{2}-\d{2}$/.test(raw) ? "UTC" : undefined }));
+    if (raw) return translate(label) + " " + subscriptionDate(raw);
   }
   return "";
+}
+
+function SubscriptionLogo({ logo, size }: { logo: string; size: number }) {
+  return <span className="subscriptionLogo">
+    <FlutterIcon name="subscriptions_rounded" size={size} />
+    {/^https?:\/\//i.test(logo) && <img key={logo} src={logo} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
+  </span>;
+}
+
+function subscriptionDescription(item: Row) {
+  return item.description || item.payName || item.name || translate("Subscription");
 }
 
 export default function Subscriptions({
@@ -51,6 +67,10 @@ export default function Subscriptions({
     finally {setBusy(false);}
   }
   const logo = String(state.data?.logo ?? "").trim();
+  const appName = String(state.data?.name ?? "").trim();
+  const canCancel = Number(detail?.canCancel) === 1;
+  const canRefund = Number(detail?.canRefund) === 1;
+  const expiry = String(detail?.expirationDate || detail?.renewalDate || "").trim();
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!action || busy) return;
@@ -86,13 +106,10 @@ export default function Subscriptions({
           <div className="subscriptionGroup">
             {items.length === 0 && <p>{translate(group === "active" ? "No active subscriptions" : "No inactive subscriptions")}</p>}
             {items.map(item => <button className="subscriptionRecord" key={item.orderId} onClick={() => {inspect(item); fail("");}}>
-              <span className="subscriptionLogo">
-                <FlutterIcon name="subscriptions_rounded" size={25} />
-                {/^https?:\/\//i.test(logo) && <img key={logo} src={logo} alt="" onError={e => { e.currentTarget.hidden = true; }} />}
-              </span>
+              <SubscriptionLogo logo={logo} size={25} />
               <span className="subscriptionCopy">
-                <strong>{state.data?.name || item.name || translate("Subscription")}</strong>
-                <span>{item.description || item.payName || item.name || translate("Subscription")}</span>
+                <strong>{appName || item.name || translate("Subscription")}</strong>
+                <span>{subscriptionDescription(item)}</span>
                 <small>{subscriptionTimeline(item)}</small>
               </span>
               <span className="subscriptionPrice">{subscriptionPrice(item)}</span>
@@ -101,13 +118,38 @@ export default function Subscriptions({
           </div>
         </section>;
       })}
-      {detail && !action && !options && <Sheet title={detail.name || translate("Subscription")} variant="subscription" close={()=>inspect(undefined)}>
-        <p>{detail.description || detail.payName}</p><p>{[subscriptionPrice(detail), detail.payName].filter(Boolean).join(" · ")}</p>
-        <p>{detail.renewalDate ? translate("Renews on") + " "+detail.renewalDate : detail.expirationDate ? translate("Expires on") + " "+detail.expirationDate : detail.purchaseDate ? translate("Purchased on") + " "+detail.purchaseDate : ""}</p>
-        <button className="row" onClick={()=>{choosePlan(undefined);fail("");showPlans(true);}}>{translate("View Plans")}</button>
-        {+detail.canCancel === 1 && <button className="row" onClick={()=>select({kind:"cancel",order:detail.orderId})}>{translate("Unsubscribe")}</button>}
-        {+detail.canRefund === 1 && <button className="row" onClick={()=>select({kind:"refund",order:detail.orderId})}>{translate("Request a Refund")}</button>}
-        <a href={legalUrl("subscription_terms")} target="_blank" rel="noopener">{translate("About Subscriptions and Privacy")}</a>
+      {detail && <Sheet title={translate("Subscription Management")} variant="subscriptionDetail" close={() => inspect(undefined)}>
+        <div className="subscriptionDetailCard">
+          <div className="subscriptionDetailHead">
+            <SubscriptionLogo logo={logo} size={30} />
+            <div>
+              <h2>{appName || detail.name || translate("Subscription")}</h2>
+              <div className="subscriptionPlanLine">
+                <span>{subscriptionDescription(detail)}</span>
+                <button onClick={() => { choosePlan(undefined); fail(""); showPlans(true); }}>
+                  {translate("View Plans")}<FlutterIcon name="chevron_right_rounded" size={16} />
+                </button>
+              </div>
+            </div>
+          </div>
+          {[
+            ["CreditCard", subscriptionPrice(detail)],
+            ["money-credit-card", String(detail.payName ?? "").trim()],
+            ["CalendarBlank", subscriptionTimeline(detail)],
+          ].map(([icon, value]) => value && <div key={icon} className="subscriptionInfoLine">
+            <img src={`/images/${icon}.png`} alt="" width={16} height={16} />
+            <span>{value}</span>
+          </div>)}
+        </div>
+        {(canCancel || canRefund) && <div className="subscriptionActions">
+          {canCancel && <button className="unsubscribe" onClick={() => { fail(""); select({kind:"cancel", order:detail.orderId}); }}>{translate("Unsubscribe")}</button>}
+          {canRefund && <button onClick={() => { fail(""); select({kind:"refund", order:detail.orderId}); }}>{translate("Request a Refund")}</button>}
+        </div>}
+        {canCancel && expiry && <p className="subscriptionTerms">
+          {translate("If you cancel, you can continue using this subscription until {value}. Benefits stop when the subscription expires.")
+            .replace("{value}", currentLanguage() === "en" ? expiry : subscriptionDate(expiry))}
+        </p>}
+        <a className="subscriptionPrivacy" href={legalUrl("subscription_terms")} target="_blank" rel="noopener">{translate("About Subscriptions and Privacy")}</a>
       </Sheet>}
       {options && <Sheet title={translate("Available options")} variant="subscription" close={()=>{if(!busy) showPlans(false);}}>
         <Notice state={plans}/>{records(plans.data?.plans).map(p=><button className="subscriptionTile" key={p.memberId}

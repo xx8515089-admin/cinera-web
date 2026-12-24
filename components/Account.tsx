@@ -29,7 +29,7 @@ import {
   session,
   useData,
 } from "../lib/client";
-import { Cover, Empty, Head, Notice, Sheet } from "./UI";
+import { AccountListBar, Cover, Empty, Head, Notice, Sheet } from "./UI";
 import { usePagedRecords } from "./PagedRecords";
 import { legacyCards } from "./Catalog";
 import { setContentCollected } from "../lib/contentCollection";
@@ -398,10 +398,7 @@ export function ProfilePage({
   return (
     <>
       {(id === "subscriptions" || id === "orders") ? (
-        <header className="bar accountListBar">
-          <button aria-label={translate("Back")} onClick={back}><FlutterIcon name="arrow_back_ios_new_rounded" size={20} /></button>
-          <strong>{id === "orders" ? translate("Order Management") : translate("Subscription Management")}</strong>
-        </header>
+        <AccountListBar title={id === "orders" ? translate("Order Management") : translate("Subscription Management")} />
       ) : <Head title={translate(menu.find((m) => m[0] === id)?.[1] || "")} />}
       {denied ? (
         <button className="primary" onClick={login}>

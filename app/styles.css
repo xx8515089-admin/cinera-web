@@ -3008,7 +3008,7 @@ dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
 .subscriptionList { padding:28px 20px calc(28px + var(--safe)); }
 .subscriptionList section { margin:0; }
 .subscriptionList section + section { margin-top:34px; }
-.subscriptionList h2 { margin:0 15px 14px; font-size:15px; font-weight:500; color:#8e8e93; }
+.subscriptionList > section > h2 { margin:0 15px 14px; font-size:15px; font-weight:500; color:#8e8e93; }
 .subscriptionGroup { overflow:hidden; border-radius:24px; background:#1c1c1e; }
 .subscriptionGroup > p { margin:0; height:84px; display:grid; place-items:center; color:rgb(255 255 255 / 42%); }
 .subscriptionRecord { position:relative; width:100%; height:104px; padding:13px 12px 13px 18px; display:flex; align-items:center; text-align:left; }
@@ -3023,6 +3023,30 @@ dialog[data-sheet=coinStore] .passSectionTitle { scroll-margin-top:0; }
 .subscriptionCopy small { margin-top:7px; color:rgb(255 255 255 / 68%); }
 .subscriptionPrice { max-width:35%; color:rgb(255 255 255 / 82%); font-size:15px; }
 .subscriptionRecord > i { flex:0 0 22px; color:rgb(255 255 255 / 38%); }
+
+dialog[data-sheet=subscriptionDetail], dialog[data-sheet=subscriptionDetail] > .sheet { height:100dvh; max-height:100dvh; }
+dialog[data-sheet=subscriptionDetail] > .sheet { padding-top:var(--top); background:#000; border-radius:0; }
+dialog[data-sheet=subscriptionDetail] .accountListBar { flex:none; }
+dialog[data-sheet=subscriptionDetail] .sheetBody { flex:1; padding:24px 19px calc(34px + var(--safe)); }
+.subscriptionDetailCard, .subscriptionActions, .subscriptionTerms { max-width:560px; margin-inline:auto; }
+.subscriptionDetailCard { padding:18px 18px 20px; border-radius:20px; background:#1c1c1e; }
+.subscriptionDetailHead { display:flex; align-items:center; gap:14px; padding-bottom:18px; border-bottom:1px solid #3a3a3c; }
+.subscriptionDetailHead .subscriptionLogo { flex-basis:52px; height:52px; border:1px solid #ffffff14; border-radius:12px; }
+.subscriptionDetailHead > div, .subscriptionPlanLine > span { flex:1; min-width:0; }
+.subscriptionDetailHead h2, .subscriptionPlanLine > span, .subscriptionInfoLine span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.subscriptionDetailHead h2 { margin:0; font:700 21px/1.1 Commissioner,sans-serif; }
+.subscriptionPlanLine, .subscriptionInfoLine { display:flex; align-items:center; gap:10px; }
+.subscriptionPlanLine { margin-top:7px; font:600 16px/1.3 Commissioner,sans-serif; color:rgb(255 255 255 / 82%); }
+.subscriptionPlanLine button { display:flex; align-items:center; gap:1px; padding:12px 0; margin-block:-12px; font:500 13px/1.2 Commissioner,sans-serif; color:#0a84ff; }
+[dir=rtl] :is(.subscriptionPlanLine, .accountListBar) button i { transform:scaleX(-1); }
+.subscriptionInfoLine { margin-top:12px; font:500 15px/1.2 Commissioner,sans-serif; }
+.subscriptionDetailHead + .subscriptionInfoLine { margin-top:16px; }
+.subscriptionInfoLine img { flex:none; }
+.subscriptionActions { display:grid; gap:10px; margin-top:18px; }
+.subscriptionActions button { min-height:50px; border-radius:18px; padding:0 16px; text-align:start; font:500 16px/1.2 Commissioner,sans-serif; background:#1c1c1e; color:#0a84ff; }
+.subscriptionActions .unsubscribe { color:#ff453a; }
+.subscriptionTerms { margin-block:18px 0; padding-inline:15px; color:rgb(255 255 255 / 52%); font:400 13px/1.65 Commissioner,sans-serif; text-align:center; }
+.subscriptionPrivacy { display:block; width:fit-content; margin:24px auto 0; padding:8px 0; text-align:center; text-decoration:none; color:#0a84ff; font:500 15px/1.2 Commissioner,sans-serif; }
 
 .orderRecords { position:relative; min-height:calc(100% - 56px); padding:0 20px; }
 .orderRecords .recordLine { gap:0; padding:8px 0; }
