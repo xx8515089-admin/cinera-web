@@ -5,7 +5,7 @@ import { translate } from "../lib/messages";
 import FlutterIcon from "./FlutterIcon";
 import { useState } from "react";
 import { api, records, Row, useData } from "../lib/client";
-import { Notice, Sheet } from "./UI";
+import { Notice, Sheet, Spinner } from "./UI";
 const currencySymbols: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CNY: "¥", RMB: "¥", JPY: "¥" };
 
 function subscriptionPrice(item: Row) {
@@ -54,9 +54,14 @@ export default function Subscriptions({
     [error, fail] = useState("");
   const [detail,inspect] = useState<Row>(), [options,showPlans] = useState(false), [plan,choosePlan] = useState<number>();
   const plans = useData(options ? "payment/subscription/plan/change/list" : null);
-  const selectedPlan = records(plans.data?.plans).find(p => p.memberId === plan);
+  const planOptions = records(plans.data?.plans);
+  const initialPlanId = Number(plans.data?.selectedMemberId);
+  const selectedPlan = planOptions.find(p => Number(p.memberId) === plan);
   const canChange = !!detail?.payName && Number(plans.data?.canChange) === 1 && Number(selectedPlan?.canSelect) === 1 &&
-    Number(plan) > 0 && Number(plan) !== Number(plans.data?.selectedMemberId);
+    Number(plan) > 0 && plan !== initialPlanId;
+  function closePlans() {
+    if (!busy) showPlans(false);
+  }
   async function changePlan() {
     if (!canChange || busy) return;
     setBusy(true); fail("");
@@ -151,13 +156,42 @@ export default function Subscriptions({
         </p>}
         <a className="subscriptionPrivacy" href={legalUrl("subscription_terms")} target="_blank" rel="noopener">{translate("About Subscriptions and Privacy")}</a>
       </Sheet>}
-      {options && <Sheet title={translate("Available options")} variant="subscription" close={()=>{if(!busy) showPlans(false);}}>
-        <Notice state={plans}/>{records(plans.data?.plans).map(p=><button className="subscriptionTile" key={p.memberId}
-          aria-pressed={Number(plan ?? plans.data?.selectedMemberId) === Number(p.memberId)}
-          disabled={busy || (Number(p.canSelect)!==1 && p.memberId!==plans.data?.selectedMemberId)}
-          onClick={()=>choosePlan(p.memberId)}>{p.title}<small>{p.priceText || p.billingPriceText}</small></button>)}
-        {plans.data && !plans.loading && !plans.error && !records(plans.data.plans).length && <p>{translate("No subscription plans available")}</p>}
-        {canChange && <button className="primary" disabled={busy} onClick={changePlan}>{translate("Change Subscription")}</button>}
+      {options && <Sheet title={translate("Available options")} variant="subscriptionPlans" close={closePlans}>
+        <button className="subscriptionPlansClose" aria-label={translate("Close")} onClick={closePlans} disabled={busy}>
+          <FlutterIcon name="keyboard_arrow_down_rounded" size={22} />
+        </button>
+        {plans.loading ? <Spinner /> : plans.error ? (
+          <div className="subscriptionPlansError">
+            {translate("Unable to load plans")}
+            <button onClick={plans.retry}>{translate("Retry")}</button>
+          </div>
+        ) : (
+          <div className="subscriptionPlans">
+            <SubscriptionLogo logo={logo} size={36} />
+            <h2>{translate("Available options")}</h2>
+            {planOptions.length === 0 && <p>{translate("No subscription plans available")}</p>}
+            {planOptions.map(p => {
+              const id = Number(p.memberId);
+              const selected = (plan ?? initialPlanId) === id;
+              return <button key={p.memberId} className="subscriptionTile" aria-pressed={selected}
+                disabled={busy || (Number(p.canSelect) !== 1 && id !== initialPlanId)}
+                onClick={() => choosePlan(id)}>
+                <span>
+                  <strong><bdi>{p.title}</bdi></strong>
+                  <small><bdi>{p.priceText || p.billingPriceText}</bdi></small>
+                </span>
+                <span className="subscriptionMark" aria-hidden="true">
+                  {selected && <FlutterIcon name="check_rounded" size={16} />}
+                </span>
+              </button>;
+            })}
+            <div className="subscriptionPlanAction">
+              {canChange && <button disabled={busy} aria-busy={busy} aria-label={translate("Change Subscription")} onClick={changePlan}>
+                {busy ? <span className="spinner" /> : translate("Change Subscription")}
+              </button>}
+            </div>
+          </div>
+        )}
         {error && <TransientNotice message={error} />}
       </Sheet>}
       {action && (

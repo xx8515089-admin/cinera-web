@@ -257,7 +257,7 @@ function sheetHistoryChanged() {
 
 export function Sheet({ title, close, backAction, children, routeBacked = false, variant = "actions" }: {
   title: string; close: () => void; routeBacked?: boolean; backAction?: () => void; children: React.ReactNode;
-  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "audioUnlock" | "more" | "report" | "subscription" | "subscriptionDetail" | "payment" | "coinStore" | "segment";
+  variant?: "feedback" | "actions" | "episodes" | "radio" | "chapters" | "login" | "completion" | "confirmation" | "audioUnlock" | "more" | "report" | "subscription" | "subscriptionDetail" | "subscriptionPlans" | "payment" | "coinStore" | "segment";
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dismiss = useRef(close);
@@ -305,12 +305,13 @@ export function Sheet({ title, close, backAction, children, routeBacked = false,
     if (d.dataset.sheet !== "audioUnlock" && d.dataset.sheet !== "subscriptionDetail") d.setAttribute("data-entering", "");
     return () => closeSheet(d);
   }, []);
+  const customHeader = variant === "coinStore" || variant === "subscriptionPlans";
   return (
-    <dialog ref={dialog} data-sheet={variant} aria-label={variant === "coinStore" ? title : undefined} aria-labelledby={variant === "coinStore" ? undefined : titleId}
+    <dialog ref={dialog} data-sheet={variant} aria-label={customHeader ? title : undefined} aria-labelledby={customHeader ? undefined : titleId}
       onCancel={event => { event.preventDefault(); close(); }}
       onClick={event => { if (event.target === dialog.current) close(); }}>
       <div className="sheet">
-        {variant === "subscriptionDetail" ? <AccountListBar title={title} titleId={titleId} onBack={close} /> : variant !== "coinStore" && <div className="sheetHead"
+        {variant === "subscriptionDetail" ? <AccountListBar title={title} titleId={titleId} onBack={close} /> : !customHeader && <div className="sheetHead"
           onPointerDown={event => {
             if ((variant !== "radio" && variant !== "completion") || (event.target as Element).closest("button")) return;
             drag.current = {y: event.clientY, height: dialog.current!.offsetHeight};
